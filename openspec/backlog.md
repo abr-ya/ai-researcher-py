@@ -1,0 +1,187 @@
+# OpenSpec Backlog
+
+Planning index for work that has not become an OpenSpec change yet.
+
+This file is **not** an OpenSpec artifact and is not read by the `openspec` CLI.
+It answers "what is next?", while the OpenSpec folders answer "what is true now?"
+and "what are we building right now?".
+
+## Sources of truth
+
+| Question | Source |
+|---|---|
+| How does the system behave today? | `openspec/specs/` |
+| What changes are in flight? | `openspec/changes/` (also `openspec list`) |
+| What was already built? | `openspec/changes/archive/` |
+| What is the product and where is it going? | `docs/ROADMAP.md` |
+| What must the current stage deliver? | `docs/MVP_0.1.md` |
+| How do I use the API once it exists? | `README.md` |
+| How should agents and developers work? | `AGENTS.md` |
+| How is one change driven end to end? | `docs/openspec-workflow.md` |
+| What is queued but not started? | this file |
+
+If this file disagrees with `openspec list` or the specs, the OpenSpec data wins and
+the backlog row must be corrected.
+
+## Statuses
+
+| Status | Meaning |
+|---|---|
+| `Proposed` | Candidate item. No active change exists yet. |
+| `In Progress` | An active change directory exists for this item. |
+| `Done` | The change was archived and the specs now describe the result. |
+| `Dropped` | Will not be built; keep the row with a one-line reason. |
+
+Rules:
+
+- A row becomes `In Progress` only when `openspec/changes/<id>/` exists — not when
+  the item is merely discussed.
+- Exactly one active change per row. If an item needs several changes, split it
+  before promotion.
+- For a solo project, keep **at most one `In Progress` item at a time**.
+- Mark `Done` only after the change is archived. If the archive happened but the
+  row was not updated, fix the row immediately.
+
+## IDs and naming
+
+Prefixes:
+
+- `feature-NNN-kebab-name` — new user-visible behavior
+- `bug-NNN-kebab-name` — incorrect behavior against a published requirement
+- `debt-NNN-kebab-name` — known quality, security or reliability gap without a published requirement yet
+- `refactor-NNN-kebab-name` — internal change that preserves behavior
+- `research-NNN-kebab-name` — investigation or spike; may produce no code
+- `ops-NNN-kebab-name` — deployment, infrastructure, tooling
+
+Rules:
+
+- `NNN` is a zero-padded three-digit number, counted **per prefix**, starting at `001`.
+- Take the lowest unused number; never reuse or renumber IDs.
+- The same name is used for the OpenSpec change directory, the git branch, and the
+  PR/proposal title: `feature-001-short-name`.
+- Rename an item only before it is promoted.
+- Keep scope to one change-sized outcome. If it cannot ship as one change, split it
+  while it is still in the backlog.
+
+## Features
+
+MVP 0.1 is decomposed into the rows below, in dependency order. Each one is one
+change-sized outcome and becomes one OpenSpec change, one branch and one merge.
+
+| ID | Status | Scope | Design reference |
+|---|---|---|---|
+| `feature-001-project-scaffold` | Proposed | Initialize the uv-managed Python project: `pyproject.toml`, `uv.lock`, Ruff config, `.gitignore`, `.env.example`, and the `app/` package layout from `docs/MVP_0.1.md` §5 | `docs/MVP_0.1.md` §3, §5, §9 |
+| `feature-002-app-foundation` | Proposed | FastAPI app factory, pydantic-settings configuration, `/health` and `/health/ready` endpoints with the liveness/readiness split | `docs/MVP_0.1.md` §4, §7.1, §9 |
+| `feature-003-database-layer` | Proposed | SQLAlchemy 2.x models (Research), synchronous session dependency, Alembic migration setup against Neon PostgreSQL | `docs/MVP_0.1.md` §4, §6, §10 |
+| `feature-004-research-crud-api` | Proposed | Research schemas, repository, service and the CRUD endpoints under `/api/v1`, including the list envelope and sorting | `docs/MVP_0.1.md` §5, §6, §7.2–7.5 |
+| `feature-005-api-key-authorization` | Proposed | `X-API-Key` dependency, `401` on missing or wrong key, health endpoints left unprotected | `docs/MVP_0.1.md` §8 |
+| `feature-006-error-contract` | Proposed | Structured error response body and status-code mapping, with no stack trace or secret in any error | `docs/MVP_0.1.md` §7.6 |
+| `feature-007-cross-cutting-test-suite` | Proposed | Test suite covering the full matrix — health, Research CRUD, validation and security — against an isolated test database | `docs/MVP_0.1.md` §11 |
+| `feature-008-docker-image` | Proposed | Reproducible `docker/Dockerfile` built from the lockfile, non-root user, clean shutdown, plus `docker-compose.yml` | `docs/MVP_0.1.md` §12 |
+| `feature-009-ci-github-actions` | Proposed | GitHub Actions workflow: install Python, install uv, sync from the lockfile, run Ruff and pytest | `docs/MVP_0.1.md` §14 |
+
+Row template:
+
+```md
+| `feature-001-short-name` | Proposed | One change-sized outcome | `docs/MVP_0.1.md` §N or `AGENTS.md` section |
+```
+
+## Bugs
+
+| ID | Status | Scope | Design reference |
+|---|---|---|---|
+| _(empty — add bug rows as they are confirmed)_ | | | |
+
+Row template:
+
+```md
+| `bug-001-short-name` | Proposed | Observed wrong behavior and expected behavior | `AGENTS.md` section or issue link |
+```
+
+## Refactoring
+
+| ID | Status | Scope | Design reference |
+|---|---|---|---|
+| _(empty — add refactoring rows as they are planned)_ | | | |
+
+Row template:
+
+```md
+| `refactor-001-short-name` | Proposed | Internal change with no intended behavior change | `AGENTS.md` section or issue link |
+```
+
+A refactor must preserve the current API contracts. If it changes behavior, it is a
+`feature`, `bug` or `debt` instead.
+
+## Tech debt
+
+| ID | Status | Scope | Details |
+|---|---|---|---|
+| _(empty — the project is greenfield; no gaps exist yet)_ | | | |
+
+Row template:
+
+```md
+| `debt-001-short-name` | Proposed | One quality/security gap | `AGENTS.md` section or issue link |
+```
+
+## Research and spikes
+
+| ID | Status | Scope | Design reference |
+|---|---|---|---|
+| `research-001-search-provider-evaluation` | Proposed | Compare search providers and recommend one for the MVP 0.3 Research Engine stage; no code | `docs/ROADMAP.md` §3 (MVP 0.3) |
+| `research-002-llm-provider-evaluation` | Proposed | Confirm the DeepSeek API integration approach and the provider abstraction boundary for MVP 0.2; no code | `docs/ROADMAP.md` §3 (MVP 0.2) |
+
+Row template:
+
+```md
+| `research-001-short-name` | Proposed | Question to answer and expected deliverable | Relevant spec, README or issue |
+```
+
+`Done` for `research-` means the investigation is finished and its findings are
+recorded (in a spec, ADR, issue, or follow-up change) — not that code was shipped.
+
+## Operations
+
+| ID | Status | Scope | Design reference |
+|---|---|---|---|
+| `ops-001-vps-deployment` | Proposed | Deploy the containerized service to a VPS with Docker Compose behind a reverse proxy, terminate TLS, and verify the public HTTPS endpoint | `docs/MVP_0.1.md` §12, §13 |
+
+Row template:
+
+```md
+| `ops-001-short-name` | Proposed | Environment, deploy, monitoring or tooling outcome | `README.md` or runbook link |
+```
+
+## Later stages
+
+MVP 0.2 through MVP 0.5 are described in `docs/ROADMAP.md` but are **not** broken
+down into changes yet. They are not in this backlog on purpose: the rows are added
+when the stage in progress changes, so the backlog always describes work that is
+close enough to schedule. Do not pre-create rows for later stages.
+
+## Promotion checklist
+
+1. Re-read this backlog and run `openspec list` to confirm the item is not already
+   in flight.
+2. Confirm the lowest unused ID for its prefix and keep that exact kebab name.
+3. Split the item if it is larger than one change.
+4. Create the change with the OpenSpec propose workflow (`/openspec-propose`). The
+   change directory must use the backlog ID as its name.
+5. Set the row to `In Progress`.
+6. Implement and verify through the normal OpenSpec flow.
+7. Archive the change, then set the row to `Done`.
+
+If the work is abandoned, set the row to `Dropped` and write the reason in the
+Scope column; do not silently delete history.
+
+## Hygiene
+
+- Keep rows one line long. Requirements, design, and tasks belong in the change,
+  not here.
+- Do not restate current behavior — that is what `openspec/specs/` is for.
+- Link to an existing spec, README section, AGENTS section, or issue. Do not invent
+  references.
+- Before each proposal, check for duplicates and merge overlapping rows.
+- Never put secrets, credentials, or production hostnames with credentials here.
+- A backlog row does **not** authorize a code change. Only an OpenSpec change does.

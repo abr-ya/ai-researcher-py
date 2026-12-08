@@ -1,0 +1,52 @@
+schema: spec-driven
+
+# Project context (optional)
+# Constraints that should guide OpenSpec artifacts and workflows.
+# Include constraints an agent cannot infer by reading the code (there is no code yet).
+context: |
+  Language: English
+  All artifacts must be written in English.
+  Keep OpenSpec structural headings and SHALL/MUST keywords in English.
+
+  Project: AI Researcher — an API-first research service. REST API only, no frontend.
+  The Research Agent must stay independent of any specific LLM, search provider or UI.
+
+  Current stage: MVP 0.1 (First API). Do not spec or plan functionality reserved for
+  later stages (LLM integration, web search, background workers, LangGraph, frontend).
+  Requirements for the current stage are in docs/MVP_0.1.md.
+
+  Stack: Python 3.13, FastAPI, uv, Pydantic v2, SQLAlchemy 2.x (synchronous, psycopg 3),
+  Alembic, Neon PostgreSQL, pytest, Ruff, Docker.
+
+  Hard constraints:
+  - All schema changes go through Alembic migrations; never create_all() in a startup path.
+  - The database is external (Neon); never containerize PostgreSQL.
+  - Real secrets come from environment variables only; .env is git-ignored and never committed.
+  - Tests must never touch the production database.
+  - The API contract (endpoints, status codes, response envelopes) is fixed by
+    docs/MVP_0.1.md section 7; changing it requires a spec delta and an explicit decision.
+  - Errors are structured and never expose a stack trace or a secret.
+  - The service must run on Windows 11 and Linux.
+  - Only one change is in progress at a time.
+
+# Per-artifact rules (optional)
+rules:
+  proposal:
+    - State explicitly what is out of scope for the change.
+    - "Name the affected layer: api, db, auth, research, deploy, ci, docs."
+  design:
+    - Prefer the simplest design that satisfies the requirements; no speculative abstractions.
+  tasks:
+    - Each task must be independently verifiable and must name its verification step.
+    - Keep tasks small enough to complete within one commit stage.
+
+# Per-operation guidance (optional)
+operations:
+  apply:
+    guidance:
+      - Run the change's own checks before marking a task complete.
+      - Write tests in the same stage as the behavior they cover.
+  archive:
+    guidance:
+      - No unchecked tasks may remain before archiving.
+      - Confirm the backlog row is marked Done in the same commit as the archive.
