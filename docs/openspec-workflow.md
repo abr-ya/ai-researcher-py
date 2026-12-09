@@ -39,7 +39,7 @@ Related documents: [`../AGENTS.md`](../AGENTS.md) (project rules and layer names
 
    ```bash
    git switch master
-   git pull --ff-only     # only once a remote exists — this repo has none yet
+   git pull --ff-only     # origin is configured and in sync
    git switch -c <change-id>
    ```
 

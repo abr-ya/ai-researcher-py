@@ -14,8 +14,10 @@ This file is the single source of truth for how agents and developers work in th
 - **Current state: no application code exists yet.** The repository contains the product
   documentation, the OpenSpec workspace and the agent instructions. The whole implementation
   starts with MVP 0.1 — see `docs/MVP_0.1.md`.
-- Repository is local-only for now: `master` branch, no remote configured. Do not run
-  `git pull` / `git push` until a remote exists.
+- Repository: `master` branch, remote `origin` is configured
+  (`git@github.com:abr-ya/ai-researcher-py.git`) and in sync with the local branch.
+  Start every change from an up-to-date `master`; `git pull --ff-only` is allowed at that
+  point. `git push`, pull requests and merges happen only on explicit request.
 - No CI, no linter config and no test suite are wired up yet — they are part of MVP 0.1
   (backlog rows `feature-007`, `feature-009`).
 

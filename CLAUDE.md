@@ -20,4 +20,6 @@ Project instructions for Claude Code. **The single source of truth is `AGENTS.md
 - **The OpenSpec skills are installed.** `/openspec`, `/openspec-propose`, `/openspec-apply-change`, `/openspec-archive-change`, `/openspec-explore`, `/openspec-update-change` and `/openspec-sync-specs` are available. `docs/openspec-workflow.md` is the project-specific operating loop and takes precedence over the generic skill when the two differ — in particular, it requires explicit user approval before every commit.
 - **The project is greenfield.** There is no application code yet. Do not assume an `app/` package, a `pyproject.toml` or a test suite exists — check `openspec/backlog.md` for what is planned and what has actually landed.
 - **Project memory.** `AGENTS.md`, `README.md`, `openspec/backlog.md` and this file are tracked by git. Before pushing changes, make sure `git status` shows the expected set of files — otherwise new documentation never reaches the repository.
-- **No remote is configured.** The repository is local-only on `master`. Do not run `git pull` or `git push`.
+- **The remote is configured.** `origin` points to `git@github.com:abr-ya/ai-researcher-py.git`.
+  Start every change from an up-to-date `master` (`git pull --ff-only`); `git push`, pull
+  requests and merges happen only on explicit request.
