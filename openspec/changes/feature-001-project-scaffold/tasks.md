@@ -17,7 +17,7 @@
 
 ## 4. Configuration contract and user documentation
 
-- [ ] 4.1 Add `.env.example` listing `APP_ENV`, `APP_NAME`, `API_V1_PREFIX`, `DATABASE_URL`, `API_KEY` and `LOG_LEVEL`, with empty values for the secrets — verify by reading the file that all six settings are present and that `DATABASE_URL` and `API_KEY` carry no value
+- [x] 4.1 Add `.env.example` listing `APP_ENV`, `APP_NAME`, `API_V1_PREFIX`, `DATABASE_URL`, `API_KEY` and `LOG_LEVEL`, with empty values for the secrets — verify by reading the file that all six settings are present and that `DATABASE_URL` and `API_KEY` carry no value
 - [ ] 4.2 Update the "Getting started" section of `README.md` to the real state — the project installs with `uv sync`, the application code arrives with `feature-002` — verify by running the documented commands as written and confirming the described state matches the repository
 
 ## 5. Final verification
