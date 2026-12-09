@@ -2,18 +2,18 @@
 
 ## 1. Project metadata and dependency lock
 
-- [ ] 1.1 Create `pyproject.toml` with the project metadata, `requires-python = ">=3.13,<3.14"`, the MVP 0.1 runtime dependencies, the `dev` dependency group and the hatchling build backend targeting the `app` package — verify with `uv sync` that the project installs and `uv run python -c "import app"` succeeds
-- [ ] 1.2 Generate `uv.lock` with `uv lock` and commit it — verify with `uv lock --check` that the lockfile is up to date and with `uv sync --frozen` that the install reproduces the locked versions without touching the lockfile
+- [x] 1.1 Create `pyproject.toml` with the project metadata, `requires-python = ">=3.13,<3.14"`, the MVP 0.1 runtime dependencies, the `dev` dependency group and the hatchling build backend targeting the `app` package — verify with `uv sync` that the project installs and `uv run python -c "import app"` succeeds
+- [x] 1.2 Generate `uv.lock` with `uv lock` and commit it — verify with `uv lock --check` that the lockfile is up to date and with `uv sync --frozen` that the install reproduces the locked versions without touching the lockfile
 - [ ] 1.3 Add the Ruff configuration to `pyproject.toml` (`target-version = "py313"`, `line-length = 100`, rules `E`, `F`, `I`, `UP`, `B`, per-file ignore for `__init__.py`) — verify with `uv run ruff check .` that the configuration is loaded and the tree is clean
 
 ## 2. Toolchain pin and ignore rules
 
-- [ ] 2.1 Add a `.python-version` file pinning the interpreter to 3.13 — verify with `uv run python -V` that the reported version is 3.13.x and not the system interpreter
+- [x] 2.1 Add a `.python-version` file pinning the interpreter to 3.13 — verify with `uv run python -V` that the reported version is 3.13.x and not the system interpreter
 - [ ] 2.2 Extend `.gitignore` with the Python, uv and editor artifacts of the new project, keeping `.env.example` tracked — verify with `git check-ignore -v .env` that a real environment file is ignored and with `git check-ignore .env.example` that the example file is not ignored
 
 ## 3. Application package layout
 
-- [ ] 3.1 Create the `app` package with the layer packages `app/api/v1`, `app/core`, `app/models`, `app/schemas`, `app/repositories` and `app/services`, each with an `__init__.py` and no placeholder modules — verify with `uv run python -c "import app.api.v1, app.core, app.models, app.schemas, app.repositories, app.services"` that every layer package imports from an installed project
+- [x] 3.1 Create the `app` package with the layer packages `app/api/v1`, `app/core`, `app/models`, `app/schemas`, `app/repositories` and `app/services`, each with an `__init__.py` and no placeholder modules — verify with `uv run python -c "import app.api.v1, app.core, app.models, app.schemas, app.repositories, app.services"` that every layer package imports from an installed project
 
 ## 4. Configuration contract and user documentation
 
