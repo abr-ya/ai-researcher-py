@@ -12,7 +12,9 @@ __pycache__/
 build/
 dist/
 *.egg-info/
+*.egg
 .eggs/
+__pypackages__/
 
 # Virtual environments
 .venv/
@@ -28,7 +30,9 @@ uv-cache/
 .ruff_cache/
 .mypy_cache/
 .coverage
+coverage.xml
 htmlcov/
+*.log
 
 # Alembic / database
 *.db
@@ -38,5 +42,8 @@ htmlcov/
 .idea/
 .vscode/
 *.swp
+*.orig
+*.rej
+.direnv/
 .DS_Store
 Thumbs.db

@@ -7,9 +7,9 @@ client (Next.js, NestJS, a CLI, another service).
 The core idea is a reusable **Research Agent** that stays independent of any specific
 LLM, search provider or interface.
 
-> **Status: pre-implementation.** The repository currently contains the product
-> documentation, the OpenSpec workspace and the agent instructions. No application code
-> exists yet — the implementation starts with MVP 0.1.
+> **Status: MVP 0.1 in progress.** The project skeleton is in place — the uv-managed
+> toolchain, the locked dependencies and the application package layout. There is no
+> application code yet: the FastAPI application arrives with `feature-002`.
 
 ## Documentation
 
@@ -54,10 +54,17 @@ The full request/response contract is specified in [`docs/MVP_0.1.md`](docs/MVP_
 
 ## Getting started
 
-Nothing is runnable yet. When MVP 0.1 lands, the intended workflow is:
+The project installs and lints today; the application itself is still to come, so there
+is no server to start yet.
 
 ```bash
 uv sync                 # create .venv from uv.lock
+uv run ruff check .     # lint
+```
+
+Once the application exists, the intended workflow is:
+
+```bash
 cp .env.example .env    # fill in DATABASE_URL and API_KEY
 uv run alembic upgrade head
 uv run fastapi dev
