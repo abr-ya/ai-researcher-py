@@ -18,16 +18,29 @@
 ## 4. Configuration contract and user documentation
 
 - [x] 4.1 Add `.env.example` listing `APP_ENV`, `APP_NAME`, `API_V1_PREFIX`, `DATABASE_URL`, `API_KEY` and `LOG_LEVEL`, with empty values for the secrets — verify by reading the file that all six settings are present and that `DATABASE_URL` and `API_KEY` carry no value
-- [ ] 4.2 Update the "Getting started" section of `README.md` to the real state — the project installs with `uv sync`, the application code arrives with `feature-002` — verify by running the documented commands as written and confirming the described state matches the repository
+- [x] 4.2 Update the "Getting started" section of `README.md` to the real state — the project installs with `uv sync`, the application code arrives with `feature-002` — verify by running the documented commands as written and confirming the described state matches the repository
 
 ## 5. Final verification
 
-- [ ] 5.1 Run the full check sequence from a clean state — `uv sync --frozen`, `uv run ruff check .` and the layer-package import — and confirm it passes with an unchanged `uv.lock`
-- [ ] 5.2 Record the commands and their results in the verification section below, and confirm `git status` shows only the intended files
+- [x] 5.1 Run the full check sequence from a clean state — `uv sync --frozen`, `uv run ruff check .` and the layer-package import — and confirm it passes with an unchanged `uv.lock`
+- [x] 5.2 Record the commands and their results in the verification section below, and confirm `git status` shows only the intended files
 
 ## Verification
 
-<!-- Filled in during implementation, per docs/openspec-workflow.md section 3. -->
+Run on 2026-12-09 on Linux (Mint 21.3) with uv 0.13.13, starting from a virtual
+environment recreated from scratch — `uv venv --clear --python 3.13` — so the results
+below come from an empty environment rather than from an incremental update.
+
+| Command | Result |
+|---|---|
+| `uv venv --clear --python 3.13` | `Creating virtual environment at: .venv` — CPython 3.13.18 |
+| `uv sync --frozen` | 39 packages installed from `uv.lock`, lockfile untouched |
+| `uv lock --check` | `Resolved 39 packages` — lockfile up to date |
+| `git status --short uv.lock` | empty — the install did not change the locked versions |
+| `uv run python -V` | `Python 3.13.18` — not the system interpreter |
+| `uv run ruff check .` | `All checks passed!` |
+| `uv run python -c "import app.api.v1, app.core, app.models, app.schemas, app.repositories, app.services"` | `all layer packages import` |
+| `git status --short` | empty — the change contains exactly the intended files |
 
 ## Workflow follow-up
 
