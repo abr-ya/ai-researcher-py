@@ -20,9 +20,10 @@ context: |
 
   Hard constraints:
   - All schema changes go through Alembic migrations; never create_all() in a startup path.
-  - The database is external (Neon); never containerize PostgreSQL.
+  - The production database is external (Neon); PostgreSQL is never containerized in production.
+  - The test database is a separate local PostgreSQL container; tests must never touch the
+    production database.
   - Real secrets come from environment variables only; .env is git-ignored and never committed.
-  - Tests must never touch the production database.
   - The API contract (endpoints, status codes, response envelopes) is fixed by
     docs/MVP_0.1.md section 7; changing it requires a spec delta and an explicit decision.
   - Errors are structured and never expose a stack trace or a secret.

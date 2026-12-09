@@ -179,6 +179,7 @@ Toolchain (uv manages the interpreter and the environment — do not use a globa
 ```bash
 uv sync                 # create .venv from uv.lock
 uv run fastapi dev      # dev server
+docker compose -f docker/compose.test.yml up -d --wait   # test database for the suite
 uv run pytest           # test suite
 uv run ruff check .     # lint
 uv run alembic upgrade head
@@ -205,8 +206,11 @@ curl -s http://127.0.0.1:8000/api/v1/research -H 'X-API-Key: <key>'
 A request without the header must return `401` — that is the check that authorization is
 actually wired, not merely defined.
 
-Tests must never touch the production Neon database. Use a separate test database or an
-isolated test environment (`docs/MVP_0.1.md` §11).
+Tests must never touch the production Neon database. The test suite runs against a
+separate local PostgreSQL container (`docker/compose.test.yml`); its connection string
+comes from `TEST_DATABASE_URL`, and the suite refuses to start without it — so a test run
+cannot fall back to the production database. The development database stays in Neon
+(`docs/MVP_0.1.md` §11).
 
 ## 9. Change rules
 

@@ -445,6 +445,12 @@ Tests must not modify the production Neon database.
 
 Use a separate test database or an isolated test environment.
 
+The test suite runs against a local PostgreSQL container (`docker/compose.test.yml`),
+created before the run and discarded after it. Its connection string comes from
+`TEST_DATABASE_URL`, and the suite refuses to start without it — so a test run cannot
+fall back to the production database. The schema of the test database is built by the same
+Alembic migrations as in production, and the tables are truncated between tests.
+
 ## 12. Docker and local development
 
 Use a hybrid approach.
@@ -454,7 +460,8 @@ Use a hybrid approach.
 - Python runs directly on the machine.
 - Dependencies are installed through uv.
 - FastAPI is started through `uv run fastapi dev`.
-- PostgreSQL lives in Neon.
+- The development database lives in Neon.
+- The test database is a separate local PostgreSQL container, started on demand.
 - Docker is used for infrastructure when needed.
 
 ### Production
