@@ -70,7 +70,7 @@ change-sized outcome and becomes one OpenSpec change, one branch and one merge.
 
 | ID | Status | Scope | Design reference |
 |---|---|---|---|
-| `feature-001-project-scaffold` | Proposed | Initialize the uv-managed Python project: `pyproject.toml`, `uv.lock`, Ruff config, `.gitignore`, `.env.example`, and the `app/` package layout from `docs/MVP_0.1.md` §5 | `docs/MVP_0.1.md` §3, §5, §9 |
+| `feature-001-project-scaffold` | In Progress | Initialize the uv-managed Python project: `pyproject.toml`, `uv.lock`, Ruff config, `.gitignore`, `.env.example`, and the `app/` package layout from `docs/MVP_0.1.md` §5 | `openspec/changes/feature-001-project-scaffold/`, `docs/MVP_0.1.md` §3, §5, §9 |
 | `feature-002-app-foundation` | Proposed | FastAPI app factory, pydantic-settings configuration, `/health` and `/health/ready` endpoints with the liveness/readiness split | `docs/MVP_0.1.md` §4, §7.1, §9 |
 | `feature-003-database-layer` | Proposed | SQLAlchemy 2.x models (Research), synchronous session dependency, Alembic migration setup against Neon PostgreSQL | `docs/MVP_0.1.md` §4, §6, §10 |
 | `feature-004-research-crud-api` | Proposed | Research schemas, repository, service and the CRUD endpoints under `/api/v1`, including the list envelope and sorting | `docs/MVP_0.1.md` §5, §6, §7.2–7.5 |
