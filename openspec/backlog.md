@@ -130,7 +130,7 @@ Row template:
 | ID | Status | Scope | Design reference |
 |---|---|---|---|
 | `research-001-search-provider-evaluation` | Proposed | Compare search providers and recommend one for the MVP 0.3 Research Engine stage; no code | `docs/ROADMAP.md` §3 (MVP 0.3) |
-| `research-002-llm-provider-evaluation` | Proposed | Confirm the DeepSeek API integration approach and the provider abstraction boundary for MVP 0.2; no code | `docs/ROADMAP.md` §3 (MVP 0.2) |
+| `research-002-llm-provider-evaluation` | Proposed | Confirm the DeepSeek API integration approach and the provider abstraction boundary for MVP 0.2, including one live request from a throwaway script outside the repository; no product code | `docs/ROADMAP.md` §3 (MVP 0.2) |
 
 Row template:
 
