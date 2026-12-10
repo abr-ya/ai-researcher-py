@@ -3,8 +3,8 @@
 ## Purpose
 
 Defines the runtime configuration contract of the service: which settings the application
-knows, where their values come from, and how a secret value is kept out of anything that
-gets printed.
+knows, where their values come from, how a connection string is brought to the driver of
+the project, and how a secret value is kept out of anything that gets printed.
 
 ## ADDED Requirements
 
@@ -29,6 +29,12 @@ settings object, and SHALL apply a documented default when a setting has no valu
 - **WHEN** the process starts with a setting that has no value in the environment and no
   value in the local environment file
 - **THEN** the application starts and uses the documented default of that setting
+
+#### Scenario: The connection string names the plain PostgreSQL scheme
+
+- **WHEN** the process starts with a database connection string that names the plain
+  PostgreSQL scheme, the form the provider of the database hands out
+- **THEN** the application uses that connection string with the driver of the project
 
 ### Requirement: One settings object owns the configuration
 

@@ -24,6 +24,11 @@
 - [x] 2.3 Add `tests/test_config.py` covering the defaults, the environment override, the
       `.env` file and the masking of the secret values, and verify that
       `uv run pytest tests/test_config.py` passes
+- [x] 2.4 Bring a database connection string that names the plain PostgreSQL scheme to the
+      driver of the project, and verify that `uv run pytest tests/test_config.py` passes
+      and that the URL the provider hands out names the driver the project talks through
+- [x] 2.5 Cover the rewritten and the untouched URL in `tests/test_config.py`, and verify
+      that `uv run pytest` stays green
 
 ## 3. Application factory and health endpoints
 

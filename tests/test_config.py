@@ -1,5 +1,7 @@
 """Tests of the runtime configuration."""
 
+from sqlalchemy.engine import make_url
+
 from app.core.config import Settings, get_settings
 
 
@@ -74,3 +76,24 @@ def test_the_secret_values_are_masked(monkeypatch):
 
 def test_the_settings_accessor_returns_one_object():
     assert get_settings() is get_settings()
+
+
+def test_the_plain_postgresql_url_gets_the_driver_of_the_project(monkeypatch):
+    monkeypatch.setenv("DATABASE_URL", "postgresql://user:password@host/database?sslmode=require")
+
+    settings = Settings()
+
+    assert settings.database_url.get_secret_value() == (
+        "postgresql+psycopg://user:password@host/database?sslmode=require"
+    )
+    assert make_url(settings.database_url.get_secret_value()).drivername == "postgresql+psycopg"
+
+
+def test_a_url_with_an_explicit_driver_is_kept(monkeypatch):
+    monkeypatch.setenv("DATABASE_URL", "postgresql+psycopg://user:password@host/database")
+
+    settings = Settings()
+
+    assert settings.database_url.get_secret_value() == (
+        "postgresql+psycopg://user:password@host/database"
+    )

@@ -141,6 +141,17 @@ reaches it.
 *Alternative:* no bound at all, and let the caller time out. Rejected — an unbounded probe
 turns a database problem into a hanging health check.
 
+**The connection string is brought to the driver of the project.**
+The provider of the database hands out its connection string in the plain PostgreSQL form
+(`postgresql://…`), while the project talks to PostgreSQL through SQLAlchemy 2.x with
+psycopg 3, so the URL has to name that driver (`postgresql+psycopg://…`). The settings
+object rewrites the plain form once, where the configuration contract lives.
+*Alternative:* require the driver in the URL and let the developer write it. Rejected — the
+plain form is the one the provider hands out, and a URL that names an unavailable driver
+fails with an error about a missing plugin rather than about the format.
+*Alternative:* normalize in the probe and again in the session layer. Rejected — two places
+that know the shape of the URL.
+
 **The health responses are Pydantic models in `app/schemas/health.py`.**
 
 Two models, `HealthStatus` and `ReadinessStatus`, are declared next to the endpoints and
