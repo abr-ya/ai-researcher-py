@@ -58,10 +58,10 @@
 
 ## 4. Development server dependency
 
-- [ ] 4.1 Add `fastapi-cli` to the development dependency group in `pyproject.toml` and
+- [x] 4.1 Add `fastapi-cli` to the development dependency group in `pyproject.toml` and
       verify that `uv sync` resolves it and that `uv run fastapi --version` prints the
       version instead of the "install fastapi[standard]" hint
-- [ ] 4.2 Commit the regenerated `uv.lock` with the change and verify that
+- [x] 4.2 Commit the regenerated `uv.lock` with the change and verify that
       `uv sync --frozen` installs exactly the locked set and that `uv run ruff check .`
       still passes
 
