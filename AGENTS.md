@@ -185,8 +185,9 @@ uv run alembic upgrade head
 ```
 
 `uv run fastapi dev` serves the health endpoints and the Swagger UI at
-`http://127.0.0.1:8000/docs`. `uv run alembic upgrade head` needs the migrations of the
-database layer and arrives with it.
+`http://127.0.0.1:8000/docs`. `uv run alembic upgrade head` applies the migrations to the
+database named by `DATABASE_URL`; no endpoint reads or writes that database yet, and the
+CRUD API arrives with `feature-004`.
 
 Production image:
 
