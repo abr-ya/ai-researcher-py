@@ -207,9 +207,10 @@ curl -s -X POST http://127.0.0.1:8000/api/v1/research \
 curl -s http://127.0.0.1:8000/api/v1/research -H 'X-API-Key: <key>'
 ```
 
-A request without the header must return `401` — that is the check that authorization is
-actually wired, not merely defined. The research endpoints arrive with `feature-004` and
-the key check with `feature-005`, so today only the two health endpoints answer.
+The research endpoints answer under `/api/v1` and the key check arrives with
+`feature-005`, so the `X-API-Key` header has no effect yet: a request without it is accepted.
+Once that change lands, a request without the header must return `401` — that is the check
+that authorization is actually wired, not merely defined.
 
 Tests must never touch the production Neon database. The test database gate is not wired
 yet: the suite of this stage needs no database at all, and the gate arrives with the
