@@ -72,23 +72,33 @@
 
 ## 5. Documentation
 
-- [ ] 5.1 Update `README.md` with the commands that work now — starting the service with
+- [x] 5.1 Update `README.md` with the commands that work now — starting the service with
       `uv run fastapi dev`, calling the two health endpoints and reading the Swagger UI —
       and verify that every command in the updated section runs as written
-- [ ] 5.2 Update `AGENTS.md` §8 with the working development commands and correct the
+- [x] 5.2 Update `AGENTS.md` §8 with the working development commands and correct the
       statement about the test database to describe the stage the test database gate
       arrives in, and verify that the documented commands match the ones in `README.md`
-- [ ] 5.3 Add `docs/manual-testing-backlog.md` with the readiness check against a real
+- [x] 5.3 Add `docs/manual-testing-backlog.md` with the readiness check against a real
       PostgreSQL, and verify that the entry names the environment it needs and the command
       that performs the check
 
-## 6. Final checks
+## 6. Provider database
 
-- [ ] 6.1 Run `uv run ruff check .` and `uv run pytest` over the whole suite and verify
+- [ ] 6.1 Wire the connection string of the provider into the local environment file and
+      verify that the settings read it, that it names the driver of the project and that
+      it carries `sslmode=require`
+- [ ] 6.2 Start the service against that database and verify that `GET /health/ready`
+      answers HTTP 200 with `{"status":"ready","database":"connected"}`
+- [ ] 6.3 Record the result of the check in `docs/manual-testing-backlog.md` and verify
+      that no check of this change stays deferred
+
+## 7. Final checks
+
+- [ ] 7.1 Run `uv run ruff check .` and `uv run pytest` over the whole suite and verify
       that both are clean
-- [ ] 6.2 Run `openspec validate feature-002-app-foundation --strict` and verify that it
+- [ ] 7.2 Run `openspec validate feature-002-app-foundation --strict` and verify that it
       reports no problem
-- [ ] 6.3 Record the result of every check above in this file, together with the checks
+- [ ] 7.3 Record the result of every check above in this file, together with the checks
       that were deferred to the manual testing backlog, and verify that no deferred check
       is missing from `docs/manual-testing-backlog.md`
 

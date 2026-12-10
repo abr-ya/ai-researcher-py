@@ -178,12 +178,15 @@ Toolchain (uv manages the interpreter and the environment — do not use a globa
 
 ```bash
 uv sync                 # create .venv from uv.lock
-uv run fastapi dev      # dev server
-docker compose -f docker/compose.test.yml up -d --wait   # test database for the suite
+uv run fastapi dev      # dev server on http://127.0.0.1:8000
 uv run pytest           # test suite
 uv run ruff check .     # lint
 uv run alembic upgrade head
 ```
+
+`uv run fastapi dev` serves the health endpoints and the Swagger UI at
+`http://127.0.0.1:8000/docs`. `uv run alembic upgrade head` needs the migrations of the
+database layer and arrives with it.
 
 Production image:
 
@@ -204,13 +207,15 @@ curl -s http://127.0.0.1:8000/api/v1/research -H 'X-API-Key: <key>'
 ```
 
 A request without the header must return `401` — that is the check that authorization is
-actually wired, not merely defined.
+actually wired, not merely defined. The research endpoints arrive with `feature-004` and
+the key check with `feature-005`, so today only the two health endpoints answer.
 
-Tests must never touch the production Neon database. The test suite runs against a
-separate local PostgreSQL container (`docker/compose.test.yml`); its connection string
-comes from `TEST_DATABASE_URL`, and the suite refuses to start without it — so a test run
-cannot fall back to the production database. The development database stays in Neon
-(`docs/MVP_0.1.md` §11).
+Tests must never touch the production Neon database. The test database gate is not wired
+yet: the suite of this stage needs no database at all, and the gate arrives with the
+cross-cutting test suite — a separate local PostgreSQL container
+(`docker/compose.test.yml`), the `TEST_DATABASE_URL` connection string and a suite that
+refuses to start without it. Until that gate lands, a test must not open a connection to
+a configured database. The development database stays in Neon (`docs/MVP_0.1.md` §11).
 
 ## 9. Change rules
 

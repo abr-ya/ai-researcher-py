@@ -154,7 +154,7 @@ that know the shape of the URL.
 
 **The health responses are Pydantic models in `app/schemas/health.py`.**
 
-Two models, `HealthStatus` and `ReadinessStatus`, are declared next to the endpoints and
+Two models, `HealthStatus` and `ReadinessStatus`, live in the schemas module and are
 used as `response_model`, so the OpenAPI document describes the bodies exactly.
 *Alternative:* return plain dictionaries. Rejected — the wire format belongs to the
 schemas layer.
@@ -204,9 +204,9 @@ readiness route is the one with a failure mode, and it is testable without a dat
   database that never answers leave one worker per probe, and the service reports the
   database as unreachable while they pile up.
 - **The readiness route is untested against a real PostgreSQL.** The "database connected"
-  path is verified by a stub, because neither Neon credentials nor the local test
-  container exist yet. The check moves to the manual testing backlog and runs for real
-  with `feature-003`.
+  path is verified by a stub in the test suite, because the test suite must not reach the
+  provider database. The check against the provider database is recorded in the manual
+  testing backlog and runs for real with this change.
 - **The engine lives in `core/database.py` before the models do.** `feature-003` grows that
   module with the session dependency and the models instead of creating it. The backlog row
   for `feature-003` is adjusted accordingly.
