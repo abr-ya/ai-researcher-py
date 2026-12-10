@@ -2,26 +2,26 @@
 
 ## 1. Schemas
 
-- [ ] 1.1 Add `app/schemas/research.py` with the create body, the full record and the list
+- [x] 1.1 Add `app/schemas/research.py` with the create body, the full record and the list
       envelope, and verify with `uv run python -c "from app.schemas.research import
       ResearchCreate, ResearchList, ResearchRead; print('ok')"` that the module imports
-- [ ] 1.2 Make the create body strip the values and reject a blank title, a blank task and a
+- [x] 1.2 Make the create body strip the values and reject a blank title, a blank task and a
       title longer than 255 characters, and verify with a short `uv run python -c` snippet
       that a blank title and a 256-character title are rejected while a padded value is
       stored trimmed
-- [ ] 1.3 Add `tests/test_research_schemas.py` covering the trimmed value, the blank title,
+- [x] 1.3 Add `tests/test_research_schemas.py` covering the trimmed value, the blank title,
       the blank task, the missing task and the over-long title, and verify that
       `uv run pytest tests/test_research_schemas.py` passes
 
 ## 2. Repository
 
-- [ ] 2.1 Add `app/repositories/research.py` with create, get, list, count and delete over the
+- [x] 2.1 Add `app/repositories/research.py` with create, get, list, count and delete over the
       `Research` model, committing in `create` and `delete`, and verify that the module imports
       and that the repository is constructed from a session and nothing else
-- [ ] 2.2 Order the list by creation time newest first with the identifier as the tiebreaker,
+- [x] 2.2 Order the list by creation time newest first with the identifier as the tiebreaker,
       and verify by compiling the statement for the PostgreSQL dialect that the SQL carries
       `ORDER BY research.created_at DESC, research.id DESC` together with the limit and offset
-- [ ] 2.3 Add `tests/test_research_repository.py` running the repository against an in-memory
+- [x] 2.3 Add `tests/test_research_repository.py` running the repository against an in-memory
       SQLite table built from the model columns, covering the stored record, the read by
       identifier, the newest-first page, the count of all records and the `True`/`False` of a
       delete, and verify that `uv run pytest tests/test_research_repository.py` passes
