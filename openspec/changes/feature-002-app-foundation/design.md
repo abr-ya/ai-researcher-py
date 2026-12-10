@@ -102,10 +102,11 @@ placement.
 
 **The readiness probe goes through SQLAlchemy, in `core/database.py`.**
 
-`app/core/database.py` exposes `check_database(database_url: str) -> bool`. It builds a
-one-shot engine — `create_engine(url, poolclass=NullPool, connect_args={"connect_timeout":
-N})` — opens a connection, runs `SELECT 1` and reports whether it worked. `NullPool` means
-no connection is kept between probes and no pool outlives the call.
+`app/core/database.py` exposes
+`check_database(database_url: str, timeout: float = PROBE_TIMEOUT_SECONDS) -> bool`. It
+builds a one-shot engine — `create_engine(url, poolclass=NullPool, connect_args={
+"connect_timeout": N})` — opens a connection, runs `SELECT 1` and reports whether it worked.
+`NullPool` means no connection is kept between probes and no pool outlives the call.
 *Alternative:* a direct `psycopg.connect()` probe. Rejected — the value of
 `DATABASE_URL` is a SQLAlchemy dialect URL (`postgresql+psycopg://`), which `psycopg`
 cannot parse on its own; converting it back to a libpq DSN would mean a second parser and
@@ -118,13 +119,27 @@ route takes the URL from its injected settings, and a module-level engine would 
 from the process environment instead of from the injected value, which would make the
 tests depend on the real database.
 
-**The probe has a timeout, and a missing URL is not an error.**
+**The probe has a deadline over the whole attempt, and a missing URL is not an error.**
 
-The connection attempt is bounded by `connect_timeout`, so a hanging database cannot hold
-the readiness request open. An empty `DATABASE_URL` is reported as "not configured" without
+The driver bounds the connection phase on its own, but only that phase. psycopg makes one
+attempt per resolved address of the host — the pooled host of the provider publishes IPv4 and
+IPv6 addresses alike — and every attempt gets `connect_timeout` seconds. Nothing bounds the
+authentication that follows, and nothing bounds the query: a database that accepts the
+connection and never answers the query holds the request open for as long as the database
+takes to answer. That is what happened against the provider database, where the query waited
+at the pooler for a compute that was waking up.
+
+The deadline over the whole attempt is therefore enforced by the application: the attempt runs
+in a worker thread, and the probe stops waiting when the deadline passes and reports the
+database as unreachable. An empty `DATABASE_URL` is reported as "not configured" without
 a connection attempt at all.
-*Alternative:* no timeout. Rejected — an unbounded probe turns a database problem into a
-hanging health check.
+*Alternative:* rely on `connect_timeout` alone. Rejected — it bounds the connection phase only,
+so the promise that a hanging database cannot hold the readiness request open does not hold.
+*Alternative:* a server-side `statement_timeout`. Rejected — the timer starts when the query
+reaches the server, and a query that waits at the pooler for a compute that is waking up never
+reaches it.
+*Alternative:* no bound at all, and let the caller time out. Rejected — an unbounded probe
+turns a database problem into a hanging health check.
 
 **The health responses are Pydantic models in `app/schemas/health.py`.**
 
@@ -173,6 +188,10 @@ readiness route is the one with a failure mode, and it is testable without a dat
   lockfile untouched.
 - **The `503` body may change.** `feature-006` publishes the error contract; the health
   body written here is provisional and will be restated there if the two disagree.
+- **A probe that does not answer leaves a worker behind.** The worker is abandoned when the
+  deadline passes and ends when the database finally answers. Repeated probes against a
+  database that never answers leave one worker per probe, and the service reports the
+  database as unreachable while they pile up.
 - **The readiness route is untested against a real PostgreSQL.** The "database connected"
   path is verified by a stub, because neither Neon credentials nor the local test
   container exist yet. The check moves to the manual testing backlog and runs for real
