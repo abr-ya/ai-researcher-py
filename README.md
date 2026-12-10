@@ -7,9 +7,9 @@ client (Next.js, NestJS, a CLI, another service).
 The core idea is a reusable **Research Agent** that stays independent of any specific
 LLM, search provider or interface.
 
-> **Status: MVP 0.1 in progress.** The project skeleton is in place — the uv-managed
-> toolchain, the locked dependencies and the application package layout. There is no
-> application code yet: the FastAPI application arrives with `feature-002`.
+> **Status: MVP 0.1 in progress.** The service starts and answers: the FastAPI app
+> factory, the settings module and the two health endpoints are in place. The database
+> layer, the Research endpoints and the API key arrive with the next changes.
 
 ## Documentation
 
@@ -39,12 +39,13 @@ LLM, search provider or interface.
 
 ## Planned API
 
-All endpoints under `/api/v1`, protected by an API key sent in the `X-API-Key` header.
+The health endpoints sit at the root of the service and need no API key. The rest lives
+under `/api/v1` and is protected by an API key sent in the `X-API-Key` header.
 
 | Method | Path | Purpose |
 |---|---|---|
-| `GET` | `/health` | Liveness check |
-| `GET` | `/health/ready` | Readiness check, probes the database |
+| `GET` | `/health` | Liveness check — available now |
+| `GET` | `/health/ready` | Readiness check, probes the database — available now |
 | `POST` | `/api/v1/research` | Create a research task |
 | `GET` | `/api/v1/research` | List research tasks |
 | `GET` | `/api/v1/research/{id}` | Get one research task |
@@ -54,23 +55,44 @@ The full request/response contract is specified in [`docs/MVP_0.1.md`](docs/MVP_
 
 ## Getting started
 
-The project installs and lints today; the application itself is still to come, so there
-is no server to start yet.
-
 ```bash
 uv sync                 # create .venv from uv.lock
+uv run fastapi dev      # start the development server on http://127.0.0.1:8000
+```
+
+The service answers its health endpoints right away:
+
+```bash
+curl -s http://127.0.0.1:8000/health
+# {"status":"ok"}
+
+curl -s http://127.0.0.1:8000/health/ready
+# {"status":"not_ready","database":"not_configured"}
+```
+
+The second answer is expected until a database is configured — the readiness endpoint
+never reports readiness without a working connection. Swagger UI is at
+`http://127.0.0.1:8000/docs`.
+
+To point the service at a database, copy the example environment file and fill it in:
+
+```bash
+cp .env.example .env    # DATABASE_URL and API_KEY
+```
+
+The migrations arrive with the database layer, so `uv run alembic upgrade head` becomes
+available with it.
+
+## Tests
+
+```bash
+uv run pytest           # the suite needs no database today
 uv run ruff check .     # lint
 ```
 
-Once the application exists, the intended workflow is:
-
-```bash
-cp .env.example .env    # fill in DATABASE_URL and API_KEY
-uv run alembic upgrade head
-uv run fastapi dev
-```
-
-Swagger UI will be at `http://127.0.0.1:8000/docs`.
+The test database — a separate local PostgreSQL container — arrives with the
+cross-cutting test suite; until then the tests must not open a connection to any
+configured database.
 
 ## Contributing
 

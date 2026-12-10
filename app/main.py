@@ -1,0 +1,37 @@
+"""The FastAPI application of the service."""
+
+import logging
+from importlib.metadata import PackageNotFoundError, version
+
+from fastapi import FastAPI
+
+from app.api.v1.health import router as health_router
+from app.core.config import get_settings
+
+try:
+    API_VERSION = version("ai-researcher")
+except PackageNotFoundError:  # the package is installed by `uv sync`
+    API_VERSION = "0.0.0"
+
+
+def create_app() -> FastAPI:
+    """Build the application of the service."""
+    settings = get_settings()
+    _apply_log_level(settings.log_level)
+
+    application = FastAPI(
+        title=settings.app_name,
+        version=API_VERSION,
+        description="API-first service that runs research tasks submitted by users.",
+    )
+    application.include_router(health_router)
+    return application
+
+
+def _apply_log_level(log_level: str) -> None:
+    """Set the log level of the service, falling back to INFO."""
+    level = getattr(logging, log_level.upper(), logging.INFO)
+    logging.getLogger().setLevel(level)
+
+
+app = create_app()
