@@ -84,23 +84,43 @@
 
 ## 6. Provider database
 
-- [ ] 6.1 Wire the connection string of the provider into the local environment file and
+- [x] 6.1 Wire the connection string of the provider into the local environment file and
       verify that the settings read it, that it names the driver of the project and that
       it carries `sslmode=require`
-- [ ] 6.2 Start the service against that database and verify that `GET /health/ready`
+- [x] 6.2 Start the service against that database and verify that `GET /health/ready`
       answers HTTP 200 with `{"status":"ready","database":"connected"}`
-- [ ] 6.3 Record the result of the check in `docs/manual-testing-backlog.md` and verify
+- [x] 6.3 Record the result of the check in `docs/manual-testing-backlog.md` and verify
       that no check of this change stays deferred
 
 ## 7. Final checks
 
-- [ ] 7.1 Run `uv run ruff check .` and `uv run pytest` over the whole suite and verify
+- [x] 7.1 Run `uv run ruff check .` and `uv run pytest` over the whole suite and verify
       that both are clean
-- [ ] 7.2 Run `openspec validate feature-002-app-foundation --strict` and verify that it
+- [x] 7.2 Run `openspec validate feature-002-app-foundation --strict` and verify that it
       reports no problem
-- [ ] 7.3 Record the result of every check above in this file, together with the checks
+- [x] 7.3 Record the result of every check above in this file, together with the checks
       that were deferred to the manual testing backlog, and verify that no deferred check
       is missing from `docs/manual-testing-backlog.md`
+
+## Verification
+
+Run on 2026-12-10 on Windows 11 with uv 0.13.12 and CPython 3.13.18, against the Neon
+database named by the local `.env`. The connection string was never printed; only its
+shape was read back from the settings.
+
+| Command | Result |
+|---|---|
+| `uv sync` | 46 packages resolved, environment created from `uv.lock` |
+| `uv run python -c "..."` reading `get_settings().database_url` | scheme `postgresql+psycopg`, `sslmode=require`, user, password and database present, host masked |
+| `uv run ruff check .` | `All checks passed!` |
+| `uv run pytest` | `26 passed, 1 warning` — the warning is the Starlette `httpx2` deprecation, not a failure |
+| `openspec validate feature-002-app-foundation --strict` | `Change 'feature-002-app-foundation' is valid` |
+| `uvicorn app.main:app --port 8022` + `curl -s http://127.0.0.1:8022/health` | `{"status":"ok"}` — HTTP 200 |
+| `curl -s http://127.0.0.1:8022/health/ready` | `{"status":"ready","database":"connected"}` — HTTP 200 in 2.6 s, after the database woke up |
+| The same readiness route with an empty `DATABASE_URL` | `503` with `{"status":"not_ready","database":"not_configured"}` |
+
+`manual-001` in `docs/manual-testing-backlog.md` is closed by the run above and marked
+`Passed`; no check of this change stays deferred.
 
 ## Workflow follow-up
 
