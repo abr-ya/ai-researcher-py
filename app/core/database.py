@@ -1,19 +1,68 @@
 """Database reachability of the service.
 
-The module owns the connection string of the service. It starts with the probe
-that the readiness endpoint uses and grows into the session layer and the models
-with the database change of the stage.
+The module owns the connection string of the service: the reachability probe of the
+readiness endpoint, the engine of the process, the session factory and the session
+dependency every request goes through.
 """
 
 import threading
+from collections.abc import Iterator
+from functools import lru_cache
 
 from sqlalchemy import create_engine, text
 from sqlalchemy.engine import Engine
 from sqlalchemy.exc import SQLAlchemyError
+from sqlalchemy.orm import Session, sessionmaker
 from sqlalchemy.pool import NullPool
+
+from app.core.config import get_settings
 
 CONNECT_TIMEOUT_SECONDS = 3
 PROBE_TIMEOUT_SECONDS = 5
+REQUEST_CONNECT_TIMEOUT_SECONDS = 10
+
+
+@lru_cache
+def get_engine() -> Engine:
+    """Return the engine of the process, built once from the settings.
+
+    The engine is created on first use rather than at import time, so that importing the
+    application never requires a connection string and a test can replace one. Pre-ping
+    is on because the development database sleeps when it is idle: a pooled connection
+    that died while nobody used it must not break the first request after the pause.
+    """
+    database_url = get_settings().database_url.get_secret_value()
+    if not database_url:
+        raise RuntimeError("DATABASE_URL is not configured")
+
+    return create_engine(
+        database_url,
+        pool_pre_ping=True,
+        connect_args={"connect_timeout": REQUEST_CONNECT_TIMEOUT_SECONDS},
+    )
+
+
+@lru_cache
+def get_session_factory() -> sessionmaker[Session]:
+    """Return the session factory bound to the engine of the process."""
+    return sessionmaker(bind=get_engine(), autoflush=False, expire_on_commit=False)
+
+
+def get_session() -> Iterator[Session]:
+    """Yield one session per request, rolled back on failure and always closed.
+
+    The dependency does not commit: the transaction boundary belongs to the service
+    operation that owns the change, so that a failure between two steps of one operation
+    cannot leave half of it committed.
+    """
+    session = get_session_factory()()
+    try:
+        yield session
+    except Exception:
+        session.rollback()
+        raise
+    finally:
+        session.close()
 
 
 def check_database(database_url: str, timeout: float = PROBE_TIMEOUT_SECONDS) -> bool:
@@ -55,7 +104,7 @@ def check_database(database_url: str, timeout: float = PROBE_TIMEOUT_SECONDS) ->
 def _probe_once(database_url: str) -> bool:
     """Open one connection, run a query and report whether it worked."""
     try:
-        engine = _create_engine(database_url)
+        engine = _create_probe_engine(database_url)
         try:
             with engine.connect() as connection:
                 connection.execute(text("SELECT 1"))
@@ -67,7 +116,7 @@ def _probe_once(database_url: str) -> bool:
     return True
 
 
-def _create_engine(database_url: str) -> Engine:
+def _create_probe_engine(database_url: str) -> Engine:
     """Build a one-shot engine for a single reachability check."""
     return create_engine(
         database_url,
