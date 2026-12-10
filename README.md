@@ -37,19 +37,30 @@ LLM, search provider or interface.
 | Deployment | VPS + Docker Compose + reverse proxy + HTTPS |
 | CI | GitHub Actions |
 
-## Planned API
+## API
 
-The health endpoints sit at the root of the service and need no API key. The rest lives
-under `/api/v1` and is protected by an API key sent in the `X-API-Key` header.
+The health endpoints sit at the root of the service and need no API key. The research
+endpoints live under `/api/v1`; they are not protected yet — the API key check arrives with
+the next change.
 
 | Method | Path | Purpose |
 |---|---|---|
-| `GET` | `/health` | Liveness check — available now |
-| `GET` | `/health/ready` | Readiness check, probes the database — available now |
+| `GET` | `/health` | Liveness check |
+| `GET` | `/health/ready` | Readiness check, probes the database |
 | `POST` | `/api/v1/research` | Create a research task |
-| `GET` | `/api/v1/research` | List research tasks |
-| `GET` | `/api/v1/research/{id}` | Get one research task |
-| `DELETE` | `/api/v1/research/{id}` | Delete a research task |
+| `GET` | `/api/v1/research` | List research tasks, `?limit=` 1..100 (default 20) and `?offset=` (default 0) |
+| `GET` | `/api/v1/research/{id}` | Get one research task, `404` when it does not exist |
+| `DELETE` | `/api/v1/research/{id}` | Delete a research task, `204` or `404` |
+
+A create and a list, against a running service with a migrated database:
+
+```bash
+curl -s -X POST http://127.0.0.1:8000/api/v1/research \
+  -H 'Content-Type: application/json' \
+  -d '{"title":"History of Prague","task":"Research the history of Prague"}'
+
+curl -s 'http://127.0.0.1:8000/api/v1/research?limit=20&offset=0'
+```
 
 The full request/response contract is specified in [`docs/MVP_0.1.md`](docs/MVP_0.1.md) §7.
 
