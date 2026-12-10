@@ -37,7 +37,7 @@ stored record, including the identifier and the timestamps it assigned.
 #### Scenario: The response is inspected
 
 - **WHEN** the created record is returned
-- **THEN** its creation and update timestamps are equal and carry a time zone
+- **THEN** both timestamps are present, carry a time zone and the update timestamp is not earlier than the creation timestamp
 
 ### Requirement: A create body is validated before it is stored
 
