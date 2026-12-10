@@ -72,7 +72,7 @@ change-sized outcome and becomes one OpenSpec change, one branch and one merge.
 |---|---|---|---|
 | `feature-001-project-scaffold` | Done | Initialize the uv-managed Python project: `pyproject.toml`, `uv.lock`, Ruff config, `.gitignore`, `.env.example`, and the `app/` package layout from `docs/MVP_0.1.md` §5 | `openspec/changes/archive/2026-12-09-feature-001-project-scaffold/`, `docs/MVP_0.1.md` §3, §5, §9 |
 | `feature-002-app-foundation` | Done | FastAPI app factory, pydantic-settings configuration, `/health` and `/health/ready` endpoints with the liveness/readiness split | `openspec/changes/archive/2026-12-10-feature-002-app-foundation/`, `docs/MVP_0.1.md` §4, §7.1, §9 |
-| `feature-003-database-layer` | Proposed | SQLAlchemy 2.x models (Research), synchronous session dependency and Alembic migration setup on top of the engine created in `feature-002` | `docs/MVP_0.1.md` §4, §6, §10 |
+| `feature-003-database-layer` | Done | SQLAlchemy 2.x models (Research), synchronous session dependency and Alembic migration setup on top of the engine created in `feature-002` | `openspec/changes/archive/2026-12-10-feature-003-database-layer/`, `docs/MVP_0.1.md` §4, §6, §10 |
 | `feature-004-research-crud-api` | Proposed | Research schemas, repository, service and the CRUD endpoints under `/api/v1`, including the list envelope and sorting | `docs/MVP_0.1.md` §5, §6, §7.2–7.5 |
 | `feature-005-api-key-authorization` | Proposed | `X-API-Key` dependency, `401` on missing or wrong key, health endpoints left unprotected | `docs/MVP_0.1.md` §8 |
 | `feature-006-error-contract` | Proposed | Structured error response body and status-code mapping, with no stack trace or secret in any error | `docs/MVP_0.1.md` §7.6 |

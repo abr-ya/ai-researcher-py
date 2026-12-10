@@ -12,6 +12,7 @@ been performed and keep the row instead of deleting it.
 | ID | Change | Check | Expected result | Status |
 |---|---|---|---|---|
 | `manual-001-readiness-against-postgresql` | `feature-002-app-foundation` | Start the service with `DATABASE_URL` pointing at a running PostgreSQL — the Neon connection string with `?sslmode=require`, or the local container of the test suite — and call `curl -s http://127.0.0.1:8000/health/ready` | `200` with `{"status":"ready","database":"connected"}` | `Passed` on 2026-12-10 |
+| `manual-002-migration-against-postgresql` | `feature-003-database-layer` | Run `uv run alembic upgrade head` against the Neon database and inspect the `research` table and the revision it reports | The table carries the six columns of `docs/MVP_0.1.md` §6, the primary key and both non-empty checks, and `uv run alembic current` reports the head revision | `Passed` on 2026-12-10 |
 
 ## Notes
 

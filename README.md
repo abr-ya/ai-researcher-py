@@ -80,8 +80,16 @@ To point the service at a database, copy the example environment file and fill i
 cp .env.example .env    # DATABASE_URL and API_KEY
 ```
 
-The migrations arrive with the database layer, so `uv run alembic upgrade head` becomes
-available with it.
+The schema of that database is built by Alembic from the same `DATABASE_URL`:
+
+```bash
+uv run alembic upgrade head    # create or update the schema
+uv run alembic current         # print the revision the database is on
+```
+
+Alembic reads the connection string from the application settings, so `alembic.ini` holds
+no URL. No endpoint reads or writes the database yet — the CRUD API arrives with the next
+change.
 
 ## Tests
 
