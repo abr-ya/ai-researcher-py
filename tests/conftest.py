@@ -6,7 +6,11 @@ import pytest
 from fastapi.testclient import TestClient
 
 from app.core.config import get_settings
-from app.core.database import get_engine, get_session_factory
+from app.core.database import (
+    clear_probe_engines,
+    get_engine,
+    get_session_factory,
+)
 from app.main import create_app
 
 SETTINGS_ENV_VARS = (
@@ -32,6 +36,7 @@ def isolated_environment(monkeypatch, tmp_path):
     get_settings.cache_clear()
     get_engine.cache_clear()
     get_session_factory.cache_clear()
+    clear_probe_engines()
 
     root_logger = logging.getLogger()
     previous_level = root_logger.level
@@ -40,6 +45,7 @@ def isolated_environment(monkeypatch, tmp_path):
     get_settings.cache_clear()
     get_engine.cache_clear()
     get_session_factory.cache_clear()
+    clear_probe_engines()
 
 
 @pytest.fixture

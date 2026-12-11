@@ -6,9 +6,18 @@ import time
 from collections.abc import Iterator
 from contextlib import contextmanager
 
-from app.core.database import CONNECT_TIMEOUT_SECONDS, check_database
+from sqlalchemy.pool import NullPool
+
+from app.core import database
+from app.core.database import (
+    CONNECT_TIMEOUT_SECONDS,
+    PROBE_STATEMENT_TIMEOUT_MS,
+    PROBE_TIMEOUT_SECONDS,
+    check_database,
+)
 
 UNREACHABLE_URL = "postgresql+psycopg://user:password@127.0.0.1:1/database"
+OTHER_UNREACHABLE_URL = "postgresql+psycopg://user:password@127.0.0.1:2/database"
 
 
 def test_an_unconfigured_database_is_not_reachable():
@@ -41,6 +50,96 @@ def test_a_database_that_does_not_answer_is_not_reachable():
 
     assert reachable is False
     assert elapsed < CONNECT_TIMEOUT_SECONDS
+
+
+def test_the_probe_engine_is_built_once_per_connection_string(monkeypatch):
+    """Repeated probes of one database reuse the engine and its dialect."""
+    built = _record_engines(monkeypatch)
+
+    assert check_database(UNREACHABLE_URL) is True
+    assert check_database(UNREACHABLE_URL) is True
+
+    assert len(built) == 1
+    assert len(built[0].connections) == 2
+    assert built[0].disposed is False
+
+
+def test_a_different_connection_string_gets_its_own_engine(monkeypatch):
+    built = _record_engines(monkeypatch)
+
+    assert check_database(UNREACHABLE_URL) is True
+    assert check_database(OTHER_UNREACHABLE_URL) is True
+    assert check_database(UNREACHABLE_URL) is True
+
+    assert [engine.url for engine in built] == [UNREACHABLE_URL, OTHER_UNREACHABLE_URL]
+
+
+def test_an_unconfigured_database_builds_no_engine(monkeypatch):
+    built = _record_engines(monkeypatch)
+
+    assert check_database("") is False
+
+    assert built == []
+
+
+def test_the_probe_connection_is_bounded(monkeypatch):
+    """The probe ends in the database too, not only in its own deadline."""
+    built = _record_engines(monkeypatch)
+
+    check_database(UNREACHABLE_URL)
+
+    kwargs = built[0].kwargs
+    assert kwargs["poolclass"] is NullPool
+    assert kwargs["connect_args"]["connect_timeout"] == CONNECT_TIMEOUT_SECONDS
+    statements = built[0].connections[0].statements
+    assert f"SET statement_timeout = {PROBE_STATEMENT_TIMEOUT_MS}" in statements
+    assert PROBE_STATEMENT_TIMEOUT_MS < PROBE_TIMEOUT_SECONDS * 1000
+
+
+class _RecordingConnection:
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *exc_info):
+        return False
+
+    def execute(self, statement):
+        return None
+
+    def exec_driver_sql(self, statement):
+        self.statements.append(statement)
+        return None
+
+
+class _RecordingEngine:
+    def __init__(self, url, **kwargs):
+        self.url = url
+        self.kwargs = kwargs
+        self.connections: list[_RecordingConnection] = []
+        self.disposed = False
+
+    def connect(self):
+        connection = _RecordingConnection()
+        connection.statements = []
+        self.connections.append(connection)
+        return connection
+
+    def dispose(self):
+        self.disposed = True
+
+
+def _record_engines(monkeypatch) -> list[_RecordingEngine]:
+    """Replace the engine factory of the probe with a recorder and forget the cache."""
+    database.clear_probe_engines()
+    built: list[_RecordingEngine] = []
+
+    def build(url, **kwargs):
+        engine = _RecordingEngine(url, **kwargs)
+        built.append(engine)
+        return engine
+
+    monkeypatch.setattr(database, "create_engine", build)
+    return built
 
 
 @contextmanager

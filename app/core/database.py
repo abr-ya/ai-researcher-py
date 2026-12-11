@@ -19,6 +19,7 @@ from app.core.config import get_settings
 
 CONNECT_TIMEOUT_SECONDS = 3
 PROBE_TIMEOUT_SECONDS = 5
+PROBE_STATEMENT_TIMEOUT_MS = 2000
 REQUEST_CONNECT_TIMEOUT_SECONDS = 10
 
 
@@ -94,8 +95,9 @@ def check_database(database_url: str, timeout: float = PROBE_TIMEOUT_SECONDS) ->
     worker.join(timeout)
 
     if worker.is_alive():
-        # The database did not answer in time. The worker is left running and
-        # ends when the database finally answers.
+        # The database did not answer in time. The worker is left running; the
+        # driver's connect timeout and the statement timeout of the probe end it
+        # shortly after the deadline.
         return False
 
     return outcome[0] if outcome else False
@@ -104,22 +106,35 @@ def check_database(database_url: str, timeout: float = PROBE_TIMEOUT_SECONDS) ->
 def _probe_once(database_url: str) -> bool:
     """Open one connection, run a query and report whether it worked."""
     try:
-        engine = _create_probe_engine(database_url)
-        try:
-            with engine.connect() as connection:
-                connection.execute(text("SELECT 1"))
-        finally:
-            engine.dispose()
+        engine = _get_probe_engine(database_url)
+        with engine.connect() as connection:
+            connection.exec_driver_sql(
+                f"SET statement_timeout = {PROBE_STATEMENT_TIMEOUT_MS}"
+            )
+            connection.execute(text("SELECT 1"))
     except SQLAlchemyError:
         return False
 
     return True
 
 
-def _create_probe_engine(database_url: str) -> Engine:
-    """Build a one-shot engine for a single reachability check."""
+@lru_cache
+def _get_probe_engine(database_url: str) -> Engine:
+    """Build the probe engine of one connection string, once per process.
+
+    The engine is cached because building it pays the initialisation of the
+    PostgreSQL dialect — several catalog queries on the first connection — and a
+    readiness check should not repeat that work on every call. NullPool still
+    closes the connection when the probe returns, so no connection is held
+    between checks and a sleeping database is not kept awake.
+    """
     return create_engine(
         database_url,
         poolclass=NullPool,
         connect_args={"connect_timeout": CONNECT_TIMEOUT_SECONDS},
     )
+
+
+def clear_probe_engines() -> None:
+    """Forget every cached probe engine, so the next probe builds a fresh one."""
+    _get_probe_engine.cache_clear()
