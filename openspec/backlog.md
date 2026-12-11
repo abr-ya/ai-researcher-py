@@ -118,7 +118,7 @@ A refactor must preserve the current API contracts. If it changes behavior, it i
 | ID | Status | Scope | Details |
 |---|---|---|---|
 | `debt-001-bounded-database-calls` | Proposed | Every database call of a request is unbounded: with no `statement_timeout` and no transaction bound, a database that stalls at the pooler leaves the request hanging instead of answering `503` or `500` (observed on 2026-12-11: `GET /api/v1/research` unanswered after 20 s while the database was degraded) | `docs/MVP_0.1.md` §7.6, `AGENTS.md` §3 |
-| `debt-002-reuse-probe-engine` | Proposed | The readiness probe builds a fresh engine on every call, paying the dialect initialisation on each check (2.3–2.9 s against 1.3 s for a raw connection) and leaving an abandoned worker thread behind when the deadline passes | `openspec/specs/service-health/spec.md`, archived `feature-002-app-foundation` design |
+| `debt-002-reuse-probe-engine` | In Progress | The readiness probe builds a fresh engine on every call, paying the dialect initialisation on each check (2.3–2.9 s against 1.3 s for a raw connection) and leaving an abandoned worker thread behind when the deadline passes | `openspec/specs/service-health/spec.md`, archived `feature-002-app-foundation` design |
 
 Row template:
 
