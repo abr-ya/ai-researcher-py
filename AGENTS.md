@@ -186,8 +186,7 @@ uv run alembic upgrade head
 
 `uv run fastapi dev` serves the health endpoints and the Swagger UI at
 `http://127.0.0.1:8000/docs`. `uv run alembic upgrade head` applies the migrations to the
-database named by `DATABASE_URL`; no endpoint reads or writes that database yet, and the
-CRUD API arrives with `feature-004`.
+database named by `DATABASE_URL`, and the research endpoints read and write that schema.
 
 Production image:
 
@@ -207,10 +206,11 @@ curl -s -X POST http://127.0.0.1:8000/api/v1/research \
 curl -s http://127.0.0.1:8000/api/v1/research -H 'X-API-Key: <key>'
 ```
 
-The research endpoints answer under `/api/v1` and the key check arrives with
-`feature-005`, so the `X-API-Key` header has no effect yet: a request without it is accepted.
-Once that change lands, a request without the header must return `401` — that is the check
-that authorization is actually wired, not merely defined.
+The research endpoints answer under `/api/v1` and require the key: a request without the
+`X-API-Key` header must return `401` — that is the check that authorization is actually
+wired, not merely defined. `/health` and `/health/ready` stay open, and a service without a
+configured `API_KEY` answers `401` on every versioned call instead of accepting anonymous
+writes.
 
 Tests must never touch the production Neon database. The test database gate is not wired
 yet: the suite of this stage needs no database at all, and the gate arrives with the

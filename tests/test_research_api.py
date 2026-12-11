@@ -13,10 +13,12 @@ import pytest
 from fastapi.testclient import TestClient
 
 from app.api.v1.research import get_research_service
+from app.core.config import Settings, get_settings
 from app.main import create_app
 from app.models.research import Research
 
 RESEARCH_PATH = "/api/v1/research"
+TEST_API_KEY = "key-of-the-test"
 
 
 class FakeService:
@@ -58,8 +60,10 @@ class FakeService:
 def api() -> Iterator[tuple[TestClient, FakeService]]:
     application = create_app()
     service = FakeService()
+    application.dependency_overrides[get_settings] = lambda: Settings(api_key=TEST_API_KEY)
     application.dependency_overrides[get_research_service] = lambda: service
     with TestClient(application) as client:
+        client.headers["X-API-Key"] = TEST_API_KEY
         yield client, service
 
 
