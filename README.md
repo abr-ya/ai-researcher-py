@@ -8,8 +8,9 @@ The core idea is a reusable **Research Agent** that stays independent of any spe
 LLM, search provider or interface.
 
 > **Status: MVP 0.1 in progress.** The service starts and answers: the FastAPI app
-> factory, the settings module and the two health endpoints are in place. The database
-> layer, the Research endpoints and the API key arrive with the next changes.
+> factory, the settings module, the health endpoints, the database layer with its migrations
+> and the research CRUD API are in place, and the versioned API is protected by the single
+> API key.
 
 ## Documentation
 
@@ -39,9 +40,10 @@ LLM, search provider or interface.
 
 ## API
 
-The health endpoints sit at the root of the service and need no API key. The research
-endpoints live under `/api/v1`; they are not protected yet — the API key check arrives with
-the next change.
+The health endpoints sit at the root of the service and need no API key. Everything under
+`/api/v1` requires the key: the client sends it in the `X-API-Key` header, and a request
+without the key, with a key that differs, or to a service that has no key configured answers
+`401`.
 
 | Method | Path | Purpose |
 |---|---|---|
@@ -52,14 +54,24 @@ the next change.
 | `GET` | `/api/v1/research/{id}` | Get one research task, `404` when it does not exist |
 | `DELETE` | `/api/v1/research/{id}` | Delete a research task, `204` or `404` |
 
-A create and a list, against a running service with a migrated database:
+A create and a list, against a running service with a migrated database and a configured
+key:
 
 ```bash
 curl -s -X POST http://127.0.0.1:8000/api/v1/research \
   -H 'Content-Type: application/json' \
+  -H "X-API-Key: $API_KEY" \
   -d '{"title":"History of Prague","task":"Research the history of Prague"}'
 
-curl -s 'http://127.0.0.1:8000/api/v1/research?limit=20&offset=0'
+curl -s 'http://127.0.0.1:8000/api/v1/research?limit=20&offset=0' \
+  -H "X-API-Key: $API_KEY"
+```
+
+The same request without the header answers `401` and performs nothing:
+
+```bash
+curl -s -o /dev/null -w '%{http_code}\n' http://127.0.0.1:8000/api/v1/research
+# 401
 ```
 
 The full request/response contract is specified in [`docs/MVP_0.1.md`](docs/MVP_0.1.md) §7.
@@ -83,13 +95,18 @@ curl -s http://127.0.0.1:8000/health/ready
 
 The second answer is expected until a database is configured — the readiness endpoint
 never reports readiness without a working connection. Swagger UI is at
-`http://127.0.0.1:8000/docs`.
+`http://127.0.0.1:8000/docs`; its "Authorize" field takes the API key.
 
-To point the service at a database, copy the example environment file and fill it in:
+To point the service at a database and a key, copy the example environment file and fill in
+both values:
 
 ```bash
 cp .env.example .env    # DATABASE_URL and API_KEY
 ```
+
+`API_KEY` is required: a machine that leaves it empty still answers the health endpoints,
+but every call under `/api/v1` answers `401` until the value is set. The key is a secret —
+it stays in `.env`, never in the repository.
 
 The schema of that database is built by Alembic from the same `DATABASE_URL`:
 
@@ -99,8 +116,7 @@ uv run alembic current         # print the revision the database is on
 ```
 
 Alembic reads the connection string from the application settings, so `alembic.ini` holds
-no URL. No endpoint reads or writes the database yet — the CRUD API arrives with the next
-change.
+no URL. The research endpoints read and write the schema these migrations build.
 
 ## Tests
 

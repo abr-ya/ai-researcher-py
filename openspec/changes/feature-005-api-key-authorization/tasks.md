@@ -40,21 +40,48 @@
 
 ## 4. Documentation
 
-- [ ] 4.1 Document the `X-API-Key` header and the `401` answer in `README.md`, including the
+- [x] 4.1 Document the `X-API-Key` header and the `401` answer in `README.md`, including the
       note that a machine without a configured key cannot call the versioned API, and verify
       that every command in the section runs as written
-- [ ] 4.2 Correct `AGENTS.md` §8 to state that the key check is in place, and verify that its
+- [x] 4.2 Correct `AGENTS.md` §8 to state that the key check is in place, and verify that its
       commands match `README.md`
 
 ## 5. Final checks
 
-- [ ] 5.1 Run `uv run ruff check .` and `uv run pytest` over the whole suite and verify that
+- [x] 5.1 Run `uv run ruff check .` and `uv run pytest` over the whole suite and verify that
       both are clean
-- [ ] 5.2 Run `openspec validate feature-005-api-key-authorization --strict` and
+- [x] 5.2 Run `openspec validate feature-005-api-key-authorization --strict` and
       `openspec validate --specs --strict`, and verify that both report no problem
-- [ ] 5.3 Record the result of every check above in this file, together with the checks that
+- [x] 5.3 Record the result of every check above in this file, together with the checks that
       were deferred to the manual testing backlog, and verify that no deferred check is
       missing from `docs/manual-testing-backlog.md`
+
+## Verification
+
+Run on 2026-12-11 on Linux 6.8.0 with uv 0.13.13 and CPython 3.13.18. The live checks ran
+against the development server on `http://127.0.0.1:8010` and the Neon database named by the
+local `.env`; the record created by the walkthrough was deleted again. The first readiness
+call of the session answered `503` while the Neon compute was waking up — the case the probe
+deadline of `feature-002` exists for — and the following calls answered `200`.
+
+| Command | Result |
+|---|---|
+| `uv run ruff check .` | `All checks passed!` |
+| `uv run pytest` | `104 passed, 1 warning` — the warning is the Starlette `httpx2` deprecation, not a failure |
+| `openspec validate feature-005-api-key-authorization --strict` | `Change 'feature-005-api-key-authorization' is valid` |
+| `openspec validate --specs --strict` | `6 passed, 0 failed` |
+| `GET /api/v1/research` without the header, with an empty value, with a wrong value and with the key in the wrong case | `401` each, body `{"detail":"Invalid or missing API key"}` |
+| `POST`, `GET` and `DELETE` on `/api/v1/research` without the key | `401` each; no record is created, read or deleted |
+| `POST`, `GET` and `DELETE` with the configured key | `201`, `200`, `204`; the created record was deleted again and answered `404` |
+| `GET /health` and `GET /health/ready` without the key | `200` and `200` with `{"status":"ready","database":"connected"}` once the database answered; `503` and never `401` while it did not |
+| `grep` of the server log for the configured key | not found |
+| `GET /openapi.json` | `securitySchemes.APIKeyHeader` names the `X-API-Key` header, the research operations require it and the health operations do not |
+
+The research API tests now run against an application with a configured key and send the
+header, so the whole suite proves the contract with authorization enabled.
+
+No check of this change was deferred: everything above ran against the real service, so
+`docs/manual-testing-backlog.md` gains no row.
 
 ## Workflow follow-up
 
