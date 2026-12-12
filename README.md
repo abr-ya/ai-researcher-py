@@ -144,8 +144,37 @@ written into the repository. A plain `postgresql://` URL is accepted as well. Th
 keep their in-memory fakes and SQLite, but they run through the same gate, so any pytest run
 needs the test database. The integration tests drive the real application against it.
 
-Docker is not installed yet? See [`docs/docker-installation.md`](docs/docker-installation.md)
+Docker is not installed? See [`docs/docker-installation.md`](docs/docker-installation.md)
 for Linux Mint 21 and Windows 10/11.
+
+## Docker
+
+The image is built from `uv.lock` and runs as an unprivileged user. It carries no settings:
+`DATABASE_URL` and `API_KEY` arrive at run time, and the entrypoint applies the Alembic
+migrations before the server starts.
+
+```bash
+docker build -f docker/Dockerfile -t ai-researcher:0.1.0 .
+docker run --rm -p 127.0.0.1:8000:8000 --env-file .env ai-researcher:0.1.0
+```
+
+The compose file is the deployment shape of MVP 0.1: one service, the database in Neon.
+
+```bash
+export DATABASE_URL='postgresql+psycopg://<user>:<password>@<host>/<database>?sslmode=require'
+export API_KEY='<key>'
+docker compose up -d --build
+docker compose ps                      # wait for "healthy"
+curl -s http://127.0.0.1:8000/health/ready
+docker compose down
+```
+
+Compose names a missing `DATABASE_URL` or `API_KEY` instead of starting an unconfigured
+service; both values may also live in a `.env` file next to the compose file. The API is
+published on `127.0.0.1:8000` only — the TLS-terminating proxy belongs to the deployment
+change (`ops-001`).
+
+The database of the test suite is a separate container; see [Tests](#tests).
 
 ## Contributing
 

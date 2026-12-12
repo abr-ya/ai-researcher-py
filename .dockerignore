@@ -1,0 +1,22 @@
+# Everything here stays out of the build context. A secret excluded here can never reach
+# the image, and the image needs none of the rest: the runtime gets the application, the
+# Alembic environment and the entrypoint from the Dockerfile.
+
+# Secrets and local state.
+.env
+.env.*
+!.env.example
+.venv
+.git
+.gitignore
+.pytest_cache
+.ruff_cache
+**/__pycache__
+*.py[cod]
+
+# Not part of the served image.
+tests
+docs
+openspec
+docker/compose*.yml
+docker-compose.yml
