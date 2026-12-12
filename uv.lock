@@ -21,6 +21,7 @@ dev = [
     { name = "fastapi-cli" },
     { name = "httpx" },
     { name = "pytest" },
+    { name = "pyyaml" },
     { name = "ruff" },
 ]
 
@@ -40,6 +41,7 @@ dev = [
     { name = "fastapi-cli", specifier = ">=0.0.34" },
     { name = "httpx", specifier = ">=0.28" },
     { name = "pytest", specifier = ">=8.3" },
+    { name = "pyyaml", specifier = ">=6.0.4" },
     { name = "ruff", specifier = ">=0.8" },
 ]
 

@@ -19,6 +19,7 @@ dev = [
     "fastapi-cli>=0.0.34",
     "httpx>=0.28",
     "pytest>=8.3",
+    "pyyaml>=6.0.4",
     "ruff>=0.8",
 ]
 
