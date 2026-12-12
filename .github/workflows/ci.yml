@@ -1,0 +1,70 @@
+# The checks of the service: a locked install, Ruff and the suite against a disposable
+# PostgreSQL.
+#
+# The pipeline needs no secret on purpose: the database is the service container below, so a
+# fork pull request and the maintainer get the same result. Deployment is not part of it —
+# `ops-001` owns the release.
+
+name: CI
+
+on:
+  push:
+    branches: [master]
+  pull_request:
+    branches: [master]
+
+# A new push to the same ref supersedes the run that it made obsolete.
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  checks:
+    name: Checks
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+
+    services:
+      # The same image the local suite uses, so CI and a developer run the same database.
+      postgres:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_USER: research
+          POSTGRES_PASSWORD: research
+          POSTGRES_DB: research_test
+        ports:
+          - "5433:5432"
+        options: >-
+          --health-cmd "pg_isready -U research -d research_test"
+          --health-interval 2s
+          --health-timeout 3s
+          --health-retries 30
+
+    steps:
+      - name: Check out
+        uses: actions/checkout@v7.0.1
+
+      - name: Install uv and Python
+        uses: astral-sh/setup-uv@v10.4.2
+        with:
+          python-version: "3.13"
+          enable-cache: true
+          cache-dependency-glob: |
+            pyproject.toml
+            uv.lock
+
+      - name: Install the locked dependencies
+        run: uv sync --locked
+
+      - name: Lint
+        run: uv run ruff check .
+
+      - name: Test
+        run: uv run pytest
+        env:
+          # The disposable service above; the suite refuses to start without it and never
+          # falls back to DATABASE_URL.
+          TEST_DATABASE_URL: postgresql+psycopg://research:research@127.0.0.1:5433/research_test

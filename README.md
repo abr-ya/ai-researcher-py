@@ -1,5 +1,7 @@
 # AI Researcher
 
+[![CI](https://github.com/abr-ya/ai-researcher-py/actions/workflows/ci.yml/badge.svg?branch=master)](https://github.com/abr-ya/ai-researcher-py/actions/workflows/ci.yml)
+
 An API-first service that runs research tasks submitted by users. The product is a
 REST API — there is no frontend, and the service is meant to be driven by any external
 client (Next.js, NestJS, a CLI, another service).
@@ -175,6 +177,31 @@ published on `127.0.0.1:8000` only — the TLS-terminating proxy belongs to the 
 change (`ops-001`).
 
 The database of the test suite is a separate container; see [Tests](#tests).
+
+## Continuous integration
+
+[`.github/workflows/ci.yml`](.github/workflows/ci.yml) runs on every push to `master` and on
+every pull request that targets it. One job on `ubuntu-24.04`:
+
+1. installs uv and Python 3.13, with the uv cache keyed on `pyproject.toml` and `uv.lock`;
+2. runs `uv sync --locked`, so a stale lockfile fails the build instead of resolving versions;
+3. runs `uv run ruff check .`;
+4. runs `uv run pytest` against a `postgres:17-alpine` service container on port 5433.
+
+The pipeline needs no secret: the database is the service container, and the suite still
+refuses to start without `TEST_DATABASE_URL`, so CI can never reach the Neon database. It does
+not deploy — the release belongs to `ops-001`.
+
+The same checks locally, in the same order:
+
+```bash
+uv sync --locked
+uv run ruff check .
+docker compose -f docker/compose.test.yml up -d
+export TEST_DATABASE_URL='postgresql+psycopg://research:research@127.0.0.1:5433/research_test'
+uv run pytest
+docker compose -f docker/compose.test.yml down
+```
 
 ## Contributing
 
