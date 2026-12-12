@@ -34,6 +34,7 @@ next to an unrelated Node.js/Express service; its files are gone, and nothing fr
 | What is being built right now? | `openspec/changes/` (also `openspec list`) |
 | What is queued but not started? | `openspec/backlog.md` |
 | How do agents and developers work here? | this file |
+| What does a client receive from the API? | `docs/api-contract.md` (published bodies); `openspec/specs/` (behavior) |
 | How is one change driven end to end? | `docs/openspec-workflow.md` |
 | How do I use the API once it exists? | `README.md` |
 
@@ -137,9 +138,10 @@ Responses use `{"id": ...}` for research records — never `_id`, never `__v`. L
 always carry the `items` / `total` / `limit` / `offset` envelope, so adding pagination later
 does not break clients.
 
-Errors must be structured and must never leak a stack trace or a secret. The exact error body
-shape is **not** fixed by the MVP document — it is defined by backlog row `feature-006` and
-must be published as a spec before it is implemented.
+Errors use one published envelope, `{"error": {"code", "message", "details"?}}`, and must
+never leak a stack trace, an exception message, a SQL statement, a host or a secret. The
+bodies, the status-to-code table and the examples live in `docs/api-contract.md`; the
+normative behavior is the `error-contract` capability in `openspec/specs/`.
 
 ## 6. Authorization
 
@@ -241,10 +243,9 @@ a configured database. The development database stays in Neon (`docs/MVP_0.1.md`
 
 ### Open questions to settle in a spec, not in code
 
-1. The exact JSON shape of error responses (`feature-006`).
-2. Whether `/health` and `/health/ready` stay at the root or move under `/api/v1`
-   (`feature-002`; the MVP document lists them at the root, which is the current default).
-3. The `limit` / `offset` bounds and their defaults (`feature-004`).
+None. The three questions of MVP 0.1 are settled: the error bodies by the `error-contract`
+capability (`docs/api-contract.md`), the health placement by `service-health`, and the
+pagination bounds by `research-api`.
 
 ## 10. OpenSpec workflow and backlog
 

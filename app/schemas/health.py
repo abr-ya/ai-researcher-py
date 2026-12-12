@@ -14,8 +14,8 @@ class HealthStatus(BaseModel):
 class ReadinessStatus(BaseModel):
     """Answer of the readiness endpoint.
 
-    The body of the failed readiness answer is provisional: the structured error
-    contract of the error change may restate it.
+    The readiness endpoint is a status check, not an error answer: its ``503`` keeps this
+    body instead of the error envelope, because a load balancer parses it.
     """
 
     status: Literal["ready", "not_ready"]
