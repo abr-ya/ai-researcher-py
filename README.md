@@ -19,6 +19,7 @@ LLM, search provider or interface.
 | [`docs/ROADMAP.md`](docs/ROADMAP.md) | The product, the technology stack, and the MVP 0.1–0.5 stages |
 | [`docs/MVP_0.1.md`](docs/MVP_0.1.md) | The exact scope, contracts and acceptance criteria of MVP 0.1 |
 | [`docs/api-contract.md`](docs/api-contract.md) | What a client receives: successful bodies, the error envelope and the status-to-code table |
+| [`docs/docker-installation.md`](docs/docker-installation.md) | Installing Docker on Linux Mint 21 and Windows 10/11 to run the test database |
 | [`docs/openspec-workflow.md`](docs/openspec-workflow.md) | How one change is planned, implemented, verified and archived |
 | [`AGENTS.md`](AGENTS.md) | Technical memo for agents and developers |
 | [`openspec/backlog.md`](openspec/backlog.md) | What is queued but not started |
