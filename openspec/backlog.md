@@ -75,7 +75,7 @@ change-sized outcome and becomes one OpenSpec change, one branch and one merge.
 | `feature-003-database-layer` | Done | SQLAlchemy 2.x models (Research), synchronous session dependency and Alembic migration setup on top of the engine created in `feature-002` | `openspec/changes/archive/2026-12-10-feature-003-database-layer/`, `docs/MVP_0.1.md` §4, §6, §10 |
 | `feature-004-research-crud-api` | Done | Research schemas, repository, service and the CRUD endpoints under `/api/v1`, including the list envelope and sorting | `openspec/changes/archive/2026-12-10-feature-004-research-crud-api/`, `docs/MVP_0.1.md` §5, §6, §7.2–7.5 |
 | `feature-005-api-key-authorization` | Done | `X-API-Key` dependency, `401` on missing or wrong key, health endpoints left unprotected | `openspec/changes/archive/2026-12-11-feature-005-api-key-authorization/`, `docs/MVP_0.1.md` §8 |
-| `feature-006-error-contract` | Proposed | Structured error response body and status-code mapping, with no stack trace or secret in any error | `docs/MVP_0.1.md` §7.6 |
+| `feature-006-error-contract` | In Progress | Structured error response body and status-code mapping, with no stack trace or secret in any error | `docs/MVP_0.1.md` §7.6 |
 | `feature-007-cross-cutting-test-suite` | Proposed | Test suite covering the full matrix — health, Research CRUD, validation and security — against an isolated test database | `docs/MVP_0.1.md` §11 |
 | `feature-008-docker-image` | Proposed | Reproducible `docker/Dockerfile` built from the lockfile, non-root user, clean shutdown, plus `docker-compose.yml` | `docs/MVP_0.1.md` §12 |
 | `feature-009-ci-github-actions` | Proposed | GitHub Actions workflow: install Python, install uv, sync from the lockfile, run Ruff and pytest | `docs/MVP_0.1.md` §14 |
