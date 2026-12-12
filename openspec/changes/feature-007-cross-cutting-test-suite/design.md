@@ -68,9 +68,11 @@ of flaky failures, and the suite migrates from scratch every session anyway.
 
 **Unit tests stay.**
 
-The SQLite and fake-service tests remain: they are fast, they localize a failure to a layer,
-and they keep the suite usable without a database for a quick check. The integration suite
-adds PostgreSQL behavior on top, it does not replace the unit level.
+The SQLite and fake-service tests remain: they are fast and they localize a failure to a layer.
+They are not a database-free path, though — the gate and the truncation fixture apply to every
+test, so even one unit test needs the test database. That is the deliberate price of the MVP
+rule that a run without `TEST_DATABASE_URL` must not start. The integration suite adds
+PostgreSQL behavior on top, it does not replace the unit level.
 
 **The test sessions run in UTC.**
 
@@ -94,7 +96,8 @@ answers in UTC.
   cache after restoring the environment, and every test clears it again in
   `isolated_environment`.
 - [The truncation fixture runs for unit tests too] → one statement per test against a local
-  container is cheap, and it keeps isolation independent of which test touches the database.
+  container is cheap, the run already requires the database, and it keeps isolation independent
+  of which test touches the database.
 
 ## Migration Plan
 
