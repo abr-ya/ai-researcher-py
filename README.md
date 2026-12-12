@@ -19,6 +19,7 @@ LLM, search provider or interface.
 | [`docs/ROADMAP.md`](docs/ROADMAP.md) | The product, the technology stack, and the MVP 0.1–0.5 stages |
 | [`docs/MVP_0.1.md`](docs/MVP_0.1.md) | The exact scope, contracts and acceptance criteria of MVP 0.1 |
 | [`docs/api-contract.md`](docs/api-contract.md) | What a client receives: successful bodies, the error envelope and the status-to-code table |
+| [`docs/docker-installation.md`](docs/docker-installation.md) | Installing Docker on Linux Mint 21 and Windows 10/11 to run the test database |
 | [`docs/openspec-workflow.md`](docs/openspec-workflow.md) | How one change is planned, implemented, verified and archived |
 | [`AGENTS.md`](AGENTS.md) | Technical memo for agents and developers |
 | [`openspec/backlog.md`](openspec/backlog.md) | What is queued but not started |
@@ -125,14 +126,26 @@ no URL. The research endpoints read and write the schema these migrations build.
 
 ## Tests
 
+The suite runs against a disposable PostgreSQL container. The run refuses to start without
+`TEST_DATABASE_URL`, builds the schema with the production Alembic migrations and truncates
+the research table between tests.
+
 ```bash
-uv run pytest           # the suite needs no database today
+docker compose -f docker/compose.test.yml up -d
+export TEST_DATABASE_URL='postgresql+psycopg://research:research@127.0.0.1:5433/research_test'
+uv run pytest
+docker compose -f docker/compose.test.yml down
+
 uv run ruff check .     # lint
 ```
 
-The test database — a separate local PostgreSQL container — arrives with the
-cross-cutting test suite; until then the tests must not open a connection to any
-configured database.
+The container keeps its cluster in `tmpfs`, so `down` discards every byte and nothing is
+written into the repository. A plain `postgresql://` URL is accepted as well. The unit tests
+keep their in-memory fakes and SQLite, but they run through the same gate, so any pytest run
+needs the test database. The integration tests drive the real application against it.
+
+Docker is not installed yet? See [`docs/docker-installation.md`](docs/docker-installation.md)
+for Linux Mint 21 and Windows 10/11.
 
 ## Contributing
 
