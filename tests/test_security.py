@@ -59,7 +59,9 @@ def test_a_missing_header_is_rejected(secured_api):
     response = secured_api.get(RESEARCH_PATH)
 
     assert response.status_code == 401
-    assert response.json() == {"detail": REJECTION_DETAIL}
+    assert response.json() == {
+        "error": {"code": "unauthorized", "message": REJECTION_DETAIL}
+    }
 
 
 def test_a_wrong_key_is_rejected(secured_api):
@@ -146,7 +148,8 @@ def test_a_rejection_carries_no_part_of_either_value(secured_api, received):
     response = secured_api.get(RESEARCH_PATH, headers=headers)
 
     assert response.status_code == 401
-    assert response.text == f'{{"detail":"{REJECTION_DETAIL}"}}'
+    body = response.json()
+    assert body["error"] == {"code": "unauthorized", "message": REJECTION_DETAIL}
     assert CONFIGURED_KEY not in response.text
     if received is not None:
         assert received not in response.text
