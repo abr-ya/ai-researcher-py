@@ -78,7 +78,7 @@ change-sized outcome and becomes one OpenSpec change, one branch and one merge.
 | `feature-006-error-contract` | Done | Structured error response body and status-code mapping, with no stack trace or secret in any error | `docs/MVP_0.1.md` §7.6 |
 | `feature-007-cross-cutting-test-suite` | Done | Test suite covering the full matrix — health, Research CRUD, validation and security — against an isolated test database | `openspec/changes/archive/2026-12-12-feature-007-cross-cutting-test-suite/`, `docs/MVP_0.1.md` §11 |
 | `feature-008-docker-image` | Done | Reproducible `docker/Dockerfile` built from the lockfile, non-root user, clean shutdown, plus `docker-compose.yml` | `openspec/changes/archive/2026-12-12-feature-008-docker-image/`, `docs/MVP_0.1.md` §12 |
-| `feature-009-ci-github-actions` | Proposed | GitHub Actions workflow: install Python, install uv, sync from the lockfile, run Ruff and pytest | `docs/MVP_0.1.md` §14 |
+| `feature-009-ci-github-actions` | In Progress | GitHub Actions workflow: install Python, install uv, sync from the lockfile, run Ruff and pytest | `openspec/changes/feature-009-ci-github-actions/`, `docs/MVP_0.1.md` §14 |
 
 Row template:
 
