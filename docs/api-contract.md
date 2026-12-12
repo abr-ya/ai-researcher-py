@@ -181,7 +181,7 @@ path or API key. A client can log an error body as it is.
 | Subject | Spec |
 |---|---|
 | Research endpoints, bodies, validation and pagination | [`openspec/specs/research-api/spec.md`](../openspec/specs/research-api/spec.md) |
-| Error envelope, code mapping, validation details, no-internals rule | [`openspec/specs/error-contract/spec.md`](../openspec/specs/error-contract/spec.md) (after archive; the change lives in `openspec/changes/feature-006-error-contract/` until then) |
+| Error envelope, code mapping, validation details, no-internals rule | [`openspec/specs/error-contract/spec.md`](../openspec/specs/error-contract/spec.md) |
 | Health endpoints and readiness bodies | [`openspec/specs/service-health/spec.md`](../openspec/specs/service-health/spec.md) |
 | API key protected endpoints | [`openspec/specs/api-key-authorization/spec.md`](../openspec/specs/api-key-authorization/spec.md) |
 
