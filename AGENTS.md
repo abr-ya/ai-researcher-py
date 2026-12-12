@@ -11,9 +11,11 @@ This file is the single source of truth for how agents and developers work in th
   external client (Next.js, NestJS, CLI, other services).
 - The service is deliberately decoupled from a specific LLM, a specific search provider and a
   specific interface. The Research Agent is the reusable core; the transport is REST.
-- **Current state: no application code exists yet.** The repository contains the product
-  documentation, the OpenSpec workspace and the agent instructions. The whole implementation
-  starts with MVP 0.1 — see `docs/MVP_0.1.md`.
+- **Current state: MVP 0.1 is nearly complete.** The service runs locally and as a
+  container: the app factory, settings, health endpoints, the database layer with Alembic
+  migrations, the research CRUD API, API key authorization, the error contract, the test
+  suite and the Docker image are in place. What remains of MVP 0.1 is CI (`feature-009`) and
+  the VPS deployment (`ops-001`).
 - Repository: `master` branch, remote `origin` is configured
   (`git@github.com:abr-ya/ai-researcher-py.git`) and in sync with the local branch.
   Start every change from an up-to-date `master`; `git pull --ff-only` is allowed at that
@@ -207,9 +209,21 @@ and the research table is truncated before and after every test. The cluster of
 Production image:
 
 ```bash
-docker build -f docker/Dockerfile -t ai-researcher .
-docker compose up -d
+docker build -f docker/Dockerfile -t ai-researcher:0.1.0 .
+docker run --rm -p 127.0.0.1:8000:8000 --env-file .env ai-researcher:0.1.0
+
+# the deployment shape: one service, the database in Neon
+export DATABASE_URL='postgresql+psycopg://...?sslmode=require'
+export API_KEY='<key>'
+docker compose up -d --build
+docker compose down
 ```
+
+The image installs the runtime dependencies with `uv sync --locked --no-dev`, runs as the
+`app` user (uid 10001) and applies `alembic upgrade head` in its entrypoint before `uvicorn`
+starts, so the container never serves on a stale schema. `docker-compose.yml` publishes port
+8000 on the loopback interface only, requires `DATABASE_URL` and `API_KEY`, restarts the
+container on failure and checks `/health/ready`.
 
 Manual smoke checks against a running server:
 
@@ -284,17 +298,27 @@ pagination bounds by `research-api`.
 
 ## 11. Deployment
 
-Not built yet. The target shape is fixed by `docs/MVP_0.1.md` §12–13 and by backlog row
-`ops-001`:
+The service image and the compose file that runs it exist; the VPS is not deployed yet — that
+is backlog row `ops-001`.
 
-- FastAPI runs in a Docker container; PostgreSQL stays in Neon and is never containerized.
-- Docker Compose manages the application on the VPS.
-- A reverse proxy (Nginx or an existing shared proxy) terminates TLS; the public API is
+What the repository provides now (`docs/MVP_0.1.md` §12):
+
+- `docker/Dockerfile` — a multi-stage build that installs the locked dependencies, contains no
+  secret, and runs as the non-privileged `app` user.
+- `docker/entrypoint.sh` — `alembic upgrade head`, then `exec` of the server.
+- `docker-compose.yml` — one application service, `DATABASE_URL` and `API_KEY` required,
+  restart on failure, readiness health check, a 30-second stop grace period, and port 8000
+  bound to the loopback interface.
+- PostgreSQL stays in Neon and is never containerized.
+
+What `ops-001` still owns:
+
+- The VPS, Docker Engine and the deployment runbook.
+- A reverse proxy (Nginx or an existing shared proxy) terminating TLS; the public API is
   reachable over HTTPS only.
-- Real secrets live in environment variables on the server, never in the image and never in
-  the repository.
-- The container runs as a non-root user, is built from the locked dependencies, and handles
-  shutdown cleanly.
+- Real secrets in environment variables on the server, never in the image and never in the
+  repository.
+- Container restart on failure at the host level and the logging setup of the server.
 
-The deploy runbook is written by the `ops-001` change; until then, no deployment procedure
-exists to follow.
+Until `ops-001` is done, the compose file runs the service locally or on a host, but no
+production deployment procedure exists to follow.
