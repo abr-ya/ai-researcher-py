@@ -18,8 +18,9 @@ This file is the single source of truth for how agents and developers work in th
   (`git@github.com:abr-ya/ai-researcher-py.git`) and in sync with the local branch.
   Start every change from an up-to-date `master`; `git pull --ff-only` is allowed at that
   point. `git push`, pull requests and merges happen only on explicit request.
-- No CI, no linter config and no test suite are wired up yet — they are part of MVP 0.1
-  (backlog rows `feature-007`, `feature-009`).
+- No CI and no deployment automation are wired up yet — they are part of MVP 0.1
+  (backlog rows `feature-009` and `ops-001`). The test suite exists since `feature-007`
+  and runs against a disposable PostgreSQL.
 
 Do not assume anything about the codebase from another project. This repository used to sit
 next to an unrelated Node.js/Express service; its files are gone, and nothing from it applies here.
@@ -173,6 +174,8 @@ LOG_LEVEL=INFO
 - Real `.env` files are git-ignored and never committed.
 - The Neon connection string is never hardcoded in source; it arrives through `DATABASE_URL`.
 - `DATABASE_URL` must include SSL (`?sslmode=require`).
+- `TEST_DATABASE_URL` is not an application setting: only the test suite reads it, from the
+  environment (§8).
 
 ## 8. Running and verifying
 
@@ -181,14 +184,25 @@ Toolchain (uv manages the interpreter and the environment — do not use a globa
 ```bash
 uv sync                 # create .venv from uv.lock
 uv run fastapi dev      # dev server on http://127.0.0.1:8000
-uv run pytest           # test suite
 uv run ruff check .     # lint
 uv run alembic upgrade head
+
+# the test suite: one disposable PostgreSQL, started and removed around the run
+docker compose -f docker/compose.test.yml up -d
+export TEST_DATABASE_URL='postgresql+psycopg://research:research@127.0.0.1:5433/research_test'
+uv run pytest
+docker compose -f docker/compose.test.yml down
 ```
 
 `uv run fastapi dev` serves the health endpoints and the Swagger UI at
 `http://127.0.0.1:8000/docs`. `uv run alembic upgrade head` applies the migrations to the
 database named by `DATABASE_URL`, and the research endpoints read and write that schema.
+
+`uv run pytest` refuses to start without `TEST_DATABASE_URL`: `tests/conftest.py` stops the
+run in `pytest_configure` and never falls back to `DATABASE_URL` or `.env`. The session
+fixture brings the test database to the Alembic head through the production migration path,
+and the research table is truncated before and after every test. The cluster of
+`docker/compose.test.yml` lives in `tmpfs`, so `down` discards it.
 
 Production image:
 
@@ -214,12 +228,12 @@ wired, not merely defined. `/health` and `/health/ready` stay open, and a servic
 configured `API_KEY` answers `401` on every versioned call instead of accepting anonymous
 writes.
 
-Tests must never touch the production Neon database. The test database gate is not wired
-yet: the suite of this stage needs no database at all, and the gate arrives with the
-cross-cutting test suite — a separate local PostgreSQL container
-(`docker/compose.test.yml`), the `TEST_DATABASE_URL` connection string and a suite that
-refuses to start without it. Until that gate lands, a test must not open a connection to
-a configured database. The development database stays in Neon (`docs/MVP_0.1.md` §11).
+Tests must never touch the production Neon database. The suite takes its database from
+`TEST_DATABASE_URL`, refuses to start when the variable is absent and never falls back to
+`DATABASE_URL` or `.env`; the test database is the disposable PostgreSQL of
+`docker/compose.test.yml`. The schema of that database is built by the same Alembic
+migrations as production, and the research table is truncated between tests. The
+development database stays in Neon (`docs/MVP_0.1.md` §11).
 
 ## 9. Change rules
 
