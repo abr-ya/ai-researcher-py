@@ -14,15 +14,15 @@ This file is the single source of truth for how agents and developers work in th
 - **Current state: MVP 0.1 is nearly complete.** The service runs locally and as a
   container: the app factory, settings, health endpoints, the database layer with Alembic
   migrations, the research CRUD API, API key authorization, the error contract, the test
-  suite and the Docker image are in place. What remains of MVP 0.1 is CI (`feature-009`) and
-  the VPS deployment (`ops-001`).
+  suite, the Docker image and the GitHub Actions pipeline are in place. What remains of
+  MVP 0.1 is the VPS deployment (`ops-001`).
 - Repository: `master` branch, remote `origin` is configured
   (`git@github.com:abr-ya/ai-researcher-py.git`) and in sync with the local branch.
   Start every change from an up-to-date `master`; `git pull --ff-only` is allowed at that
   point. `git push`, pull requests and merges happen only on explicit request.
-- No CI and no deployment automation are wired up yet — they are part of MVP 0.1
-  (backlog rows `feature-009` and `ops-001`). The test suite exists since `feature-007`
-  and runs against a disposable PostgreSQL.
+- CI runs since `feature-009` on every push to `master` and every pull request against it.
+  The deployment is still manual and belongs to `ops-001`; the test suite exists since
+  `feature-007` and runs against a disposable PostgreSQL.
 
 Do not assume anything about the codebase from another project. This repository used to sit
 next to an unrelated Node.js/Express service; its files are gone, and nothing from it applies here.
@@ -249,6 +249,14 @@ Tests must never touch the production Neon database. The suite takes its databas
 migrations as production, and the research table is truncated between tests. The
 development database stays in Neon (`docs/MVP_0.1.md` §11).
 
+CI (`.github/workflows/ci.yml`) runs the same steps on every push to `master` and every pull
+request against it: `uv sync --locked`, `uv run ruff check .`, `uv run pytest` against a
+`postgres:17-alpine` service container. The pipeline carries no secret, so it can never reach
+Neon, and `tests/test_ci_workflow.py` asserts that contract; a change to the workflow that
+drops the test database or introduces `secrets.` fails locally. The exact action versions are
+pinned (`actions/checkout@v7.0.1`, `astral-sh/setup-uv@v10.4.2`) and move only on purpose.
+The pipeline does not deploy — the release is `ops-001`.
+
 ## 9. Change rules
 
 - Follow the OpenSpec loop in `docs/openspec-workflow.md` for every change: branch, proposal,
@@ -267,6 +275,9 @@ development database stays in Neon (`docs/MVP_0.1.md` §11).
   not ready to archive.
 - Keep the layer of a change explicit in the proposal: `api`, `db`, `auth`, `research`,
   `deploy`, `ci`, `docs`.
+- Keep CI secret-free and read-only: the pipeline uses its own PostgreSQL service and never
+  receives `DATABASE_URL`, an API key or a repository secret. A workflow change that needs a
+  secret is a decision for the user, not a quiet edit.
 - Be careful not to overwrite unrelated user changes in this repository.
 
 ### Open questions to settle in a spec, not in code
