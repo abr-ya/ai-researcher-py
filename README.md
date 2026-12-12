@@ -18,6 +18,7 @@ LLM, search provider or interface.
 |---|---|
 | [`docs/ROADMAP.md`](docs/ROADMAP.md) | The product, the technology stack, and the MVP 0.1–0.5 stages |
 | [`docs/MVP_0.1.md`](docs/MVP_0.1.md) | The exact scope, contracts and acceptance criteria of MVP 0.1 |
+| [`docs/api-contract.md`](docs/api-contract.md) | What a client receives: successful bodies, the error envelope and the status-to-code table |
 | [`docs/openspec-workflow.md`](docs/openspec-workflow.md) | How one change is planned, implemented, verified and archived |
 | [`AGENTS.md`](AGENTS.md) | Technical memo for agents and developers |
 | [`openspec/backlog.md`](openspec/backlog.md) | What is queued but not started |
@@ -74,7 +75,11 @@ curl -s -o /dev/null -w '%{http_code}\n' http://127.0.0.1:8000/api/v1/research
 # 401
 ```
 
-The full request/response contract is specified in [`docs/MVP_0.1.md`](docs/MVP_0.1.md) §7.
+Every failed answer uses one JSON envelope, for example
+`{"error": {"code": "unauthorized", "message": "Invalid or missing API key"}}`. The complete
+request and response contract — successful bodies, the error envelope and the
+status-to-code table — is in [`docs/api-contract.md`](docs/api-contract.md). The
+product-level requirements stay in [`docs/MVP_0.1.md`](docs/MVP_0.1.md) §7.
 
 ## Getting started
 

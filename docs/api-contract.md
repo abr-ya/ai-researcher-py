@@ -1,0 +1,189 @@
+# API Contract
+
+This page describes what a client receives from the service: the conventions, the successful
+answers and the one error envelope. It is the published view for clients; the normative
+behavior is specified by the OpenSpec capabilities linked at the end of each section.
+
+## Conventions
+
+- Every answer is JSON, encoded as UTF-8, including every error answer.
+- All endpoints under `/api/v1` require the API key in the `X-API-Key` header. A missing or
+  wrong key answers `401`. The health endpoints sit at the root and need no key.
+- Identifiers are UUIDs. Timestamps are UTC and serialized as ISO-8601 with a `Z` suffix,
+  for example `2026-12-12T09:30:00.123456Z`.
+- At this stage a research record always has the status `created`.
+
+## Successful answers
+
+### A research record
+
+`POST /api/v1/research` answers `201`, and `GET /api/v1/research/{id}` answers `200`, with the
+stored record:
+
+```json
+{
+  "id": "6f1a3c1e-6f4a-4c3e-9a0e-2b7d3f5c8a11",
+  "title": "History of Prague",
+  "task": "Research the history of Prague",
+  "status": "created",
+  "created_at": "2026-12-12T09:30:00.123456Z",
+  "updated_at": "2026-12-12T09:30:00.123456Z"
+}
+```
+
+The create body carries a non-blank `title` of at most 255 characters and a non-blank `task`.
+A body that breaks those rules answers `422` and stores nothing.
+
+### A page of records
+
+`GET /api/v1/research` answers `200` with the page, the total number of stored records and the
+page bounds the service applied. Records are sorted from the newest creation time to the
+oldest.
+
+```json
+{
+  "items": [
+    {
+      "id": "6f1a3c1e-6f4a-4c3e-9a0e-2b7d3f5c8a11",
+      "title": "History of Prague",
+      "task": "Research the history of Prague",
+      "status": "created",
+      "created_at": "2026-12-12T09:30:00.123456Z",
+      "updated_at": "2026-12-12T09:30:00.123456Z"
+    }
+  ],
+  "total": 1,
+  "limit": 20,
+  "offset": 0
+}
+```
+
+`limit` lies between 1 and 100 and defaults to 20; `offset` is not negative and defaults to 0.
+A value outside those bounds answers `422`.
+
+### A deleted record
+
+`DELETE /api/v1/research/{id}` answers `204` with no body. A record that does not exist
+answers `404`.
+
+### Health
+
+`GET /health` answers `200` and does not touch any dependency:
+
+```json
+{"status": "ok"}
+```
+
+`GET /health/ready` probes the database:
+
+```json
+{"status": "ready", "database": "connected"}
+```
+
+When the service is not ready it answers `503` with the same status body, where `database` is
+`unavailable` or `not_configured`:
+
+```json
+{"status": "not_ready", "database": "unavailable"}
+```
+
+The readiness answer is a status report, not an error answer: it keeps this body instead of
+the envelope below, because load balancers and orchestrators parse it.
+
+## Error answers
+
+Every failed answer of the service, apart from the readiness `503`, uses one envelope:
+
+```json
+{
+  "error": {
+    "code": "not_found",
+    "message": "Research not found"
+  }
+}
+```
+
+- `code` — a stable machine-readable string from the table below.
+- `message` — a human-readable sentence; a fixed sentence for `500` and `503`.
+- `details` — present only when the failure has field-level reasons, as in a `422`.
+
+| HTTP | `code` | Meaning |
+|---|---|---|
+| `400` | `bad_request` | The request body could not be parsed as JSON |
+| `401` | `unauthorized` | The `X-API-Key` header is missing, wrong, or the service has no key configured |
+| `404` | `not_found` | The record or the route does not exist |
+| `422` | `validation_error` | The JSON body or the query or path parameters break the schema |
+| `500` | `internal_error` | An unexpected failure; the details stay in the server log |
+| `503` | `service_unavailable` | A dependency, currently the database, cannot be reached |
+| — | `http_error` | A status without a dedicated code, for example `405` |
+
+### `400` — the body is not JSON
+
+```json
+{"error": {"code": "bad_request", "message": "Malformed request body"}}
+```
+
+### `401` — the key is missing or wrong
+
+```json
+{"error": {"code": "unauthorized", "message": "Invalid or missing API key"}}
+```
+
+### `404` — the record does not exist
+
+```json
+{"error": {"code": "not_found", "message": "Research not found"}}
+```
+
+An unknown route answers the same code with the router's sentence.
+
+### `422` — a field breaks the schema
+
+```json
+{
+  "error": {
+    "code": "validation_error",
+    "message": "Request validation failed",
+    "details": [
+      {"field": "title", "message": "title must not be blank"}
+    ]
+  }
+}
+```
+
+`details` carries one entry per invalid value. `field` is the path of the value without the
+request-location prefix, for example `title`, `limit` or `research_id`. The entries never
+repeat the received value.
+
+### `500` — an unexpected failure
+
+```json
+{"error": {"code": "internal_error", "message": "Internal server error"}}
+```
+
+The traceback and the exception text are written to the server log only.
+
+### `503` — the database cannot be reached
+
+```json
+{"error": {"code": "service_unavailable", "message": "Service temporarily unavailable"}}
+```
+
+No driver message, host name or connection string reaches the client.
+
+### What an error never contains
+
+No stack trace, exception class or message, SQL statement, connection string, host name, file
+path or API key. A client can log an error body as it is.
+
+## Normative specifications
+
+| Subject | Spec |
+|---|---|
+| Research endpoints, bodies, validation and pagination | [`openspec/specs/research-api/spec.md`](../openspec/specs/research-api/spec.md) |
+| Error envelope, code mapping, validation details, no-internals rule | [`openspec/specs/error-contract/spec.md`](../openspec/specs/error-contract/spec.md) (after archive; the change lives in `openspec/changes/feature-006-error-contract/` until then) |
+| Health endpoints and readiness bodies | [`openspec/specs/service-health/spec.md`](../openspec/specs/service-health/spec.md) |
+| API key protected endpoints | [`openspec/specs/api-key-authorization/spec.md`](../openspec/specs/api-key-authorization/spec.md) |
+
+The OpenAPI document served at `/openapi.json`, and the Swagger UI at `/docs`, are generated
+from the application and show the same routes and schemas.
