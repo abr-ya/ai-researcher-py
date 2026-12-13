@@ -97,25 +97,30 @@ the repository, baked into the image, or appear in logs.
 
 ### Requirement: Administrative access uses a dedicated SSH key
 
-The deployment SHALL be administered over SSH from the developer workstation using a key pair
-created for this server, and password authentication for SSH SHALL be disabled once key
-login works.
+The deployment SHALL be administered over SSH with a key pair created for this server, so that
+routine operation does not depend on a password. The host is shared with other projects, so its
+authentication policy SHALL NOT be changed by this deployment.
 
-#### Scenario: Key login works and password login is refused
+#### Scenario: Key login works
 
-- **WHEN** the operator connects with the dedicated key and then attempts a password login
-- **THEN** the key connection succeeds and the password connection is refused
+- **WHEN** the operator connects with the dedicated key
+- **THEN** the connection succeeds without a password
 
-### Requirement: The host exposes only the ports the deployment needs
+#### Scenario: The SSH policy of the host is unchanged
 
-The server firewall SHALL allow inbound traffic only on the SSH port and the proxy ports 80
-and 443. The application port published by compose SHALL stay bound to the loopback
-interface and unreachable from outside.
+- **WHEN** the deployment is complete and the SSH configuration of the server is compared with its state before the deployment
+- **THEN** the authentication policy is the same as it was, because other projects on the host depend on it
+
+### Requirement: The deployment publishes nothing beyond the proxy
+
+The application port SHALL stay bound to the loopback interface, so that the only ports this
+deployment adds to the host are the proxy's 80 and 443. The host is shared with other projects,
+so this change SHALL NOT install, enable or tighten a host-wide firewall.
 
 #### Scenario: The application port is not publicly reachable
 
 - **WHEN** a client outside the server connects to the application port directly
-- **THEN** the connection is refused
+- **THEN** the connection is refused, while the proxy ports answer
 
 ### Requirement: The deployed service recovers from container failure
 

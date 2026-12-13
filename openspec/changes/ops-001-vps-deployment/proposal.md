@@ -24,8 +24,10 @@ reachable over HTTPS, and the backlog's only open MVP 0.1 row is `ops-001-vps-de
 - The API is therefore **HTTPS-only**: no cleartext period, no `ops-002` backlog split —
   this change closes MVP 0.1 acceptance item 13 itself. The approach, prerequisites and
   alternatives are argued in `docs/https-without-domain.md`.
-- Establish manual SSH access from the developer workstation using a new dedicated
-  ed25519 key (no password logins afterwards).
+- Establish SSH access with a dedicated ed25519 key for routine operation. The host is shared
+  with other projects and is reached from several machines, so its authentication policy —
+  password login, allow-lists, brute-force protection — is left exactly as it is; the host-wide
+  hardening is tracked as a separate backlog item.
 - Write the production runbook: server provisioning (non-root deploy user, a swap file for
   the 1 GB RAM host, Docker install, clone via read-only GitHub deploy key, build-cache
   hygiene on the 10 GB disk), release procedure, secret handling (`DATABASE_URL` and
@@ -61,9 +63,9 @@ deployment consumes them as they are.)_
 ## Impact
 
 - **Layers:** `deploy`, `docs`.
-- **Systems:** the VPS (Docker Engine, Docker Compose, Nginx, certbot, ufw, a swap file),
-  the Neon production database (same as development), the developer workstation (new SSH
-  key), the provider firewall (port 443 must be open there too).
+- **Systems:** the VPS (Docker Engine, Docker Compose, Nginx, certbot, a swap file; its SSH and
+  firewall policy stays untouched), the Neon production database (same as development), the
+  developer workstation (new SSH key), the provider firewall (port 443 must be open there too).
 - **Repository:** new ops runbook and deployment docs under `docs/`, a tracked Nginx site
   config, README deployment section, `AGENTS.md` §1 and §11 updates, no `ops-002` backlog
   split (row removed again). No application code changes.

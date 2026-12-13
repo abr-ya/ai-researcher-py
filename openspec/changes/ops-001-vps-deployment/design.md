@@ -19,8 +19,9 @@ deployment. See `proposal.md` for motivation.
 - A runbook that takes the blank VPS to a running public HTTPS endpoint
   (`https://31.187.73.201.sslip.io`) reproducibly and records how to operate it: deploy,
   inspect logs, restart, renew the certificate.
-- Host-level access control: dedicated SSH key, non-root deploy user, firewall with only the
-  SSH and proxy ports open.
+- Access control that this project owns: a dedicated SSH key and a non-root deploy user. The
+  deployment adds no port beyond the proxy and leaves the host's own firewall and SSH policy
+  alone, because other projects share the machine.
 - A tracked Nginx site config, so the proxy configuration lives in the repository rather
   than only on the server.
 - An ordering guarantee that the production API key never serves over plain HTTP: a
@@ -75,13 +76,24 @@ optional); `docker save` over SSH from the workstation (a ~1 GB artifact transfe
 release, and the server no longer matches the repository). The runbook verifies on every
 release that the deployed `git rev-parse HEAD` matches the pushed `master`.
 
-### 3. A non-root `deploy` user owns the deployment
+### 3. A non-root `deploy` user owns the deployment; the SSH policy of the host stays untouched
 
 The runbook creates a `deploy` user with sudo, adds it to the `docker` group (so compose
 runs without sudo; the group is root-equivalent and this is accepted for MVP 0.1), and
 performs all work under it. SSH access for this user uses a new ed25519 key pair generated
-on the workstation (`ssh-keygen -t ed25519 -C ai-researcher-vps`); once key login is
-verified, password authentication is disabled via a drop-in file in `/etc/ssh/sshd_config.d/`.
+on the workstation (`ssh-keygen -t ed25519 -C ai-researcher-vps`).
+
+The host is **shared with other projects** and is reached from several machines, so this
+deployment does not change its authentication policy: no password switch, no allow-list, no
+`fail2ban` tuning. A deployment that narrowed logins to `deploy` would lock the other projects
+out of their own server. The hardening is real work, but it belongs to a host-wide change with
+knowledge of every project on the machine; it is recorded as a separate backlog item with
+medium priority.
+*Alternative rejected:* disable password authentication in this change. It is the stronger
+default for a dedicated server, but this machine is not dedicated, and the requirement now says
+the policy stays as it is.
+*Alternative rejected:* `AllowUsers deploy` plus `fail2ban`. Same reason: an allow-list scoped
+to one project breaks the others, and a host-wide ban policy needs a host-wide decision.
 
 ### 4. Secrets live only in the server's `.env`, and the production key arrives last
 
@@ -97,13 +109,18 @@ installed and HTTPS is verified, and only then does the operator replace the key
 for MVP 0.1); the entrypoint's `alembic upgrade head` keeps both environments on one schema
 chain, at the acknowledged cost of dev and prod sharing migrations.
 
-### 5. Firewall: ufw allows 22, 80 and 443 only
+### 5. No host firewall change; the loopback binding is the boundary
 
-`ufw allow 22`, `ufw allow 80`, `ufw allow 443`, `ufw enable`; the provider's firewall must
-have 443 open as well (operator action in the provider panel). Port 8000 needs no rule:
-compose binds it to `127.0.0.1` already, so it is not reachable externally even though
-Docker's iptables rules bypass ufw for published ports — the runbook verifies this with
-`ss -tlnp` on the server and a connection attempt from the workstation.
+The host runs other projects and has no `ufw` installed, so this deployment neither installs nor
+enables a host-wide firewall: a policy written from one project's perspective would either block
+another project's ports or give a false sense of protection. What the deployment does guarantee
+is narrower and verifiable: Compose publishes the API on `127.0.0.1:8000`, so the only ports this
+deployment adds are Nginx's 80 and 443, and a connection to 8000 from outside is refused. The
+runbook checks that with `ss -tlnp` on the server and a connection attempt from the workstation.
+Host-level filtering, if the machine should have it, belongs to `debt-003` with the SSH policy,
+because it is a decision about every project on the server.
+*Alternative rejected:* `ufw enable` with 22/80/443 only. It would cut off the other projects the
+moment it was enabled, and the machine already exposes whatever they need.
 
 ### 6. Logging stays local and key-free
 
@@ -139,13 +156,22 @@ itself stays untouched.
   --no-build`.
 - **10 GB disk fills with build cache** → decision 7's `docker builder prune -f` in the
   release procedure, plus checking `docker system df` in the runbook.
-- **Docker published ports bypass ufw** → the only published port stays loopback-bound by
-  the compose file; the runbook verifies it after deployment.
+- **Docker publishes a port through its own iptables chain, not the host firewall** → the only
+  published port is the loopback-bound one in the compose file, and the runbook verifies from
+  outside that 8000 is refused. No host firewall is expected to hide a mistake here.
 - **Dev and prod share one Neon database** → schema drift between environments is impossible
   by construction, but a bad local migration hits production on the next deploy. Accepted for
   MVP 0.1 by user decision; revisit when traffic or contributors appear.
 - **Nginx on the host is one more thing to keep patched** → Ubuntu unattended-upgrades keeps
   it current; a containerized proxy can replace it later if that proves better.
+- **The host has no host-wide firewall** → the provider's firewall is the only inbound filter,
+  and every project on the machine decides its own exposure. Accepted for MVP 0.1 and tracked in
+  `debt-003-shared-host-ssh-hardening` together with the SSH policy.
+- **The shared host keeps password authentication enabled and permits root login** → port 22 is
+  a brute-force target for every account on the machine, this deployment included. The
+  host-wide hardening (key-first login, allow-list, `fail2ban`, firewall) is deferred to
+  `debt-003-shared-host-ssh-hardening`, because changing it from one project's change would
+  break the other projects on the server.
 - **Nothing alerts on a certificate about to expire** → the renewal timer and the monthly
   `certbot renew --dry-run` in the runbook are the only guard. A monitoring service is out of
   scope for MVP 0.1; the certificate is visible in `openssl s_client` and in the runbook's
@@ -161,14 +187,14 @@ itself stays untouched.
 
 Deployment (once, then per release): prepare the SSH key (operator) → create the `deploy` user
 → add the swap file → install Docker Engine and the Compose plugin → clone the repository with
-the read-only deploy key (operator) → create `.env` with the temporary key (operator) → enable
-ufw on 22/80/443 and open 443 at the provider → `docker compose up -d --build` → verify the
-stack on `127.0.0.1:8000` on the server (health, readiness, `401` without the key) → install
-Nginx and stop it again so port 80 is free → `certbot certonly --standalone` for the sslip.io
-name with the stop/start hooks → copy the tracked site configuration, `nginx -t`, enable the
-site, reload → verify HTTPS and the redirect → replace the temporary key with the production
-value (operator) and recreate the container → verify the old key is refused → check
-restart-on-failure, logs and `docker builder prune -f`.
+the read-only deploy key (operator) → create `.env` with the temporary key (operator) → verify
+that the only ports the deployment publishes are 80 and 443 and that 8000 is refused from
+outside → `docker compose up -d --build` → verify the stack on `127.0.0.1:8000` on the server
+(health, readiness, `401` without the key) → install Nginx and stop it again so port 80 is free →
+`certbot certonly --standalone` for the sslip.io name with the stop/start hooks → copy the
+tracked site configuration, `nginx -t`, enable the site, reload → verify HTTPS and the redirect →
+replace the temporary key with the production value (operator) and recreate the container →
+verify the old key is refused → check restart-on-failure, logs and `docker builder prune -f`.
 
 Rollback: `docker compose down` on the server, disable the Nginx site and stop Nginx, then
 `certbot delete --cert-name <name>` — in that order, so Nginx never reloads a configuration

@@ -49,18 +49,19 @@ ssh-copy-id -i ~/.ssh/ai-researcher-vps.pub deploy@31.187.73.201
 ssh -i ~/.ssh/ai-researcher-vps deploy@31.187.73.201 id
 ```
 
-Keep that session open and disable password authentication in a drop-in file:
+The key is for routine operation. This host is **shared with other projects** and reached from
+several machines, so its authentication policy stays exactly as it is: no password switch, no
+allow-list, no `fail2ban` tuning here. Narrowing logins to `deploy` would lock the other
+projects out of their own server. The host-wide hardening is tracked separately.
+
+From a second terminal verify the key still works and that the policy is unchanged:
 
 ```bash
-sudo tee /etc/ssh/sshd_config.d/99-ai-researcher.conf >/dev/null <<'CONF'
-PasswordAuthentication no
-KbdInteractiveAuthentication no
-PermitRootLogin no
-CONF
-sudo sshd -t && sudo systemctl reload ssh
+ssh -i ~/.ssh/ai-researcher-vps deploy@31.187.73.201 id
+sudo sshd -T | grep -E '^(passwordauthentication|permitrootlogin|allowusers)'
 ```
 
-Verify from a second terminal that the key still works and that a password login is refused.
+Record the three values; the deployment must not change them.
 
 ## 2. Swap and Docker
 
@@ -141,19 +142,29 @@ docker compose config --quiet        # must print nothing; never print the file
 A missing `DATABASE_URL` or `API_KEY` makes Compose refuse to start instead of running
 unconfigured. `.env` is git-ignored and never enters the image.
 
-## 4. Firewall
+## 4. What the deployment exposes
+
+The host is shared and has no host-wide firewall; this deployment does not install one, because
+a policy written from one project's point of view would either cut the other projects off or give
+a false sense of protection. What can be verified is the deployment's own surface:
 
 ```bash
-sudo ufw allow 22/tcp
-sudo ufw allow 80/tcp
-sudo ufw allow 443/tcp
-sudo ufw enable
-sudo ufw status verbose
+ss -tlnp | grep -E ':(80|443|8000)\b'
 ```
 
-Open 80 and 443 in the provider's firewall as well (**operator**). Port 8000 needs no rule:
-Compose publishes it on `127.0.0.1` only. Verify from the workstation that 80 and 443 answer
-and that 8000 is refused.
+Expect Nginx on 80 and 443 and the container on `127.0.0.1:8000` only — nothing else is added by
+this project. Open 443 in the provider's firewall if it is closed (**operator**); 80 must be
+reachable for the certificate.
+
+From the workstation:
+
+```powershell
+Test-NetConnection 31.187.73.201 -Port 443    # True once the proxy runs
+Test-NetConnection 31.187.73.201 -Port 8000   # False — the container is loopback-only
+```
+
+A host-wide firewall and the SSH policy are `debt-003-shared-host-ssh-hardening`, not this
+change.
 
 ## 5. First start, on the loopback interface only
 
@@ -269,5 +280,8 @@ not roll back a migration.
 - **Renewal stops Nginx for a few seconds**, because the challenge uses `--standalone`.
 - **The `deploy` user is in the `docker` group**, which is root-equivalent on the host. Accepted
   for MVP 0.1; a rootless Docker setup is the follow-up if that ever matters.
+- **Password authentication stays enabled on the shared host**, and so does whatever allow-list
+  the other projects use. Port 22 is therefore still a brute-force target; the host-wide
+  hardening is `debt-003-shared-host-ssh-hardening`.
 - **10 GB of disk.** Build cache is pruned on every release, and Docker logs are capped at
   30 MB per container; the disk is still the first thing to watch.

@@ -33,19 +33,22 @@ result, but the step blocks until the user performs it.
 
 ## 2. SSH access hardening
 
-- [ ] 2.1 *(operator action)* Generate the dedicated ed25519 key on the workstation and install
+- [x] 2.1 *(operator action)* Generate the dedicated ed25519 key on the workstation and install
       the public key on the server during a password session — verify
       `ssh -i <key> <user>@31.187.73.201` logs in without a password
-- [ ] 2.2 Create the non-root `deploy` user (sudo, `docker` group) with that key — verify
+- [x] 2.2 Create the non-root `deploy` user (sudo, `docker` group) with that key — verify
       `ssh deploy@31.187.73.201 id` returns `deploy` and `docker ps` runs without sudo
-- [ ] 2.3 Disable SSH password authentication on the server — verify key login still works and a
-      password attempt is refused
+- [ ] 2.3 Leave the authentication policy of the shared host as it is: add no drop-in, no
+      allow-list and no `fail2ban` change — verify that the dedicated key logs in, that
+      `sudo sshd -T | grep -E '^(passwordauthentication|permitrootlogin|allowusers)'` reports the
+      same values it reported before the deployment, and that the other projects on the host are
+      still reachable the way they were
 
 ## 3. Host provisioning
 
-- [ ] 3.1 Add a 2 GB swap file before any build — verify `swapon --show` lists it and `free -h`
+- [x] 3.1 Add a 2 GB swap file before any build — verify `swapon --show` lists it and `free -h`
       reports the swap
-- [ ] 3.2 Install Docker Engine and the Compose plugin from the official apt repository — verify
+- [x] 3.2 Install Docker Engine and the Compose plugin from the official apt repository — verify
       `docker compose version` answers under the `deploy` user
 - [ ] 3.3 *(operator action)* Add a read-only GitHub deploy key in the repository's GitHub UI,
       then clone the repository to `/opt/ai-researcher` — verify `git pull` on the server
@@ -58,9 +61,11 @@ result, but the step blocks until the user performs it.
 
 ## 4. Firewall and the first start
 
-- [ ] 4.1 Enable ufw with ports 22, 80 and 443 open — *(operator action)* open 443 in the
-      provider's firewall too — verify from the workstation that 80 and 443 answer and a direct
-      connection to port 8000 is refused
+- [ ] 4.1 Verify the exposure the deployment itself creates and touch nothing host-wide: `ss
+      -tlnp` shows the proxy on 80/443 and the container on `127.0.0.1:8000` only, and no ufw or
+      other host firewall is installed or changed by this change — *(operator action)* open 443
+      in the provider's firewall too — verify from the workstation that 80 and 443 answer and
+      that 8000 is refused
 - [ ] 4.2 Run `docker compose up -d --build` on the server — verify `docker compose ps` reports
       the container healthy and, **on the server**, that `curl -s
       http://127.0.0.1:8000/health` answers `200`, `/health/ready` answers with the database
