@@ -110,8 +110,10 @@ Docker's iptables rules bypass ufw for published ports — the runbook verifies 
 The container writes JSON-file logs readable via `docker compose logs`; Nginx logs land in
 `/var/log/nginx/` as on any Ubuntu host. No custom `log_format` is introduced — in
 particular nothing writes `$http_x_api_key` — so the default access log never records the
-API key header. No rotation tuning in this change: Docker's default rotation plus
-logrotate's stock Nginx integration are enough for MVP 0.1 volumes.
+API key header. The `json-file` driver does not rotate by default, which would fill a 10 GB
+disk, so the runbook provisions `/etc/docker/daemon.json` with `max-size=10m` and
+`max-file=3` before the first start; Nginx keeps logrotate's stock configuration. Together
+they bound the logs without a log aggregation service.
 
 ### 7. The small host gets a swap file and build-cache hygiene
 

@@ -12,7 +12,7 @@ result, but the step blocks until the user performs it.
       proxies to `127.0.0.1:8000` with the standard proxy headers, and adds no custom
       `log_format` — verify that `nginx -t` accepts it once the certificate exists (task 5.3) and
       that the file on the server is byte-identical to the checkout (`cmp`)
-- [ ] 1.2 Write the runbook `docs/deployment.md`: server provisioning (deploy user, a 2 GB swap
+- [x] 1.2 Write the runbook `docs/deployment.md`: server provisioning (deploy user, a 2 GB swap
       file, Docker, clone via read-only deploy key), `.env` handling with the temporary key
       first and the production key last, the certificate steps from
       `docs/https-without-domain.md`, the rule that the site file is copied from the checkout and
@@ -20,14 +20,14 @@ result, but the step blocks until the user performs it.
       a `git rev-parse HEAD` vs `master` check, log inspection and the rollback order — verify by
       dry-reading: every file path and command it names matches the repository and the design
       decisions
-- [ ] 1.3 Point `README.md` at the deployment procedure (MVP 0.1 §15) — verify the README names
+- [x] 1.3 Point `README.md` at the deployment procedure (MVP 0.1 §15) — verify the README names
       the runbook and the public HTTPS endpoint
 - [ ] 1.4 Update `AGENTS.md` where this change makes it stale: §1 (the deployed state — MVP 0.1
       complete, no open rows) and §11 (the deployment exists; TLS is terminated by the host
       Nginx with a Let's Encrypt certificate for the sslip.io name, and certbot never rewrites
       the tracked configuration) — verify by dry-reading both sections against the spec delta
       after deployment
-- [ ] 1.5 Add the certificate inspection (issuer, subject, dates) and the renewal dry-run to
+- [x] 1.5 Add the certificate inspection (issuer, subject, dates) and the renewal dry-run to
       `docs/manual-testing-backlog.md` — verify the row exists with expected results and
       `Pending` status
 

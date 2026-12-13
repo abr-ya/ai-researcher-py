@@ -173,10 +173,32 @@ docker compose down
 
 Compose names a missing `DATABASE_URL` or `API_KEY` instead of starting an unconfigured
 service; both values may also live in a `.env` file next to the compose file. The API is
-published on `127.0.0.1:8000` only — the TLS-terminating proxy belongs to the deployment
-change (`ops-001`).
+published on `127.0.0.1:8000` only — the production deployment puts a TLS-terminating proxy in
+front of it, see below.
 
 The database of the test suite is a separate container; see [Tests](#tests).
+
+## Deployment
+
+Production is one VPS running the compose stack behind a host Nginx that terminates TLS, with
+the database in Neon. The public address is `https://31.187.73.201.sslip.io`.
+
+The whole procedure — server provisioning, the deploy user, secrets, the certificate, the
+release steps, operating commands and rollback — is the runbook in
+[`docs/deployment.md`](docs/deployment.md). The certificate needs no purchased domain; how and
+why is argued in [`docs/https-without-domain.md`](docs/https-without-domain.md), and the site
+configuration is tracked in [`ops/nginx/ai-researcher.conf`](ops/nginx/ai-researcher.conf).
+
+```bash
+cd /opt/ai-researcher
+git pull --ff-only
+docker compose up -d --build
+docker compose ps                       # wait for "healthy"
+curl -s https://31.187.73.201.sslip.io/health/ready
+```
+
+Port 80 answers only with a redirect to HTTPS; the container itself listens on the loopback
+interface and is never reachable from outside.
 
 ## Continuous integration
 
