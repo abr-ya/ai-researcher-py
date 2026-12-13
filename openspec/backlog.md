@@ -148,6 +148,7 @@ recorded (in a spec, ADR, issue, or follow-up change) — not that code was ship
 | ID | Status | Scope | Design reference |
 |---|---|---|---|
 | `ops-001-vps-deployment` | Done | Prepared the VPS and the deployment artifacts: `deploy` user, 2 GB swap, Docker with capped logs, the tracked Nginx site, the runbook and the certificate procedure; nothing is public yet | `openspec/changes/archive/2026-12-13-ops-001-vps-deployment/`, `docs/deployment.md`, `docs/https-without-domain.md` |
+| `ops-002-vps-deployment-run` | In Progress | Run the prepared deployment: clone, secrets, TLS certificate, first start, production key and the end-to-end verification that closes MVP 0.1 acceptance items 12–14 (§16) | `openspec/changes/ops-002-vps-deployment-run/`, `docs/deployment.md`, `docs/MVP_0.1.md` §12, §13 |
 
 Row template:
 
