@@ -146,8 +146,7 @@ recorded (in a spec, ADR, issue, or follow-up change) — not that code was ship
 
 | ID | Status | Scope | Design reference |
 |---|---|---|---|
-| `ops-001-vps-deployment` | In Progress | Deploy the containerized service to the VPS with Docker Compose behind Nginx, reachable over plain HTTP by server IP; domain and TLS are out of scope | `openspec/changes/ops-001-vps-deployment/`, `docs/MVP_0.1.md` §12, §13 |
-| `ops-002-https-domain` | Proposed | Domain name, A-record, certbot and the HTTPS-only switch that close MVP 0.1 acceptance item 13 (§16) | `docs/MVP_0.1.md` §13, §16 |
+| `ops-001-vps-deployment` | In Progress | Deploy the containerized service to the VPS behind Nginx and serve it over HTTPS using the `sslip.io` name with a Let's Encrypt certificate — closes MVP 0.1 acceptance item 13 (§16) | `openspec/changes/ops-001-vps-deployment/`, `docs/https-without-domain.md`, `docs/MVP_0.1.md` §12, §13 |
 
 Row template:
 

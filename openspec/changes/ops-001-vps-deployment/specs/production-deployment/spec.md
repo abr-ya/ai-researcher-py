@@ -2,45 +2,76 @@
 
 ## Purpose
 
-Defines how the service is deployed and operated on the production VPS: the reverse proxy in
-front of the container, public reachability, host access control, and the handling of
-production secrets and logs.
+Defines how the service is deployed and operated on the production VPS: the TLS-terminating
+reverse proxy in front of the container, public reachability over HTTPS, host access control,
+and the handling of production secrets, failures and logs.
 
 ## ADDED Requirements
 
 ### Requirement: The service is reachable through the reverse proxy
 
-The production host SHALL run a reverse proxy that listens on port 80 and forwards requests
-to the compose-published loopback port of the application container. The health, readiness
-and versioned API endpoints SHALL behave through the proxy exactly as they do against the
-container directly.
+The production host SHALL run a reverse proxy that terminates TLS on port 443 for the public
+name `31.187.73.201.sslip.io` and forwards requests to the compose-published loopback port of
+the application container. The health, readiness and versioned API endpoints SHALL behave
+through the proxy exactly as they do against the container directly.
 
 #### Scenario: Liveness through the proxy
 
-- **WHEN** a client requests `GET http://<server-ip>/health`
+- **WHEN** a client requests `GET https://31.187.73.201.sslip.io/health`
 - **THEN** the response is `200` with the liveness body of the service
 
 #### Scenario: Readiness through the proxy
 
-- **WHEN** the database is reachable and a client requests `GET http://<server-ip>/health/ready`
+- **WHEN** the database is reachable and a client requests
+  `GET https://31.187.73.201.sslip.io/health/ready`
 - **THEN** the response is `200` with the readiness body naming the database as connected
 
 #### Scenario: Versioned API through the proxy
 
-- **WHEN** a client sends `POST http://<server-ip>/api/v1/research` with a valid `X-API-Key`
+- **WHEN** a client sends `POST https://31.187.73.201.sslip.io/api/v1/research` with a valid
+  `X-API-Key`
 - **THEN** the response is `201` and matches the published research contract
 
-### Requirement: The public endpoint is plain HTTP until TLS lands
+### Requirement: The public endpoint is HTTPS only
 
-The deployment SHALL serve the public endpoint over plain HTTP by server IP address during
-this change. The repository documentation SHALL state that this is a temporary state whose
-closure (domain, certificate, HTTPS-only) is planned as a follow-up deployment change.
+Port 80 SHALL answer only with a redirect to the HTTPS location, apart from the ACME
+challenge path used for certificate issuance and renewal. The service SHALL NOT accept
+business traffic over plain HTTP.
 
-#### Scenario: Plain HTTP is the documented temporary state
+#### Scenario: Plain HTTP redirects
 
-- **WHEN** a reader checks the deployment documentation
-- **THEN** it states that the endpoint is plain HTTP over the server IP for now and names
-  the follow-up change that introduces HTTPS
+- **WHEN** a client requests any endpoint over `http://31.187.73.201.sslip.io`
+- **THEN** the response is a `301` redirect to the same location on `https`
+
+### Requirement: The certificate is real and renews automatically
+
+The public endpoint SHALL serve a Let's Encrypt certificate issued for the sslip.io name via
+HTTP-01 validation, and an automatic renewal mechanism SHALL be in place before the
+certificate's first expiry date.
+
+#### Scenario: The certificate is issued by Let's Encrypt
+
+- **WHEN** the served certificate is inspected
+- **THEN** its issuer is Let's Encrypt, its subject carries the sslip.io name, and its
+  validity dates are in the future
+
+#### Scenario: Renewal runs unattended
+
+- **WHEN** the renewal timer fires, or a renewal dry run is performed
+- **THEN** the challenge and renewal path succeeds without operator intervention
+
+### Requirement: The production API key never travels in cleartext
+
+The HTTPS redirect SHALL be in place before the production API key serves its first request.
+Only a disposable temporary key SHALL serve during provisioning while the endpoint is plain
+HTTP, and the runbook SHALL document the rotation steps for the case a production key ever
+answered over plain HTTP.
+
+#### Scenario: The temporary key never protects production traffic
+
+- **WHEN** the container first starts during provisioning
+- **THEN** it holds a disposable temporary key, and the production key enters the
+  environment only after the redirect is active
 
 ### Requirement: Production secrets stay on the server
 
@@ -59,18 +90,6 @@ the repository, baked into the image, or appear in logs.
 - **THEN** the service connects to the database and enforces the configured API key without
   either value being present in the image
 
-### Requirement: The HTTP-period API key is disposable
-
-Because the API key travels in cleartext while the endpoint is plain HTTP, the runbook SHALL
-instruct the operator to use a key dedicated to this period and SHALL document its rotation
-when TLS is introduced.
-
-#### Scenario: The runbook covers key rotation
-
-- **WHEN** the operator follows the runbook
-- **THEN** it names a dedicated temporary key for the HTTP period and the steps to rotate it
-  when the HTTPS follow-up change lands
-
 ### Requirement: Administrative access uses a dedicated SSH key
 
 The deployment SHALL be administered over SSH from the developer workstation using a key pair
@@ -84,22 +103,34 @@ login works.
 
 ### Requirement: The host exposes only the ports the deployment needs
 
-The server firewall SHALL allow inbound traffic only on the SSH port and the reverse proxy
-port. The application port published by compose SHALL stay bound to the loopback interface
-and unreachable from outside.
+The server firewall SHALL allow inbound traffic only on the SSH port and the proxy ports 80
+and 443. The application port published by compose SHALL stay bound to the loopback
+interface and unreachable from outside.
 
 #### Scenario: The application port is not publicly reachable
 
 - **WHEN** a client outside the server connects to the application port directly
 - **THEN** the connection is refused
 
+### Requirement: The deployed service recovers from container failure
+
+The deployed container SHALL be configured to restart when its process fails, so that a crash
+outside the operator's control does not leave the public endpoint dark.
+
+#### Scenario: A killed container comes back
+
+- **WHEN** the running container process is killed outside Compose's control
+- **THEN** the container is restarted and the public health endpoint answers `200` again
+
 ### Requirement: Deployment activity is observable in host logs
 
 The deployment SHALL keep the application's container logs and the reverse proxy's access and
-error logs available on the host for inspection, without a log aggregation service.
+error logs available on the host for inspection, without a log aggregation service. No log
+format SHALL record the `X-API-Key` header or any secret value.
 
-#### Scenario: A request leaves a trace
+#### Scenario: A request leaves a trace without the key
 
-- **WHEN** a client calls the public health endpoint and the operator inspects the host logs
+- **WHEN** a client calls a versioned endpoint with a valid key and the operator inspects
+  the host logs
 - **THEN** the request appears in the reverse proxy access log and the container logs are
-  readable on the host
+  readable on the host, and neither log contains the key value
