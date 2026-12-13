@@ -80,6 +80,9 @@ container comes back, and neither the proxy log nor the container log contains t
   the pause ever matters.
 - **The host is shared** → another project already listens on `*:8800`; this deployment adds only
   80/443 and must not touch anything else.
+- **`docker kill` counts as a manual stop, so the restart policy does not fire** → the restart
+  check terminates the server process inside the container instead. Anything that stops the
+  container from the host side is an operator action and is not expected to come back on its own.
 
 ## Migration Plan
 

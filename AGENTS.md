@@ -11,17 +11,17 @@ This file is the single source of truth for how agents and developers work in th
   external client (Next.js, NestJS, CLI, other services).
 - The service is deliberately decoupled from a specific LLM, a specific search provider and a
   specific interface. The Research Agent is the reusable core; the transport is REST.
-- **Current state: MVP 0.1 is nearly complete.** The service runs locally and as a
-  container: the app factory, settings, health endpoints, the database layer with Alembic
-  migrations, the research CRUD API, API key authorization, the error contract, the test
-  suite, the Docker image and the GitHub Actions pipeline are in place. What remains of
-  MVP 0.1 is the VPS deployment (`ops-002`).
+- **Current state: MVP 0.1 is complete and deployed.** The service runs locally and in a
+  container, and it answers publicly at `https://31.187.73.201.sslip.io`: the app factory,
+  settings, health endpoints, the database layer with Alembic migrations, the research CRUD API,
+  API key authorization, the error contract, the test suite, the Docker image, the GitHub Actions
+  pipeline and the VPS deployment are all in place.
 - Repository: `master` branch, remote `origin` is configured
   (`git@github.com:abr-ya/ai-researcher-py.git`) and in sync with the local branch.
   Start every change from an up-to-date `master`; `git pull --ff-only` is allowed at that
   point. `git push`, pull requests and merges happen only on explicit request.
 - CI runs since `feature-009` on every push to `master` and every pull request against it.
-  The deployment is still manual and belongs to `ops-002`; the test suite exists since
+  The deployment is manual and documented in `docs/deployment.md`; the test suite exists since
   `feature-007` and runs against a disposable PostgreSQL.
 
 Do not assume anything about the codebase from another project. This repository used to sit
@@ -309,12 +309,14 @@ pagination bounds by `research-api`.
 
 ## 11. Deployment
 
-The service image and the compose file that runs it exist, and `ops-001` prepared the host and
-the artifacts: the `deploy` user, a 2 GB swap file, Docker with capped container logs, the tracked
-Nginx site and the runbook. The service is not running there yet — that is backlog row
-`ops-002-vps-deployment-run`.
+The service runs on the VPS `31.187.73.201` at `https://31.187.73.201.sslip.io`: Docker Compose
+runs the container from a checkout of `master` in `/opt/ai-researcher`, the host Nginx terminates
+TLS with a Let's Encrypt certificate for the `sslip.io` name, and the database stays in Neon.
+`docs/deployment.md` is the runbook — provisioning, secrets, the release procedure, operating
+commands, rollback and limits; `docs/https-without-domain.md` explains the certificate; and
+`ops/smoke-test.sh` is the release gate.
 
-What the repository provides now (`docs/MVP_0.1.md` §12):
+What the deployment consists of (`docs/MVP_0.1.md` §12):
 
 - `docker/Dockerfile` — a multi-stage build that installs the locked dependencies, contains no
   secret, and runs as the non-privileged `app` user.
@@ -322,14 +324,15 @@ What the repository provides now (`docs/MVP_0.1.md` §12):
 - `docker-compose.yml` — one application service, `DATABASE_URL` and `API_KEY` required,
   restart on failure, readiness health check, a 30-second stop grace period, and port 8000
   bound to the loopback interface.
+- `ops/nginx/ai-researcher.conf` — the tracked site file: port 80 redirects to HTTPS, port 443
+  proxies to the container. Certbot issues and renews the certificate outside it
+  (`certonly --standalone` with stop/start hooks), so the file in the repository and the file on
+  the server stay identical.
+- Secrets live in `/opt/ai-researcher/.env` on the server (mode `600`), never in the image and
+  never in the repository.
 - PostgreSQL stays in Neon and is never containerized.
 
-What `ops-002` still owns:
-
-- Running the stack on the VPS: the deploy key and the clone, the server-side `.env`, the first
-  start and the production key.
-- The Let's Encrypt certificate, the Nginx site in place, and the HTTPS-only public endpoint.
-- Container restart on failure at the host level and the logging setup of the server.
-
-Until `ops-002` is done, the compose file runs the service locally or on a host, and
-`docs/deployment.md` describes the procedure without having been executed end to end.
+A release is manual: `git pull --ff-only`, `docker compose up -d --build`, then
+`sudo env BASE=https://31.187.73.201.sslip.io ops/smoke-test.sh`. The host is shared with other
+projects, so its SSH and firewall policy is not touched by this deployment; that decision is
+`debt-003-shared-host-ssh-hardening`.
