@@ -10,10 +10,11 @@ and the handling of production secrets, failures and logs.
 
 ### Requirement: The service is reachable through the reverse proxy
 
-The production host SHALL run a reverse proxy that terminates TLS on port 443 for the public
-name `31.187.73.201.sslip.io` and forwards requests to the compose-published loopback port of
-the application container. The health, readiness and versioned API endpoints SHALL behave
-through the proxy exactly as they do against the container directly.
+The production host SHALL run a reverse proxy that terminates TLS on port 443 for the
+configured public name (`31.187.73.201.sslip.io` for this deployment) and forwards requests to
+the compose-published loopback port of the application container. The health, readiness and
+versioned API endpoints SHALL behave through the proxy exactly as they do against the
+container directly.
 
 #### Scenario: Liveness through the proxy
 
@@ -34,9 +35,9 @@ through the proxy exactly as they do against the container directly.
 
 ### Requirement: The public endpoint is HTTPS only
 
-Port 80 SHALL answer only with a redirect to the HTTPS location, apart from the ACME
-challenge path used for certificate issuance and renewal. The service SHALL NOT accept
-business traffic over plain HTTP.
+Port 80 SHALL NOT serve business traffic. Outside the certificate validation window it SHALL
+answer only with a redirect to the same location over HTTPS, and the service SHALL accept the
+API only over TLS.
 
 #### Scenario: Plain HTTP redirects
 
@@ -60,18 +61,22 @@ certificate's first expiry date.
 - **WHEN** the renewal timer fires, or a renewal dry run is performed
 - **THEN** the challenge and renewal path succeeds without operator intervention
 
-### Requirement: The production API key never travels in cleartext
+### Requirement: The production API key serves only a verified HTTPS endpoint
 
-The HTTPS redirect SHALL be in place before the production API key serves its first request.
-Only a disposable temporary key SHALL serve during provisioning while the endpoint is plain
-HTTP, and the runbook SHALL document the rotation steps for the case a production key ever
-answered over plain HTTP.
+Before the HTTPS endpoint is verified, the container SHALL hold a disposable temporary key.
+The production API key SHALL enter the environment only after the certificate is served and the
+redirect is active, and the runbook SHALL document the rotation steps for the case a production
+key ever answered over plain HTTP.
 
-#### Scenario: The temporary key never protects production traffic
+#### Scenario: The temporary key protects provisioning
 
 - **WHEN** the container first starts during provisioning
-- **THEN** it holds a disposable temporary key, and the production key enters the
-  environment only after the redirect is active
+- **THEN** it holds a disposable temporary key, and the production key enters the environment only after HTTPS answers
+
+#### Scenario: The key is rotated after an accidental exposure
+
+- **WHEN** a production key is discovered to have answered over plain HTTP
+- **THEN** the runbook's rotation steps replace it and the old value stops being accepted
 
 ### Requirement: Production secrets stay on the server
 

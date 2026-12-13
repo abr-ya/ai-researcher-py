@@ -40,19 +40,29 @@ deployment. See `proposal.md` for motivation.
 
 ## Decisions
 
-### 1. Host Nginx terminates TLS; the certificate comes from certbot over the sslip.io name
+### 1. Host Nginx terminates TLS; certbot never edits the tracked configuration
 
-The VPS gets Nginx via `apt install nginx`; its site config (tracked as
-`ops/nginx/ai-researcher.conf`) proxies port 443 to `127.0.0.1:8000` where the compose stack
-already listens. `certbot --nginx -d 31.187.73.201.sslip.io --redirect` obtains a normal
-Let's Encrypt certificate via HTTP-01 on port 80 and rewrites the port-80 block into a `301`
-redirect to HTTPS; certbot keeps the renewal timer. The sslip.io name needs no purchase and
-no DNS account — it resolves to the server's IP by construction. Alternatives considered:
-adding an nginx service to the compose file (would modify the out-of-scope
-`docker-compose.yml`, and the host proxy is where certbot manages the certificate);
-Cloudflare Tunnel / ngrok (a third party in the request path plus an account and a daemon);
-self-signed certificates (rejected by every client); short-lived Let's Encrypt IP
-certificates (a renewal cadence not worth it while the API matures).
+The VPS gets Nginx via `apt install nginx`. Its site configuration is tracked in the
+repository **in its final form** — `ops/nginx/ai-researcher.conf` — with a port-80 block that
+redirects every request to the same location on HTTPS and a port-443 block that terminates TLS
+and proxies to `127.0.0.1:8000`, where the compose stack already listens. The file is copied to
+the server as it is; what the repository describes and what the server runs are the same file.
+
+The certificate is issued with `certbot certonly --standalone` while Nginx is not yet serving
+port 80, and renewals keep using `--standalone` with a pre-hook that stops Nginx and a
+post-hook that starts it again (`--pre-hook`/`--post-hook`, stored in the lineage). Certbot
+therefore never rewrites the site file, so a later `git pull` plus a re-copy cannot silently
+drop the 443 block — the drift a `certbot --nginx` deployment invites. Alternatives considered:
+`certbot --nginx` (rewrites the server copy, so the tracked file and the server file diverge
+after issuance, and re-copying it during a release breaks TLS); webroot validation (needs a
+served challenge path before the site that serves it exists); a dedicated plain-HTTP site kept
+only for provisioning (a second config file to maintain for one step).
+*Alternative rejected:* adding an nginx service to the compose file — it would modify the
+out-of-scope `docker-compose.yml`, and the host proxy is where renewal hooks belong.
+*Alternatives rejected for the certificate itself:* Cloudflare Tunnel / ngrok (a third party in
+the request path plus an account and a daemon); self-signed certificates (rejected by every
+client); short-lived Let's Encrypt IP certificates (a renewal cadence not worth it while the
+API matures).
 
 ### 2. The server runs a git checkout; the image is built on the server
 
@@ -78,13 +88,14 @@ verified, password authentication is disabled via a drop-in file in `/etc/ssh/ss
 The operator creates `/opt/ai-researcher/.env` (mode `600`, owner `deploy`) in an interactive
 SSH session and types the values there; nothing secret passes through the repository, the
 image, the runbook or the chat. Compose interpolates that file directly. The provisioning
-sequence protects the production key: the container first starts with a **disposable
-temporary key**, the plain-HTTP smoke check and the certificate issuance happen in that
-state, `certbot --redirect` turns on the HTTPS-only redirect, and only then does the operator
-replace the key value in `.env` and recreate the container. The same Neon database as
-development is used (user decision for MVP 0.1); the entrypoint's `alembic upgrade head`
-keeps both environments on one schema chain, at the acknowledged cost of dev and prod
-sharing migrations.
+sequence protects the production key without ever exposing the service over plain HTTP: the
+stack is first started and checked **on the loopback interface** (`curl
+http://127.0.0.1:8000/health` on the server) with a **disposable temporary key**, the
+certificate is issued while Nginx is not yet serving, the tracked site configuration is
+installed and HTTPS is verified, and only then does the operator replace the key value in
+`.env` and recreate the container. The same Neon database as development is used (user decision
+for MVP 0.1); the entrypoint's `alembic upgrade head` keeps both environments on one schema
+chain, at the acknowledged cost of dev and prod sharing migrations.
 
 ### 5. Firewall: ufw allows 22, 80 and 443 only
 
@@ -133,18 +144,31 @@ itself stays untouched.
   MVP 0.1 by user decision; revisit when traffic or contributors appear.
 - **Nginx on the host is one more thing to keep patched** → Ubuntu unattended-upgrades keeps
   it current; a containerized proxy can replace it later if that proves better.
+- **Nothing alerts on a certificate about to expire** → the renewal timer and the monthly
+  `certbot renew --dry-run` in the runbook are the only guard. A monitoring service is out of
+  scope for MVP 0.1; the certificate is visible in `openssl s_client` and in the runbook's
+  check list.
+- **HSTS is deliberately not enabled** → a one-off `sslip.io` name does not deserve a
+  long-lived policy, and the header belongs with the real domain in a later change. The gap is
+  recorded rather than forgotten.
+- **Standalone renewal stops Nginx for a few seconds** → the pre/post hooks trade a short
+  outage every ~60 days for a configuration that certbot never rewrites. Acceptable at this
+  stage; a webroot setup is the alternative if the pause ever matters.
 
 ## Migration Plan
 
-Deployment (once, then per release): prepare SSH key → create `deploy` user → add swap →
-install Docker Engine + Compose plugin → clone the repository with the read-only deploy key →
-create `.env` with the temporary key (operator, interactive) → install the Nginx site →
-enable ufw → `docker compose up -d --build` → plain-HTTP smoke check (`/health`, no key
-involved) → open 443 in the provider firewall → `certbot --nginx --redirect` → replace the
-temporary key with the production value (operator) → verify through HTTPS.
+Deployment (once, then per release): prepare the SSH key (operator) → create the `deploy` user
+→ add the swap file → install Docker Engine and the Compose plugin → clone the repository with
+the read-only deploy key (operator) → create `.env` with the temporary key (operator) → enable
+ufw on 22/80/443 and open 443 at the provider → `docker compose up -d --build` → verify the
+stack on `127.0.0.1:8000` on the server (health, readiness, `401` without the key) → install
+Nginx and stop it again so port 80 is free → `certbot certonly --standalone` for the sslip.io
+name with the stop/start hooks → copy the tracked site configuration, `nginx -t`, enable the
+site, reload → verify HTTPS and the redirect → replace the temporary key with the production
+value (operator) and recreate the container → verify the old key is refused → check
+restart-on-failure, logs and `docker builder prune -f`.
 
-Rollback (full): `docker compose down` on the server, `certbot --delete` to remove the
-certificate and the 443 block, remove the Nginx symlink and reload — the VPS returns to a
-blank-but-provisioned machine; the Neon database retains whatever the service wrote while
-deployed. Rollback (TLS only): `certbot --delete` leaves the plain-HTTP site that
-`ops/nginx/ai-researcher.conf` describes; the container is untouched.
+Rollback: `docker compose down` on the server, disable the Nginx site and stop Nginx, then
+`certbot delete --cert-name <name>` — in that order, so Nginx never reloads a configuration
+that points at removed certificate files. The host stays provisioned; the Neon database keeps
+whatever the service wrote while deployed.

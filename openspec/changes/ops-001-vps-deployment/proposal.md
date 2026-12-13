@@ -17,8 +17,10 @@ reachable over HTTPS, and the backlog's only open MVP 0.1 row is `ops-001-vps-de
   `<ip>.sslip.io` query with that IP — no domain purchase, no DNS account) and forwards to
   the compose-published loopback port 8000. Port 80 answers only with a redirect to HTTPS
   and the ACME challenge path.
-- Obtain a normal Let's Encrypt certificate for that name with `certbot --nginx`
-  (HTTP-01 validation on port 80) and rely on certbot's renewal timer.
+- Obtain a normal Let's Encrypt certificate for that name with
+  `certbot certonly --standalone` (HTTP-01 validation on port 80, with stop/start hooks for
+  renewal) and rely on certbot's renewal timer. Certbot never edits the tracked site
+  configuration, so the repository and the server stay on the same file.
 - The API is therefore **HTTPS-only**: no cleartext period, no `ops-002` backlog split —
   this change closes MVP 0.1 acceptance item 13 itself. The approach, prerequisites and
   alternatives are argued in `docs/https-without-domain.md`.
