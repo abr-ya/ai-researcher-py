@@ -242,13 +242,13 @@ All clients interact with the Research Agent through the REST API.
 
 | Version | Status |
 |---|---|
-| MVP 0.1 | In progress — changes are described in [../openspec/backlog.md](../openspec/backlog.md) |
+| MVP 0.1 | Done — deployed at `https://31.187.73.201.sslip.io`; see [mvp-0.1-report-2026-12-13.md](mvp-0.1-report-2026-12-13.md) |
 | MVP 0.2 | Planned |
 | MVP 0.3 | Planned |
 | MVP 0.4 | Planned |
 | MVP 0.5 | Planned |
 
-Current task: implementing MVP 0.1 — First API.
+Current task: planning MVP 0.2 — First AI.
 
 Additional documents:
 
