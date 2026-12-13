@@ -15,13 +15,13 @@ This file is the single source of truth for how agents and developers work in th
   container: the app factory, settings, health endpoints, the database layer with Alembic
   migrations, the research CRUD API, API key authorization, the error contract, the test
   suite, the Docker image and the GitHub Actions pipeline are in place. What remains of
-  MVP 0.1 is the VPS deployment (`ops-001`).
+  MVP 0.1 is the VPS deployment (`ops-002`).
 - Repository: `master` branch, remote `origin` is configured
   (`git@github.com:abr-ya/ai-researcher-py.git`) and in sync with the local branch.
   Start every change from an up-to-date `master`; `git pull --ff-only` is allowed at that
   point. `git push`, pull requests and merges happen only on explicit request.
 - CI runs since `feature-009` on every push to `master` and every pull request against it.
-  The deployment is still manual and belongs to `ops-001`; the test suite exists since
+  The deployment is still manual and belongs to `ops-002`; the test suite exists since
   `feature-007` and runs against a disposable PostgreSQL.
 
 Do not assume anything about the codebase from another project. This repository used to sit
@@ -255,7 +255,7 @@ request against it: `uv sync --locked`, `uv run ruff check .`, `uv run pytest` a
 Neon, and `tests/test_ci_workflow.py` asserts that contract; a change to the workflow that
 drops the test database or introduces `secrets.` fails locally. The exact action versions are
 pinned (`actions/checkout@v7.0.1`, `astral-sh/setup-uv@v10.4.2`) and move only on purpose.
-The pipeline does not deploy — the release is `ops-001`.
+The pipeline does not deploy — the release is manual and follows `docs/deployment.md`.
 
 ## 9. Change rules
 
@@ -304,13 +304,15 @@ pagination bounds by `research-api`.
 - Keep at most one `In Progress` backlog row at a time.
 - Do not duplicate README / AGENTS / spec content in the backlog. Requirements, design and
   tasks belong in the OpenSpec change artifacts.
-- MVP 0.1 is decomposed into the backlog rows `feature-001` … `feature-009` and `ops-001`.
-  Follow that order — later rows depend on earlier ones.
+- MVP 0.1 is decomposed into the backlog rows `feature-001` … `feature-009`, `ops-001` and
+  `ops-002`. Follow that order — later rows depend on earlier ones.
 
 ## 11. Deployment
 
-The service image and the compose file that runs it exist; the VPS is not deployed yet — that
-is backlog row `ops-001`.
+The service image and the compose file that runs it exist, and `ops-001` prepared the host and
+the artifacts: the `deploy` user, a 2 GB swap file, Docker with capped container logs, the tracked
+Nginx site and the runbook. The service is not running there yet — that is backlog row
+`ops-002-vps-deployment-run`.
 
 What the repository provides now (`docs/MVP_0.1.md` §12):
 
@@ -322,14 +324,12 @@ What the repository provides now (`docs/MVP_0.1.md` §12):
   bound to the loopback interface.
 - PostgreSQL stays in Neon and is never containerized.
 
-What `ops-001` still owns:
+What `ops-002` still owns:
 
-- The VPS, Docker Engine and the deployment runbook.
-- A reverse proxy (Nginx or an existing shared proxy) terminating TLS; the public API is
-  reachable over HTTPS only.
-- Real secrets in environment variables on the server, never in the image and never in the
-  repository.
+- Running the stack on the VPS: the deploy key and the clone, the server-side `.env`, the first
+  start and the production key.
+- The Let's Encrypt certificate, the Nginx site in place, and the HTTPS-only public endpoint.
 - Container restart on failure at the host level and the logging setup of the server.
 
-Until `ops-001` is done, the compose file runs the service locally or on a host, but no
-production deployment procedure exists to follow.
+Until `ops-002` is done, the compose file runs the service locally or on a host, and
+`docs/deployment.md` describes the procedure without having been executed end to end.

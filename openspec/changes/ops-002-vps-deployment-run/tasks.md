@@ -24,23 +24,27 @@ The runbook in `docs/deployment.md` is the long form of every step below.
 
 ## 3. Exposure
 
-- [ ] 3.1 Verify with `ss -tlnp` that the deployment publishes only 80 and 443, and that the
-      container listens on `127.0.0.1:8000` — *(operator action)* open 443 in the provider's
-      firewall — then verify from the workstation that 80 and 443 answer and that 8000 is refused
+- [ ] 3.1 Verify with `ss -tlnp` that nothing is published except the container on
+      `127.0.0.1:8000` — the proxy is not installed yet, so 80 and 443 are still closed — and
+      that a connection to 8000 from the workstation is refused; *(operator action)* open 443 in
+      the provider's firewall
 
 ## 4. TLS
 
-- [ ] 4.1 Install Nginx and stop it, and verify with `ss -tlnp` that nothing listens on 80
+- [ ] 4.1 Install Nginx, **remove the packaged default site**, then stop Nginx — verify with
+      `ss -tlnp` that nothing listens on 80, so the certbot post-hook can never serve the
+      packaging's "Welcome to nginx" page on a host that has no firewall
 - [ ] 4.2 *(operator action: certificate account e-mail)* Issue the certificate with
       `certbot certonly --standalone -d 31.187.73.201.sslip.io --pre-hook "systemctl stop nginx"
       --post-hook "systemctl start nginx" --agree-tos --no-eff-email -m <email>` — verify that
       `certbot certificates` lists the lineage with a future expiry
-- [ ] 4.3 Copy `ops/nginx/ai-researcher.conf` into `sites-available`, link it, remove the default
-      site and start Nginx — verify that `nginx -t` passes with the certificate in place, that the
-      file on the server is byte-identical to the checkout (`cmp`), and close
-      `manual-006-tracked-nginx-config` in the manual testing backlog
-- [ ] 4.4 Verify the public HTTPS behaviour: `/health` answers `200`, `/health/ready` answers with
-      the database connected, and `http://…/health` answers `301` to HTTPS
+- [ ] 4.3 Copy `ops/nginx/ai-researcher.conf` into `sites-available`, link it and start Nginx —
+      verify that `nginx -t` passes with the certificate in place, that the file on the server is
+      byte-identical to the checkout (`cmp`), and close `manual-006-tracked-nginx-config` in the
+      manual testing backlog
+- [ ] 4.4 Verify the public HTTPS behaviour **from the workstation**: 443 answers, `/health`
+      answers `200`, `/health/ready` answers with the database connected, and `http://…/health`
+      answers `301` to HTTPS
 - [ ] 4.5 Inspect the served certificate — issuer Let's Encrypt, subject carrying the sslip.io
       name, dates in the future — and update `manual-005-vps-certificate-and-renewal` with the
       result
@@ -70,9 +74,11 @@ The runbook in `docs/deployment.md` is the long form of every step below.
 
 ## 7. Documentation and final checks
 
-- [ ] 7.1 Update `AGENTS.md` §1 and §11 to the deployed state: MVP 0.1 complete, the service
-      reachable over HTTPS, TLS terminated by the host Nginx, certbot not owning the site file —
-      verify by dry-reading both sections against the spec delta and the live endpoint
+- [ ] 7.1 Update the deployed-state documentation: `AGENTS.md` §1 and §11 (MVP 0.1 complete, the
+      service reachable over HTTPS, TLS terminated by the host Nginx, certbot not owning the site
+      file), and `README.md`, whose CI section still says the release belongs to `ops-001` —
+      verify by grepping `AGENTS.md` and `README.md` for `ops-001` and for the "not deployed"
+      wording and confirming that no stale statement survives the deployment
 - [ ] 7.2 Run `uv run ruff check .` and confirm with `git diff --stat master...HEAD` that no
       application code changed; if `app/` or `tests/` did change, run the suite against the
       disposable PostgreSQL and record the result

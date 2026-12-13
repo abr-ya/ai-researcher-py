@@ -89,6 +89,10 @@ Nothing is reachable from outside yet, so the production key has no reason to ex
 
 ```bash
 sudo apt install -y nginx
+# Nothing may be served while the certificate is being issued: the post-hook of certbot
+# starts Nginx, and the packaged default site would answer "Welcome to nginx" on a host that
+# has no firewall.
+sudo rm -f /etc/nginx/sites-enabled/default
 sudo systemctl stop nginx
 ss -tlnp | grep ':80 ' || echo 'port 80 is free'
 
@@ -113,7 +117,6 @@ certbot does not write it. Copy it exactly:
 ```bash
 sudo cp ops/nginx/ai-researcher.conf /etc/nginx/sites-available/ai-researcher.conf
 sudo ln -sf /etc/nginx/sites-available/ai-researcher.conf /etc/nginx/sites-enabled/ai-researcher.conf
-sudo rm -f /etc/nginx/sites-enabled/default
 sudo nginx -t
 sudo systemctl start nginx
 ```

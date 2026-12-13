@@ -212,7 +212,7 @@ every pull request that targets it. One job on `ubuntu-24.04`:
 
 The pipeline needs no secret: the database is the service container, and the suite still
 refuses to start without `TEST_DATABASE_URL`, so CI can never reach the Neon database. It does
-not deploy — the release belongs to `ops-001`.
+not deploy — the release is manual and follows [`docs/deployment.md`](docs/deployment.md).
 
 The same checks locally, in the same order:
 
