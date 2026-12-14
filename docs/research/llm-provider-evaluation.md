@@ -108,16 +108,44 @@ type** and use the code only as a hint. A real 429 was not provoked on purpose.
 | `qwen/qwen3.8-flash` | 417 | 1233 | **0,0780** |
 | `openai/gpt-6-luna` | 240 | 462 | **0,0160** |
 
-Total across the four models ≈ **0,17 ₽** (well under one cent of a dollar), against the $5 cap
-for the experiment. One earlier `chat.py` run on V3 aborted while printing Cyrillic to a legacy
-Windows console; its two calls (98 prompt, 136 completion) are not in the table and cost about
-0,01 ₽ more. The console problem was fixed in the scripts with a UTF-8 stdout reconfigure — it
+Total across the four models ≈ **0,17 ₽** by token arithmetic, 0,18 ₽ if the aborted first run is
+included — well under one cent of a dollar, against the $5 cap. The provider dashboard billed
+0,24 ₽ for the same period; §6 records the difference.
+
+One earlier `chat.py` run on V3 aborted while printing Cyrillic to a legacy Windows console; its
+two calls (98 prompt, 136 completion) are not in the table and cost about 0,01 ₽ more. The console
+problem was fixed in the scripts with a UTF-8 stdout reconfigure — it
 was a client-side issue, not a provider issue.
 
 Cost per task is dominated by how much the model writes, not by the price per token: Luna is the
 cheapest model *and* the most concise, while Flash is the fastest model and still cheaper than V3.
 
-## 6. What the numbers support
+## 6. Actual billing verification
+
+The provider dashboard was checked after the run.
+
+| Item | Value |
+|---|---|
+| Estimated cost, from the recorded usage | ≈ 0,18 ₽ |
+| Actual billed cost | 0,24 ₽ |
+| Recorded model calls | 18 |
+| Requests shown in the provider dashboard | 19 |
+| Difference | +0,06 ₽ (+33,3 %) |
+
+The reasons for both differences have **not been verified**. Candidates, none confirmed:
+
+- **The extra request.** Requests the provider rejects — the deliberately bad key, the unknown
+  model, the aborted first run — do not appear in the recorded usage table, but the dashboard may
+  still count them.
+- **The cost gap.** Local cost is token arithmetic on the numbers the API reports; the dashboard
+  may count prompt tokens differently, include provider-side formatting, or round per request.
+
+Consequences for planning: `feature-013` and `feature-017` must reconcile spend against the
+provider dashboard, not only against local token arithmetic. A 33 % gap is tolerable on a fraction
+of a kopeck; it scales linearly with real traffic, so the cost model needs a correction factor or
+a dashboard-based source of truth.
+
+## 7. What the numbers support
 
 - **Primary model: `deepseek/deepseek-v4.1-flash-1214`.** Fastest on every task (1.4–2.5 s), input
   price 2.6× and output price 1.8× below V3, 1M context, correct and well-behaved in Russian and
@@ -140,7 +168,7 @@ Limits of these findings:
 - the gateway is an aggregator: any provider-side incident affects the API even when the model
   vendor is healthy.
 
-## 7. Deferred options (considered, not tested)
+## 8. Deferred options (considered, not tested)
 
 | Option | Why it was not tested |
 |---|---|
@@ -150,7 +178,7 @@ Limits of these findings:
 | Ollama / self-hosted models | No hardware for a comparable model; out of scope for the stage |
 | OpenRouter | A second aggregator with the same role as polza.ai; comparing two gateways was not the question |
 
-## 8. Reproduction
+## 9. Reproduction
 
 ```bash
 # catalogue and ids

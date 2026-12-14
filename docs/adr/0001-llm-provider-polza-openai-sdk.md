@@ -56,6 +56,10 @@ and the observed errors; the prices come from the provider's public price list.
 - **Prices in roubles:** the public price list is quoted in RUB; the cost features
   (`feature-013`, `feature-017`) must use the currency the provider bills in and record the date
   of the quote.
+- **Billing is not the same as token arithmetic:** the experiment's dashboard shows 0,24 ₽ billed
+  against 0,18 ₽ estimated from the reported usage (+33 %), and one request more than the recorded
+  calls. The reason is unverified (report, §6), so the cost features must reconcile against the
+  dashboard rather than trust local arithmetic alone.
 
 ## Alternatives considered
 
