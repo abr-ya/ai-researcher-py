@@ -3,20 +3,22 @@
 ## Why
 
 MVP 0.2 needs an LLM behind a replaceable interface (`feature-010`/`feature-011`), and
-planning settled on a single path to qualify: the DeepSeek direct API via the OpenAI
-SDK, primary model `deepseek-chat`. The mechanics of that path — JSON mode, usage
-extraction, timeout and error behavior, Russian/English output — are unverified, and the
-model's public price is required by the later cost features (`feature-013`,
-`feature-017`). The provider/SDK/model ADR must rest on observed behavior, not on
-assumptions.
+planning settled on a single path to qualify: DeepSeek models through the OpenAI SDK at the
+polza.ai OpenAI-compatible gateway (`https://polza.ai/api/v1`), primary model
+`deepseek/deepseek-chat`. The gateway is what the stage uses for now; the direct DeepSeek
+endpoint stays a fallback that changes only `LLM_BASE_URL` and the model identifier. The
+mechanics of the path — JSON mode, usage extraction, timeout and error behavior,
+Russian/English output — are unverified, and the model's public price is required by the later
+cost features (`feature-013`, `feature-017`). The provider/SDK/model ADR must rest on observed
+behavior, not on assumptions.
 
 ## What Changes
 
 - Small, throwaway experiment scripts under `experiments/llm/` qualify the chosen path
   end to end: system/user messages, JSON mode, usage extraction, timeout behavior,
-  upstream error behavior, Russian and English tasks — on `deepseek-chat` via the
-  OpenAI SDK against the DeepSeek API.
-- The model's price is recorded from the public DeepSeek price list (no experiment
+  upstream error behavior, Russian and English tasks — on `deepseek/deepseek-chat` via the
+  OpenAI SDK against the polza.ai gateway.
+- The model's price is recorded from the public polza.ai price list (no experiment
   spend; the experiment budget cap stays **$5 total** and the spend is expected to be a
   small fraction of it).
 - Deliverables: `docs/research/llm-provider-evaluation.md` (observations, per-task
@@ -48,7 +50,7 @@ production dependency: the `openai` package is used via `uv run --with`, never a
   `docs/research/llm-provider-evaluation.md`, new ADR under `docs/adr/`.
 - Unaffected: `app/`, `migrations/`, `tests/`, `pyproject.toml`, `uv.lock`, the API
   contract, CI, the deployment.
-- Requires a working DeepSeek API key supplied through the environment
+- Requires a working polza.ai API key supplied through the environment
   (`LLM_API_KEY` in a git-ignored `.env`); the key never enters the repository,
   the report or the logs.
 

@@ -2,11 +2,11 @@
 
 ## 1. Experiment scripts
 
-- [ ] 1.1 Create `experiments/llm/chat.py`: system+user messages against `deepseek-chat`
-  via the OpenAI SDK (`base_url` on the DeepSeek endpoint), one English and one Russian
-  research-style task, `max_tokens` ≤ 1000; prints latency, finish reason and usage.
-  Verify: with `LLM_API_KEY` set, `uv run --with openai python
-  experiments/llm/chat.py` answers both tasks and prints usage.
+- [ ] 1.1 Create `experiments/llm/chat.py`: system+user messages against `deepseek/deepseek-chat`
+  via the OpenAI SDK (`LLM_BASE_URL`, the polza.ai gateway), one English and one Russian
+  research-style task plus one small arithmetic task, `max_tokens` ≤ 1000; prints latency,
+  finish reason and usage. Verify: with `LLM_API_KEY` set, `uv run --with openai python
+  experiments/llm/chat.py` answers all three tasks and prints usage.
 - [ ] 1.2 Create `experiments/llm/json_mode.py`: request a JSON-shaped answer with
   `response_format={"type": "json_object"}` (or the closest supported mechanism) and
   parse the result. Verify: the script runs and reports whether the returned text is
@@ -28,8 +28,8 @@
   task, settings, token usage, latency, finish reason, observed errors. Verify: the
   recorded table covers every script and the summed estimated cost stays under the $5
   cap (expected: well under $0.50).
-- [ ] 2.2 Record the official `deepseek-chat` price (input/output per 1M tokens) from
-  the public DeepSeek price list, with the source URL and the date. Verify: the price
+- [ ] 2.2 Record the official `deepseek/deepseek-chat` price (input/output per 1M tokens) from
+  the public polza.ai price list, with the source URL and the date. Verify: the price
   and source appear in the report and are dated 2026-12.
 
 ## 3. Report and ADR
@@ -40,8 +40,8 @@
   deferred options (httpx-direct, LiteLLM, Ollama, OpenRouter) as considered-not-tested.
   Verify: the report renders (headings, tables) and every number traces to a recorded
   call from task 2.1.
-- [ ] 3.2 Write `docs/adr/0001-llm-provider-deepseek-openai-sdk.md`: context, the
-  decision — DeepSeek direct API, OpenAI SDK, `deepseek-chat` as the primary model for
+- [ ] 3.2 Write `docs/adr/0001-llm-provider-polza-openai-sdk.md`: context, the
+  decision — the polza.ai gateway, OpenAI SDK, `deepseek/deepseek-chat` as the primary model for
   MVP 0.2 — consequences and the re-verification trigger (price or API change before
   `feature-011`). Verify: the ADR references the report and names all three decisions
   (provider, SDK, model).

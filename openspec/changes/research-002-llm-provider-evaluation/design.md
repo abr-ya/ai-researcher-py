@@ -4,10 +4,11 @@
 
 See `proposal.md` — Why. There is no LLM code in the repository today (MVP 0.1 is
 API + persistence only), so the experiments run entirely outside `app/`: throwaway
-scripts under `experiments/llm/` against the live DeepSeek API. The planning decision
-(2026-12-14) already fixed the candidate path — DeepSeek direct, OpenAI SDK,
-`deepseek-chat` — so the design is about how to qualify it cheaply and reproducibly,
-not about choosing among options.
+scripts under `experiments/llm/` against the live polza.ai gateway. The decision of
+2026-12-14 fixed DeepSeek as the model family and the OpenAI SDK as the client; the endpoint
+is the polza.ai gateway, which exposes `deepseek/deepseek-chat` and speaks the OpenAI protocol.
+Direct DeepSeek remains the fallback — only `LLM_BASE_URL` and the model identifier change —
+so the design is about how to qualify the path cheaply and reproducibly.
 
 ## Goals / Non-Goals
 
@@ -39,9 +40,9 @@ not about choosing among options.
   name with an empty value only, and the name is deliberately provider-neutral so the
   credential survives a change of provider or model. This mirrors the production rule
   (secrets arrive through the environment).
-- **Qualification matrix, one script per concern, all against `deepseek-chat`:**
-  1. `chat.py` — system+user messages, one English and one Russian research-style task;
-     prints latency, finish reason and usage.
+- **Qualification matrix, one script per concern, all against `deepseek/deepseek-chat`:**
+  1. `chat.py` — system+user messages, one English and one Russian research-style task plus
+     one small arithmetic task; prints latency, finish reason and usage.
   2. `json_mode.py` — a JSON-shaped answer via `response_format={"type": "json_object"}`
      (or the closest supported mechanism) and validation of the returned JSON.
   3. `errors.py` — deliberately bad key (401-equivalent), nonexistent model name, and a
@@ -53,7 +54,7 @@ not about choosing among options.
   recorded in the report, so the spend is reconstructible from the report itself.
 - **Deliverables:** `docs/research/llm-provider-evaluation.md` holds the per-task records
   (settings, tokens, latency, observed errors, excerpted output quality); the ADR lives at
-  `docs/adr/0001-llm-provider-deepseek-openai-sdk.md` — a new, durable `docs/adr/`
+  `docs/adr/0001-llm-provider-polza-openai-sdk.md` — a new, durable `docs/adr/`
   directory, since the stage plan already anticipates further ADRs (e.g., the worker
   pull-forward decision in `ops-004`).
 - **Scripts are committed and Ruff-clean.** They are small, secret-free and document how
@@ -67,7 +68,7 @@ not about choosing among options.
   the production release.
 - [The experiment spends more than expected] → Hard `max_tokens` bounds, a fixed task
   count, usage recorded per call; the run stops if the $5 cap is hit.
-- [DeepSeek's JSON mode differs from OpenAI's] → That is exactly an observation to record;
+- [The gateway's JSON mode differs from OpenAI's] → That is exactly an observation to record;
   if JSON mode is unsupported, the report says so and `feature-010` plans the fallback.
 - [Answers look authoritative but are unverified] → The report states explicitly that the
   outputs are unverified model text without sources, and are excerpted, not published as
