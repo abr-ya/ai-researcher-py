@@ -5,7 +5,7 @@
 - [ ] 1.1 Create `experiments/llm/chat.py`: system+user messages against `deepseek-chat`
   via the OpenAI SDK (`base_url` on the DeepSeek endpoint), one English and one Russian
   research-style task, `max_tokens` ≤ 1000; prints latency, finish reason and usage.
-  Verify: with `DEEPSEEK_API_KEY` set, `uv run --with openai python
+  Verify: with `LLM_API_KEY` set, `uv run --with openai python
   experiments/llm/chat.py` answers both tasks and prints usage.
 - [ ] 1.2 Create `experiments/llm/json_mode.py`: request a JSON-shaped answer with
   `response_format={"type": "json_object"}` (or the closest supported mechanism) and
@@ -18,6 +18,9 @@
 - [ ] 1.4 Verify the scripts stay out of production: `uv run ruff check .` passes with
   the new files, and `git grep -nE 'sk-[A-Za-z0-9]' -- experiments/ docs/` finds nothing
   (no key literals anywhere in the tree).
+- [ ] 1.5 Add `LLM_API_KEY=` to `.env.example`, named after the role rather than a provider
+  or a model, and use the same name in the experiment scripts. Verify: the example lists
+  the variable with no value, the scripts read that name, and `git grep` finds no secret.
 
 ## 2. Qualification run and price record
 

@@ -33,10 +33,12 @@ not about choosing among options.
   as `uv run --with openai python experiments/llm/<script>.py`, so the experiment dependency
   never enters the production lockfile. Alternative — a dev dependency group — rejected:
   it mutates `pyproject.toml`/`uv.lock` for throwaway code.
-- **Secrets: environment only.** The scripts read `DEEPSEEK_API_KEY` from the environment
+- **Secrets: environment only.** The scripts read `LLM_API_KEY` from the environment
   (the user sets it before the run); nothing is read from or written to a committed file,
-  and the key is never printed or logged. This mirrors the production rule (secrets arrive
-  through the environment).
+  and the key is never printed or logged. The committed `.env.example` carries the variable
+  name with an empty value only, and the name is deliberately provider-neutral so the
+  credential survives a change of provider or model. This mirrors the production rule
+  (secrets arrive through the environment).
 - **Qualification matrix, one script per concern, all against `deepseek-chat`:**
   1. `chat.py` — system+user messages, one English and one Russian research-style task;
      prints latency, finish reason and usage.

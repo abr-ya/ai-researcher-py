@@ -49,7 +49,7 @@ production dependency: the `openai` package is used via `uv run --with`, never a
 - Unaffected: `app/`, `migrations/`, `tests/`, `pyproject.toml`, `uv.lock`, the API
   contract, CI, the deployment.
 - Requires a working DeepSeek API key supplied through the environment
-  (`DEEPSEEK_API_KEY` in a git-ignored `.env`); the key never enters the repository,
+  (`LLM_API_KEY` in a git-ignored `.env`); the key never enters the repository,
   the report or the logs.
 
 ## Out of Scope
