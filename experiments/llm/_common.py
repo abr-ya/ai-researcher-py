@@ -9,7 +9,7 @@ import sys
 from pathlib import Path
 
 DEFAULT_BASE_URL = "https://polza.ai/api/v1"
-DEFAULT_MODEL = "deepseek/deepseek-chat"
+DEFAULT_MODEL = "deepseek/deepseek-v4.1-flash-1214"
 TIMEOUT_SECONDS = 60
 
 
