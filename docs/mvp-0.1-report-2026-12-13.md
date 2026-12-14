@@ -1,0 +1,373 @@
+# MVP 0.1 — Completion report
+
+Status: **complete and deployed** on 2026-12-13.
+
+| Item | Value |
+|---|---|
+| Public endpoint | `https://31.187.73.201.sslip.io` |
+| Server | VPS `31.187.73.201`, Ubuntu 24.04.5, 1 vCPU, 961 MiB RAM, 9.4 GB disk |
+| Archived changes | 12 (`feature-001` … `feature-009`, `debt-002`, `ops-001`, `ops-002`) |
+| Published capabilities | 12 spec files, 72 requirements |
+| Test functions | 156 |
+| Open changes | none |
+
+This document is the closing report of the stage: what was built, how to prove it works, how to
+run and deploy the service, what is still weak, and what the next stage has to decide. The
+normative behavior lives in `openspec/specs/`; the client view in `docs/api-contract.md`; the
+stage requirements in `docs/MVP_0.1.md`. When this report and a spec disagree, the spec wins.
+
+---
+
+## 1. What the stage had to deliver
+
+`docs/MVP_0.1.md` §16 lists fourteen acceptance criteria: uv install, local start on Windows and
+Linux, FastAPI, Swagger, Neon connectivity, Alembic migrations, research CRUD, request
+validation, the API key, the automated tests, the Docker image, deployment to a VPS, HTTPS, and a
+README with startup and deployment instructions. All fourteen are met; the mapping with evidence
+is in §5.
+
+The stage deliberately stops before any AI: a research task is created, read and deleted, but
+nothing executes it. AI execution starts at MVP 0.2.
+
+---
+
+## 2. What was delivered
+
+| Change | Layer | Outcome |
+|---|---|---|
+| `feature-001-project-scaffold` | `docs` | uv-managed Python 3.13 project, committed `uv.lock`, Ruff, `.gitignore`, `.env.example`, `app/` package layout |
+| `feature-002-app-foundation` | `api` | `create_app()` factory, pydantic-settings configuration, `/health` and `/health/ready` with the liveness/readiness split and a bounded database probe |
+| `feature-003-database-layer` | `db` | `Research` model, naming convention, pooled engine, session dependency (rollback on failure, always closed), Alembic setup and the first migration |
+| `feature-004-research-crud-api` | `api` | schemas, repository, service and the four endpoints under `/api/v1`, list envelope, pagination bounds, stable sorting |
+| `feature-005-api-key-authorization` | `auth` | `X-API-Key` on the versioned router, constant-time comparison, fail closed on an empty key, health endpoints left open |
+| `feature-006-error-contract` | `api` | one error envelope `{"error": {"code", "message", "details"?}}`, status-to-code table, no stack trace, SQL, host or secret in an answer |
+| `feature-007-cross-cutting-test-suite` | `test` | disposable PostgreSQL (`docker/compose.test.yml`), `TEST_DATABASE_URL` gate, migrations build the schema, table truncated between tests, integration tests against the real app |
+| `feature-008-docker-image` | `deploy` | multi-stage image from `uv.lock`, non-root `app` user (uid 10001), entrypoint runs `alembic upgrade head` then `exec`s the server, healthcheck |
+| `feature-009-ci-github-actions` | `ci` | GitHub Actions on every push to `master` and every PR: `uv sync --locked`, Ruff, pytest against a `postgres:17-alpine` service; no repository secret |
+| `debt-002-reuse-probe-engine` | `db` | readiness probe reuses a pooled engine instead of building one per call |
+| `ops-001-vps-deployment` | `deploy` | host preparation (`deploy` user, 2 GB swap, Docker with capped logs), tracked Nginx site, runbook, certificate procedure |
+| `ops-002-vps-deployment-run` | `deploy` | the live deployment: clone, secrets, TLS, first start, end-to-end verification, release smoke test |
+
+---
+
+## 3. How the service is built
+
+```
+app/
+  main.py                 app factory, router mounts, log level
+  api/v1/                 health.py, research.py, router.py; api/errors.py maps failures
+  core/                   config.py (settings), database.py (engine, sessions, probe), security.py (key)
+  models/                 base.py (declarative base + naming convention), research.py
+  repositories/           research.py — the only module that touches a Session
+  schemas/                research.py, health.py, error.py
+  services/               research.py — business rules, no HTTP, no SQL
+migrations/               Alembic environment and versions
+tests/                    unit, API, repository, migration, CI-contract tests
+ops/nginx/                tracked site configuration
+ops/smoke-test.sh         release gate
+docker/                   Dockerfile, entrypoint, test compose
+docs/                     contract, runbook, certificate, this report
+```
+
+Request path: HTTP → `api/v1` route → `services` → `repositories` → SQLAlchemy session →
+PostgreSQL. The API layer never touches a session; the service never imports FastAPI; the
+repository is the only place with queries. A session is opened per request, rolled back on a
+failure and always closed; the repository commits, so one service operation is one transaction.
+
+**Data model.** One table, `research`: `id UUID` (generated by the application), `title
+VARCHAR(255)`, `task TEXT`, `status VARCHAR(30)` (only `created` at this stage), `created_at` and
+`updated_at` (`TIMESTAMPTZ`, UTC, refreshed on change), plus `CHECK (length(btrim(...)) > 0)` on
+the title and the task. Schema changes only through Alembic; the application never calls
+`create_all`.
+
+**Configuration** comes from the environment through one pydantic-settings object: `APP_ENV`,
+`APP_NAME`, `API_V1_PREFIX`, `DATABASE_URL`, `API_KEY`, `LOG_LEVEL`. `DATABASE_URL` and `API_KEY`
+are secret values and are masked when printed. A plain `postgresql://` URL is rewritten to the
+psycopg driver automatically.
+
+---
+
+## 4. The API as clients see it
+
+| Method | Path | Answer |
+|---|---|---|
+| `GET` | `/health` | `200 {"status":"ok"}` — liveness, no dependencies |
+| `GET` | `/health/ready` | `200 {"status":"ready","database":"connected"}`, or `503` when the database is unreachable or unconfigured |
+| `POST` | `/api/v1/research` | `201` with the stored record |
+| `GET` | `/api/v1/research?limit=&offset=` | `200` with `{items, total, limit, offset}`, newest first |
+| `GET` | `/api/v1/research/{id}` | `200`, or `404` |
+| `DELETE` | `/api/v1/research/{id}` | `204`, or `404` |
+
+- **Authorization**: everything under `/api/v1` needs `X-API-Key`; a missing or wrong key answers
+  `401`, and a service with no configured key rejects everything (fail closed).
+- **Validation**: title and task are trimmed, must be non-empty; the title is limited to 255
+  characters; invalid bodies and out-of-range pagination answer `422`.
+- **Pagination**: `limit` defaults to 20 and accepts 1..100; `offset` defaults to 0 and cannot be
+  negative.
+- **Sorting**: `created_at DESC`, with `id DESC` as a tiebreaker so pages are stable.
+- **Errors**: one envelope for every failure, for example
+  `{"error": {"code": "unauthorized", "message": "Invalid or missing API key"}}`. The full table
+  is in `docs/api-contract.md`.
+
+Swagger UI: `https://31.187.73.201.sslip.io/docs` (the "Authorize" field takes the key).
+
+---
+
+## 5. How to verify everything
+
+### 5.1 Acceptance criteria → evidence
+
+| # | Criterion | How to check |
+|---|---|---|
+| 1 | Installs through uv | `uv sync` — environment from `uv.lock` |
+| 2 | Starts on Windows and Linux | `uv run fastapi dev` locally; the container runs on Linux |
+| 3 | FastAPI available | `/docs` answers |
+| 4 | Swagger works | `https://31.187.73.201.sslip.io/docs` |
+| 5 | Neon connected | `/health/ready` reports `database: connected` |
+| 6 | Alembic migrations | `uv run alembic current` → `20261210_0001 (head)`; also inside the container |
+| 7 | CRUD works | the four endpoints, by hand or via `ops/smoke-test.sh` |
+| 8 | Validation works | blank title, missing task, 256-character title, `limit=0`, `limit=101`, `offset=-1` → `422` |
+| 9 | API key protects the endpoints | request without `X-API-Key` → `401` |
+| 10 | Automated tests pass | `uv run pytest` (needs the test database, see 5.2) or the CI run |
+| 11 | Image builds | `docker build -f docker/Dockerfile -t ai-researcher:0.1.0 .` |
+| 12 | Deployed to a VPS | `https://31.187.73.201.sslip.io/health` → `200` |
+| 13 | Reachable over HTTPS | the certificate is issued by Let's Encrypt; `http://` answers `301` |
+| 14 | README covers startup and deployment | `README.md` → Getting started, Docker, Deployment → `docs/deployment.md` |
+
+### 5.2 Locally
+
+```bash
+uv sync
+uv run ruff check .                       # lint
+
+docker compose -f docker/compose.test.yml up -d
+export TEST_DATABASE_URL='postgresql+psycopg://research:research@127.0.0.1:5433/research_test'
+uv run pytest                             # the whole suite
+docker compose -f docker/compose.test.yml down
+
+uv run alembic upgrade head               # schema against DATABASE_URL
+uv run fastapi dev                        # http://127.0.0.1:8000/docs
+```
+
+The suite refuses to start without `TEST_DATABASE_URL` and never falls back to `DATABASE_URL`, so
+a local run cannot touch the production database.
+
+### 5.3 Production, in one command
+
+```bash
+cd /opt/ai-researcher
+sudo env BASE=https://31.187.73.201.sslip.io ENV_FILE=/opt/ai-researcher/.env \
+  REPO=/opt/ai-researcher ops/smoke-test.sh --full
+```
+
+It checks, printing PASS/FAIL as it goes and writing a report file: liveness, readiness, `401`
+without a key, the list envelope, create → read → delete → `404`, the HTTP redirect, the
+certificate issuer and dates, that the deployed commit equals `origin/master`, container health,
+the certbot timer, that the key appears in neither log, the restart after a crash, and the
+renewal dry run. Exit code is non-zero on any failure, so it is also the release gate.
+
+### 5.4 Production, by hand
+
+```bash
+BASE=https://31.187.73.201.sslip.io
+curl -s "$BASE/health"                  # {"status":"ok"}
+curl -s "$BASE/health/ready"            # {"status":"ready","database":"connected"}
+curl -s -o /dev/null -w '%{http_code}\n' "$BASE/api/v1/research"   # 401
+curl -s -H "X-API-Key: <key>" "$BASE/api/v1/research"              # 200 {"items":[...]}
+
+echo | openssl s_client -connect 31.187.73.201.sslip.io:443 \
+  -servername 31.187.73.201.sslip.io 2>/dev/null | openssl x509 -noout -issuer -dates
+sudo certbot renew --dry-run
+```
+
+---
+
+## 6. Running and operating the container
+
+### 6.1 Development
+
+```bash
+uv run fastapi dev        # reload on change, http://127.0.0.1:8000
+```
+
+### 6.2 Container locally
+
+```bash
+export DATABASE_URL='postgresql+psycopg://...?sslmode=require'
+export API_KEY='<key>'
+
+docker compose up -d --build
+docker compose ps                 # wait for healthy
+docker compose logs -f --tail=100
+docker compose restart            # restart without rebuilding
+docker compose down               # stop and remove
+```
+
+### 6.3 Production
+
+All commands run as `deploy` inside `/opt/ai-researcher`.
+
+```bash
+# state
+docker compose ps                       # running, healthy
+docker compose logs -f --tail=100       # application log
+sudo tail -f /var/log/nginx/access.log  # proxy log
+
+# restart the container (image unchanged)
+docker compose restart
+
+# stop / start
+docker compose down
+docker compose up -d
+
+# shell inside the container
+docker compose exec api sh
+
+# schema state
+docker compose exec api alembic current
+```
+
+Startup is not instant: the entrypoint applies `alembic upgrade head` before `uvicorn`, so the
+container reports `healthy` after roughly 30–60 seconds, longer when Neon is asleep. `502` from
+the proxy during that window is expected.
+
+### 6.4 Release
+
+```bash
+cd /opt/ai-researcher
+git fetch --prune && git checkout master && git pull --ff-only
+test "$(git rev-parse HEAD)" = "$(git rev-parse origin/master)" && echo 'checkout matches master'
+
+docker compose up -d --build
+docker builder prune -f                  # the disk is 9.4 GB
+docker compose ps
+sudo env BASE=https://31.187.73.201.sslip.io ops/smoke-test.sh
+docker system df
+```
+
+If `ops/nginx/ai-researcher.conf` changed, copy it again and reload Nginx:
+
+```bash
+sudo cp ops/nginx/ai-researcher.conf /etc/nginx/sites-available/ai-researcher.conf
+sudo nginx -t && sudo systemctl reload nginx
+```
+
+### 6.5 Rollback
+
+```bash
+cd /opt/ai-researcher
+docker compose down
+sudo rm -f /etc/nginx/sites-enabled/ai-researcher.conf
+sudo systemctl stop nginx
+sudo certbot delete --cert-name 31.187.73.201.sslip.io
+```
+
+Order matters: remove the site before deleting the certificate. A code-only rollback is
+`git checkout <previous-commit> && docker compose up -d --build`; the database keeps its schema,
+because a migration is not rolled back by a code rollback.
+
+### 6.6 Certificate
+
+```bash
+sudo certbot certificates                 # lineage, expiry
+systemctl list-timers certbot.timer       # next renewal
+sudo certbot renew --dry-run              # exercise the hooks
+```
+
+Certbot runs twice a day, stops Nginx for a few seconds per renewal, and never edits the tracked
+site file.
+
+---
+
+## 7. Deployment facts
+
+| Piece | Where |
+|---|---|
+| Repository on the server | `/opt/ai-researcher`, read-only deploy key, tracks `master` |
+| Secrets | `/opt/ai-researcher/.env`, owner `deploy`, mode `600` |
+| Container | `ai-researcher-api-1`, image `ai-researcher:0.1.0`, restart `unless-stopped` |
+| Published port | `127.0.0.1:8000` only |
+| Proxy | host Nginx 1.24, `ops/nginx/ai-researcher.conf`, 80 → 301 → 443 |
+| Certificate | Let's Encrypt, `31.187.73.201.sslip.io`, valid 2026-12-13 → 2027-03-13 |
+| Database | Neon, the same database as development |
+| Logs | `docker compose logs`, `/var/log/nginx/`, container logs capped at 10 MB × 3 |
+| SSH | key-based for `deploy`; password login stays enabled (shared host, `debt-003`) |
+| Host firewall | none installed; the provider firewall is the only inbound filter (`debt-003`) |
+
+---
+
+## 8. Known limitations and recorded debt
+
+| Area | Limitation | Where |
+|---|---|---|
+| Database timeouts | a stalled database can hold a request open; no `statement_timeout` | `debt-001-bounded-database-calls` |
+| Shared host | SSH policy and firewall are host-wide and untouched; password login is enabled | `debt-003-shared-host-ssh-hardening` |
+| Environments | one Neon database for development and production, no staging | runbook §11 |
+| Secrets | a single API key for the whole API; no per-client keys, no rotation, no scopes | `openspec/specs/api-key-authorization` |
+| Availability | one container, one host; a release is a short restart | runbook §8 |
+| Monitoring | logs only; no metrics, no alerts, not even on certificate expiry | runbook §9 |
+| Rate limits | none | — |
+| Pagination | offset-based; degrades on large tables | `research-api` |
+| Domain | the name belongs to `sslip.io` and is bound to the IP | `docs/https-without-domain.md` |
+| Disk | 9.4 GB; build cache must be pruned on every release | runbook §8 |
+
+---
+
+## 9. Inputs for planning MVP 0.2
+
+`docs/ROADMAP.md` describes MVP 0.2 as "First AI": DeepSeek integration behind a provider
+abstraction, system prompts, a synchronous `POST /api/v1/research/{id}/run`, the model answer
+persisted in PostgreSQL, timeouts and a structured response format. The backlog already carries
+`research-002-llm-provider-evaluation` for the provider decisions.
+
+What the current code gives that stage:
+
+- a working layering (`api` → `service` → `repository`) with a single transaction boundary;
+- a session dependency with rollback and close, and a migration path;
+- one stored entity with a `status` column that MVP 0.4 will extend;
+- the error envelope with stable codes, so a provider failure can map to a published answer;
+- the test harness that builds the schema with the real migrations and truncates between tests;
+- a release path with a smoke gate, so a broken integration is caught on deploy.
+
+What it does not have and the next stage has to decide:
+
+1. **Provider boundary** — one interface with one implementation (DeepSeek) or a thin client
+   module; how the model, temperature and token limit are configured; where the API key for the
+   provider lives (`DEEPSEEK_API_KEY`?) and how it is masked.
+2. **`run` semantics** — what `POST /research/{id}/run` returns synchronously: the answer body,
+   a stored result with metadata, or a `202`-style hand-off? What status does the record have
+   before, during and after the run, given that MVP 0.4 introduces `queued/running/completed/
+   failed`?
+3. **Result storage** — a separate `research_results` table, columns on `research`, or a JSON
+   document; whether the prompt, the raw response, the model name and the token usage are stored.
+4. **Failure model** — mapping provider timeouts, rate limits, invalid keys and empty answers onto
+   the existing envelope and status codes; whether a failed run is retryable and idempotent.
+5. **Latency budget** — a synchronous LLM call can take 30–120 s; the proxy allows 30 s
+   (`proxy_read_timeout`), the container's graceful shutdown is 30 s, and the client timeout is
+   the client's. This is the first real reason to raise the proxy timeout — and a strong argument
+   for keeping the stage honest about synchronous execution.
+6. **Cost and abuse control** — one key, no rate limit, no quota; the first AI stage is where a
+   limit per key starts to matter.
+7. **Testing without the provider** — the suite must stay offline: a fake provider, recorded
+   responses, or an injected client; no test may call the real API.
+8. **Prompt lifecycle** — where the system prompt lives (configuration, code, database), how it is
+   versioned, and how a change is tested.
+9. **Observability** — the first AI failures will be invisible in the current setup; at minimum a
+   structured log line per run with duration, model and outcome.
+10. **Deployment impact** — a new secret in `.env`, possibly a higher memory footprint, and
+    whether the stage needs a background worker already (the roadmap says no; check whether a
+    120-second request is acceptable behind a 30-second proxy timeout).
+
+---
+
+## 10. Where the truth lives
+
+| Question | Source |
+|---|---|
+| What must the stage deliver? | `docs/MVP_0.1.md` |
+| How does the system behave? | `openspec/specs/` (12 capabilities) |
+| What does a client receive? | `docs/api-contract.md` |
+| How is the service deployed and operated? | `docs/deployment.md` |
+| Why the certificate looks like this? | `docs/https-without-domain.md` |
+| How does an agent work here? | `AGENTS.md`, `docs/openspec-workflow.md` |
+| What is next? | `docs/ROADMAP.md`, `openspec/backlog.md` |

@@ -175,6 +175,10 @@ docker compose ps                     # wait for "healthy"
 docker compose logs --tail=50
 ```
 
+The entrypoint applies `alembic upgrade head` before the server starts, so expect roughly 30–60
+seconds until the container reports healthy — longer when Neon has to wake up from a pause. A
+`502` from the proxy during that window is expected, not a failure.
+
 Nothing is public yet, so check the stack from the server itself:
 
 ```bash
@@ -219,8 +223,12 @@ docker compose up -d --build
 docker builder prune -f                        # the disk is 10 GB
 docker compose ps
 curl -s https://31.187.73.201.sslip.io/health/ready
+sudo env BASE=https://31.187.73.201.sslip.io ops/smoke-test.sh
 docker system df
 ```
+
+The smoke test exits non-zero when any check fails, so it is also the gate of a release: a
+release that does not pass it is rolled back.
 
 If `ops/nginx/ai-researcher.conf` changed, install it again and reload:
 
@@ -242,6 +250,7 @@ sudo nginx -t && sudo systemctl reload nginx
 | Certificate state | `sudo certbot certificates` |
 | Renewal timer | `systemctl list-timers \| grep certbot` |
 | Public health | `curl -s https://31.187.73.201.sslip.io/health/ready` |
+| Release smoke test | `sudo env BASE=https://31.187.73.201.sslip.io ops/smoke-test.sh --full` |
 
 Run `sudo certbot renew --dry-run` once a month. Nothing alerts on an expiring certificate at
 this stage, so the timer and the dry run are the guard.

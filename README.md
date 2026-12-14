@@ -9,10 +9,11 @@ client (Next.js, NestJS, a CLI, another service).
 The core idea is a reusable **Research Agent** that stays independent of any specific
 LLM, search provider or interface.
 
-> **Status: MVP 0.1 in progress.** The service starts and answers: the FastAPI app
-> factory, the settings module, the health endpoints, the database layer with its migrations
-> and the research CRUD API are in place, and the versioned API is protected by the single
-> API key.
+> **Status: MVP 0.1 complete and deployed** at `https://31.187.73.201.sslip.io`. The
+> FastAPI app factory, the settings module, the health endpoints, the database layer with its
+> migrations, the research CRUD API protected by the API key, the error contract, the test
+> suite, the container image and the deployment are all in place. The closing report is
+> [`docs/mvp-0.1-report-2026-12-13.md`](docs/mvp-0.1-report-2026-12-13.md).
 
 ## Documentation
 
@@ -20,6 +21,7 @@ LLM, search provider or interface.
 |---|---|
 | [`docs/ROADMAP.md`](docs/ROADMAP.md) | The product, the technology stack, and the MVP 0.1–0.5 stages |
 | [`docs/MVP_0.1.md`](docs/MVP_0.1.md) | The exact scope, contracts and acceptance criteria of MVP 0.1 |
+| [`docs/mvp-0.1-report-2026-12-13.md`](docs/mvp-0.1-report-2026-12-13.md) | What MVP 0.1 delivered, how to verify and operate it, and the inputs for MVP 0.2 |
 | [`docs/api-contract.md`](docs/api-contract.md) | What a client receives: successful bodies, the error envelope and the status-to-code table |
 | [`docs/docker-installation.md`](docs/docker-installation.md) | Installing Docker on Linux Mint 21 and Windows 10/11 to run the test database |
 | [`docs/openspec-workflow.md`](docs/openspec-workflow.md) | How one change is planned, implemented, verified and archived |
@@ -212,7 +214,7 @@ every pull request that targets it. One job on `ubuntu-24.04`:
 
 The pipeline needs no secret: the database is the service container, and the suite still
 refuses to start without `TEST_DATABASE_URL`, so CI can never reach the Neon database. It does
-not deploy — the release belongs to `ops-001`.
+not deploy — the release is manual and follows [`docs/deployment.md`](docs/deployment.md).
 
 The same checks locally, in the same order:
 
