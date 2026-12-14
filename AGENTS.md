@@ -36,6 +36,7 @@ next to an unrelated Node.js/Express service; its files are gone, and nothing fr
 | How does the system behave today? | `openspec/specs/` |
 | What is being built right now? | `openspec/changes/` (also `openspec list`) |
 | What is queued but not started? | `openspec/backlog.md` |
+| What is planned for the next stage (MVP 0.2)? | `docs/MVP_0.2_BACKLOG.md` |
 | How do agents and developers work here? | this file |
 | What does a client receive from the API? | `docs/api-contract.md` (published bodies); `openspec/specs/` (behavior) |
 | How is one change driven end to end? | `docs/openspec-workflow.md` |

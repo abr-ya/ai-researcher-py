@@ -93,6 +93,8 @@ Readiness criteria:
 **Goal:** integrate a language model and teach the service to perform AI analysis of user
 tasks.
 
+Decomposition of MVP 0.2 into candidate changes: [MVP_0.2_BACKLOG.md](MVP_0.2_BACKLOG.md).
+
 Functionality:
 
 - LLM API integration.
@@ -103,7 +105,7 @@ Functionality:
 - Triggering AI analysis of a research task.
 - Persisting results in PostgreSQL.
 - Error handling and timeouts.
-- Structured response format.
+- Markdown response format (the run result is stored and returned as-is).
 
 New API:
 
@@ -134,6 +136,7 @@ Functionality:
 - Report generation.
 - Persisting sources.
 - Source citations in the final report.
+- Structured response format (JSON) — moved from MVP 0.2.
 
 Workflow:
 
@@ -248,11 +251,14 @@ All clients interact with the Research Agent through the REST API.
 | MVP 0.4 | Planned |
 | MVP 0.5 | Planned |
 
-Current task: planning MVP 0.2 — First AI.
+Current task: planning MVP 0.2 — First AI; the stage plan is
+[MVP_0.2_BACKLOG.md](MVP_0.2_BACKLOG.md).
 
 Additional documents:
 
-- [MVP_0.1.md](MVP_0.1.md) — specification of the current stage.
+- [MVP_0.1.md](MVP_0.1.md) — specification of the completed MVP 0.1 stage.
+- [MVP_0.2_BACKLOG.md](MVP_0.2_BACKLOG.md) — the MVP 0.2 stage plan: scope boundaries,
+  candidate changes and the decisions still to settle.
 - [openspec-workflow.md](openspec-workflow.md) — the workflow for working with changes.
 - [../AGENTS.md](../AGENTS.md) — technical memo for agents and developers.
 - [../openspec/backlog.md](../openspec/backlog.md) — the queue of work.

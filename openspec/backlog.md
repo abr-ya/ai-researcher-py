@@ -19,6 +19,7 @@ and "what are we building right now?".
 | How should agents and developers work? | `AGENTS.md` |
 | How is one change driven end to end? | `docs/openspec-workflow.md` |
 | What is queued but not started? | this file |
+| What is planned for the next stage (MVP 0.2)? | `docs/MVP_0.2_BACKLOG.md` |
 
 If this file disagrees with `openspec list` or the specs, the OpenSpec data wins and
 the backlog row must be corrected.
@@ -132,7 +133,7 @@ Row template:
 | ID | Status | Scope | Design reference |
 |---|---|---|---|
 | `research-001-search-provider-evaluation` | Proposed | Compare search providers and recommend one for the MVP 0.3 Research Engine stage; no code | `docs/ROADMAP.md` §3 (MVP 0.3) |
-| `research-002-llm-provider-evaluation` | Proposed | Confirm the DeepSeek API integration approach and the provider abstraction boundary for MVP 0.2, including one live request from a throwaway script outside the repository; no product code | `docs/ROADMAP.md` §3 (MVP 0.2) |
+| `research-002-llm-provider-evaluation` | Proposed | Confirm the DeepSeek API integration approach and the provider abstraction boundary for MVP 0.2, comparing httpx, the OpenAI SDK, LiteLLM and Ollama with small scripts under `experiments/llm` (never a production dependency); deliverable: `docs/research/llm-provider-evaluation.md` and the provider/SDK ADR | `docs/MVP_0.2_BACKLOG.md` (0.2.1) |
 
 Row template:
 
@@ -149,6 +150,7 @@ recorded (in a spec, ADR, issue, or follow-up change) — not that code was ship
 |---|---|---|---|
 | `ops-001-vps-deployment` | Done | Prepared the VPS and the deployment artifacts: `deploy` user, 2 GB swap, Docker with capped logs, the tracked Nginx site, the runbook and the certificate procedure; nothing is public yet | `openspec/changes/archive/2026-12-13-ops-001-vps-deployment/`, `docs/deployment.md`, `docs/https-without-domain.md` |
 | `ops-002-vps-deployment-run` | Done | Ran the prepared deployment: clone, secrets, TLS certificate, first start, production key and the end-to-end verification that closed MVP 0.1 acceptance items 12–14 (§16) | `openspec/changes/archive/2026-12-13-ops-002-vps-deployment-run/`, `docs/deployment.md`, `docs/MVP_0.1.md` §12, §13 |
+| `ops-006-custom-domain-https` | Proposed | _Optional, no stage depends on it._ Buy a domain, point DNS at the VPS, issue the Let's Encrypt certificate for the new name and update `server_name` and the certificate paths; clients switch the base URL. The HTTPS procedure itself is already documented and does not change | `docs/https-without-domain.md`, `docs/deployment.md` §11 |
 
 Row template:
 
@@ -158,10 +160,12 @@ Row template:
 
 ## Later stages
 
-MVP 0.2 through MVP 0.5 are described in `docs/ROADMAP.md` but are **not** broken
-down into changes yet. They are not in this backlog on purpose: the rows are added
-when the stage in progress changes, so the backlog always describes work that is
-close enough to schedule. Do not pre-create rows for later stages.
+MVP 0.2 has a stage plan — `docs/MVP_0.2_BACKLOG.md` — but no rows in this backlog yet.
+That document holds the scope boundaries, the candidate changes with their proposed IDs and
+the order of work; the rows enter this backlog one at a time, as each change is promoted,
+so the backlog always describes work that is close enough to schedule. MVP 0.3 through
+MVP 0.5 are described in `docs/ROADMAP.md` but are **not** broken down into changes yet.
+Do not pre-create rows for later stages.
 
 ## Promotion checklist
 
