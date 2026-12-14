@@ -6,7 +6,7 @@ See `proposal.md` — Why. There is no LLM code in the repository today (MVP 0.1
 API + persistence only), so the experiments run entirely outside `app/`: throwaway
 scripts under `experiments/llm/` against the live polza.ai gateway. The decision of
 2026-12-14 fixed DeepSeek as the model family and the OpenAI SDK as the client; the endpoint
-is the polza.ai gateway, which exposes `deepseek/deepseek-chat` and speaks the OpenAI protocol.
+is the polza.ai gateway, which exposes `deepseek/deepseek-v4.1-flash-1214` and speaks the OpenAI protocol.
 Direct DeepSeek remains the fallback — only `LLM_BASE_URL` and the model identifier change —
 so the design is about how to qualify the path cheaply and reproducibly.
 
@@ -40,7 +40,7 @@ so the design is about how to qualify the path cheaply and reproducibly.
   name with an empty value only, and the name is deliberately provider-neutral so the
   credential survives a change of provider or model. This mirrors the production rule
   (secrets arrive through the environment).
-- **Qualification matrix, one script per concern, all against `deepseek/deepseek-chat`:**
+- **Qualification matrix, one script per concern, all against `deepseek/deepseek-v4.1-flash-1214`:**
   1. `chat.py` — system+user messages, one English and one Russian research-style task plus
      one small arithmetic task; prints latency, finish reason and usage.
   2. `json_mode.py` — a JSON-shaped answer via `response_format={"type": "json_object"}`
@@ -49,6 +49,11 @@ so the design is about how to qualify the path cheaply and reproducibly.
      very short `timeout` to observe the exception types the adapter must normalize.
      A real 429 is **not** provoked: if one occurs naturally it is recorded, but quota
      abuse is not an experiment goal.
+- **Model comparison on identical tasks.** The chat and JSON runs are repeated on three
+  alternatives — `deepseek/deepseek-chat`, `qwen/qwen3.8-flash` and `openai/gpt-6-luna` — with
+  the same prompts and bounds, so latency, token usage and cost are comparable. The primary
+  model is the DeepSeek flash snapshot; `gpt-6-luna` is recorded as the cheap option for
+  long-form work, and Qwen as tested but not chosen for this role.
 - **Budget bounding:** every call sets `max_tokens` (≤ 1000) and the tasks are short; the
   expected total spend is well under $0.50 against the $5 cap. Usage of every call is
   recorded in the report, so the spend is reconstructible from the report itself.

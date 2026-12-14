@@ -5,7 +5,7 @@
 MVP 0.2 needs an LLM behind a replaceable interface (`feature-010`/`feature-011`), and
 planning settled on a single path to qualify: DeepSeek models through the OpenAI SDK at the
 polza.ai OpenAI-compatible gateway (`https://polza.ai/api/v1`), primary model
-`deepseek/deepseek-chat`. The gateway is what the stage uses for now; the direct DeepSeek
+`deepseek/deepseek-v4.1-flash-1214`. The gateway is what the stage uses for now; the direct DeepSeek
 endpoint stays a fallback that changes only `LLM_BASE_URL` and the model identifier. The
 mechanics of the path — JSON mode, usage extraction, timeout and error behavior,
 Russian/English output — are unverified, and the model's public price is required by the later
@@ -16,8 +16,11 @@ behavior, not on assumptions.
 
 - Small, throwaway experiment scripts under `experiments/llm/` qualify the chosen path
   end to end: system/user messages, JSON mode, usage extraction, timeout behavior,
-  upstream error behavior, Russian and English tasks — on `deepseek/deepseek-chat` via the
+  upstream error behavior, Russian and English tasks — on `deepseek/deepseek-v4.1-flash-1214` via the
   OpenAI SDK against the polza.ai gateway.
+- The same short tasks are run once on three alternative models — `deepseek/deepseek-chat`,
+  `qwen/qwen3.8-flash` and `openai/gpt-6-luna` — so the primary-model choice rests on measured
+  latency, token usage and price rather than on a vendor description.
 - The model's price is recorded from the public polza.ai price list (no experiment
   spend; the experiment budget cap stays **$5 total** and the spend is expected to be a
   small fraction of it).
