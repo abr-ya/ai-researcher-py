@@ -33,6 +33,10 @@ coder-plan subscription is not permission to use the programmatic API. Check the
 terms, prices, limits and data handling before committing. Never publish keys. Pick one
 adapter after the experiments; do not implement all of them at once.
 
+Settled at planning (2026-12-14): qualify **option A** first — the DeepSeek direct API
+via the OpenAI SDK, primary model `deepseek-chat`; options B–D stay deferred until a real
+need.
+
 ## Backlog
 
 P0 — required; P1 — desirable; P2 — optional. Every change: proposal, design when needed,
@@ -40,18 +44,24 @@ delta specs, tasks, implementation, tests, review, archive.
 
 ### 0.2.1 — Preparation
 
-- **research-002 — LLM Provider Evaluation (P0).** Compare httpx, the OpenAI SDK, LiteLLM
-  and Ollama with small scripts under `experiments/llm`. Check system/user messages, JSON,
-  usage, timeouts, errors, limits, model switching. Deliverable:
-  `docs/research/llm-provider-evaluation.md` and an ADR naming the chosen provider and
-  SDK. Do not add experimental dependencies to production without a reason.
-- **research-003 — Model Quality & Cost Evaluation (P0).** Identical tasks: the history of
-  Prague, a research plan for Rome, a FastAPI/NestJS comparison, analysis of a given
-  text, JSON, Russian/English. Record the model, settings, tokens, latency, price,
-  quality, errors. The experiment budget is **$5 total** for `research-002` +
-  `research-003`, fixed before the first call; the experiment stops when it is exhausted.
-  Choose the primary model. Never treat the actual answers as verified research without
-  sources.
+- **research-002 — LLM Provider Evaluation (P0).** Qualify the single chosen path — the
+  DeepSeek direct API via the OpenAI SDK, primary model `deepseek-chat` — with small
+  scripts under `experiments/llm`: system/user messages, JSON mode, usage extraction,
+  timeouts, error behavior, limits, Russian/English tasks. Record the model's price from
+  the public price list (no experiment spend). Deliverable:
+  `docs/research/llm-provider-evaluation.md` and an ADR fixing the provider, the SDK and
+  the primary model. httpx-direct, LiteLLM and Ollama are recorded as considered and
+  deferred, not tested. Do not add experimental dependencies to production without a
+  reason.
+- **research-003 — Model Quality & Cost Comparison (P2, deferred).** Identical tasks on
+  several models: the history of Prague, a research plan for Rome, a FastAPI/NestJS
+  comparison, analysis of a given text, JSON, Russian/English. Record the model,
+  settings, tokens, latency, price, quality, errors. Deferred: run it only if
+  `research-002` shows the qualified model to be inadequate in quality or cost, or before
+  a deliberate model switch. The experiment budget remains **$5 total**, fixed before
+  the first call; the experiment stops when it is exhausted, and the narrowed
+  `research-002` is expected to spend only a fraction of it. Never treat the actual
+  answers as verified research without sources.
 - **debt-001 — Bounded Database Calls (P0).** Connect/pool/statement timeouts, handling of
   Neon unavailability, tests. Verify connection recovery.
 - **ops-003 — Environment Separation (P0).** Separate Neon databases for development and
@@ -172,9 +182,10 @@ Checkpoint beta: the local API executes and persists runs; limits and errors ver
 
 ## Dependency order
 
-`research-002` → `research-003` → `feature-010` → `feature-011` → `feature-012`; in
-parallel `debt-001` and `ops-003`. Then `feature-013` → `feature-014` → `feature-015` →
-`feature-016/017/018/019` → `feature-020` → `ops-004` → `ops-005`. The limits and the
+`research-002` → `feature-010` → `feature-011` → `feature-012`; in parallel `debt-001`
+and `ops-003`; `research-003` is optional and runs only on need. Then `feature-013` →
+`feature-014` → `feature-015` → `feature-016/017/018/019` → `feature-020` → `ops-004` →
+`ops-005`. The limits and the
 minimal logging are mandatory before the public launch. Tests are added within every
 change; `feature-020` verifies the end-to-end scenarios.
 
@@ -192,10 +203,15 @@ change; `feature-020` verifies the end-to-end scenarios.
 
 ## Decisions to settle
 
-Still open: provider/SDK/model — the outcome of `research-002`/`research-003`.
+Still open: confirmation of the chosen path by `research-002` — the ADR records the
+provider, the SDK and the primary model; a broader model/price comparison is deferred
+(`research-003`, optional).
 
-Settled during planning (2026-12-14): the experiment budget — **$5 total** for
-`research-002` + `research-003`; the synchronous `POST /run` contract with the
+Settled during planning (2026-12-14): the narrowed provider research — **one path
+qualified, DeepSeek direct via the OpenAI SDK with `deepseek-chat` as the primary
+candidate, the multi-model comparison deferred** (`research-003` → optional); the
+experiment budget — **$5 total** for `research-002` + `research-003`; the synchronous
+`POST /run` contract with the
 **60/90/100 s** timeout chain (worker stays in MVP 0.4); run-history preservation —
 **archive behind the unchanged `204`** (`feature-013`), with the archive interface
 deferred to MVP 0.5; the `feature-017` quota values — **1 concurrent, 3/min,

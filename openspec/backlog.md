@@ -133,7 +133,7 @@ Row template:
 | ID | Status | Scope | Design reference |
 |---|---|---|---|
 | `research-001-search-provider-evaluation` | Proposed | Compare search providers and recommend one for the MVP 0.3 Research Engine stage; no code | `docs/ROADMAP.md` §3 (MVP 0.3) |
-| `research-002-llm-provider-evaluation` | Proposed | Confirm the DeepSeek API integration approach and the provider abstraction boundary for MVP 0.2, comparing httpx, the OpenAI SDK, LiteLLM and Ollama with small scripts under `experiments/llm` (never a production dependency); deliverable: `docs/research/llm-provider-evaluation.md` and the provider/SDK ADR | `docs/MVP_0.2_BACKLOG.md` (0.2.1) |
+| `research-002-llm-provider-evaluation` | In Progress | Qualify the single chosen path for MVP 0.2 — the DeepSeek direct API via the OpenAI SDK, primary model `deepseek-chat` — with small scripts under `experiments/llm` (never a production dependency): system/user messages, JSON mode, usage extraction, timeouts, error behavior, Russian/English; deliverable: `docs/research/llm-provider-evaluation.md` and the provider/SDK/model ADR; httpx-direct, LiteLLM and Ollama recorded as considered and deferred | `openspec/changes/research-002-llm-provider-evaluation/` |
 
 Row template:
 
