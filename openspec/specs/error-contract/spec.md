@@ -61,6 +61,13 @@ The service SHALL answer HTTP 400 with `bad_request`, 401 with `unauthorized`, 4
 - **WHEN** the service cannot reach the database while serving a request
 - **THEN** the service answers HTTP 503 with `error.code` equal to `service_unavailable`
 
+#### Scenario: The database does not answer in time
+
+- **WHEN** the database is reachable but does not finish the request's database work
+  within the time bound of the request
+- **THEN** the service answers HTTP 503 with `error.code` equal to
+  `service_unavailable` and its fixed sentence, not a timeout detail
+
 ### Requirement: Validation details name the fields
 
 A `422` answer SHALL include one `details` entry per violation, each with a `field` and a
