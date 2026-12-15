@@ -14,8 +14,10 @@ stalled-database case is not, because it never raises anything.
 ## What Changes
 
 - Every statement the request engine sends is bounded by a server-side
-  `statement_timeout`; a statement that exceeds it is cancelled by the server and the
-  request fails.
+  `statement_timeout`, delivered as a transaction-local `SET LOCAL` at the start of each
+  transaction — the production endpoint is a transaction-mode pooler and rejects the same
+  setting passed as a startup option (verified 2026-12-15). A statement that exceeds the
+  bound is cancelled by the server and the request fails.
 - Acquiring a connection from the pool is bounded by a pool timeout; a request that
   cannot get a connection within the bound fails instead of queueing indefinitely.
 - Both failure paths, together with the existing connect failure, answer the client with
@@ -27,7 +29,8 @@ stalled-database case is not, because it never raises anything.
   **or does not answer within the time bound**.
 
 Out of scope: retries, back-off or circuit breakers; an async database stack; bounding
-whole transactions (`idle_in_transaction_session_timeout`); any change to the readiness
+whole transactions (`idle_in_transaction_session_timeout`); bounding the pre-ping and
+connection handshake separately; any change to the readiness
 probe (already bounded); background work (does not exist yet); new configuration
 variables.
 
