@@ -13,6 +13,7 @@ from fastapi import FastAPI, Request, status
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from sqlalchemy.exc import OperationalError
+from sqlalchemy.exc import TimeoutError as SQLAlchemyTimeoutError
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from app.schemas.error import ErrorBody, ErrorDetail, ErrorResponse
@@ -44,6 +45,7 @@ def register_error_handlers(application: FastAPI) -> None:
     application.add_exception_handler(StarletteHTTPException, _http_exception_handler)
     application.add_exception_handler(RequestValidationError, _validation_error_handler)
     application.add_exception_handler(OperationalError, _database_error_handler)
+    application.add_exception_handler(SQLAlchemyTimeoutError, _database_error_handler)
     application.add_exception_handler(Exception, _unexpected_error_handler)
 
 
@@ -82,8 +84,11 @@ def _validation_error_handler(
     )
 
 
-def _database_error_handler(request: Request, exception: OperationalError) -> JSONResponse:
-    """Answer a database that cannot be reached without exposing the driver."""
+def _database_error_handler(
+    request: Request, exception: OperationalError | SQLAlchemyTimeoutError
+) -> JSONResponse:
+    """Answer a database that cannot be reached or does not answer in time without exposing
+    the driver."""
     logger.warning(
         "The database is unavailable while serving %s %s",
         request.method,
