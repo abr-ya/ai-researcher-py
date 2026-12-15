@@ -231,6 +231,6 @@ container that is running.
 
 ## Related documents
 
-- [`docs/MVP_0.1.md`](MVP_0.1.md) §11 — the testing requirements.
-- [`README.md`](../README.md) — how to run the service and the suite.
-- [`AGENTS.md`](../AGENTS.md) §8 — the commands of the project.
+- [`docs/MVP_0.1.md`](../MVP_0.1.md) §11 — the testing requirements.
+- [`README.md`](../../README.md) — how to run the service and the suite.
+- [`AGENTS.md`](../../AGENTS.md) §8 — the commands of the project.

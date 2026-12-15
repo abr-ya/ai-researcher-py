@@ -132,7 +132,7 @@ Swagger UI: `https://31.187.73.201.sslip.io/docs` (the "Authorize" field takes t
 | 11 | Image builds | `docker build -f docker/Dockerfile -t ai-researcher:0.1.0 .` |
 | 12 | Deployed to a VPS | `https://31.187.73.201.sslip.io/health` → `200` |
 | 13 | Reachable over HTTPS | the certificate is issued by Let's Encrypt; `http://` answers `301` |
-| 14 | README covers startup and deployment | `README.md` → Getting started, Docker, Deployment → `docs/deployment.md` |
+| 14 | README covers startup and deployment | `README.md` → Getting started, Docker, Deployment → `docs/ci-cd/deployment.md` |
 
 ### 5.2 Locally
 
@@ -308,7 +308,7 @@ site file.
 | Monitoring | logs only; no metrics, no alerts, not even on certificate expiry | runbook §9 |
 | Rate limits | none | — |
 | Pagination | offset-based; degrades on large tables | `research-api` |
-| Domain | the name belongs to `sslip.io` and is bound to the IP | `docs/https-without-domain.md` |
+| Domain | the name belongs to `sslip.io` and is bound to the IP | `docs/ci-cd/https-without-domain.md` |
 | Disk | 9.4 GB; build cache must be pruned on every release | runbook §8 |
 
 ---
@@ -367,7 +367,7 @@ What it does not have and the next stage has to decide:
 | What must the stage deliver? | `docs/MVP_0.1.md` |
 | How does the system behave? | `openspec/specs/` (12 capabilities) |
 | What does a client receive? | `docs/api-contract.md` |
-| How is the service deployed and operated? | `docs/deployment.md` |
-| Why the certificate looks like this? | `docs/https-without-domain.md` |
+| How is the service deployed and operated? | `docs/ci-cd/deployment.md` |
+| Why the certificate looks like this? | `docs/ci-cd/https-without-domain.md` |
 | How does an agent work here? | `AGENTS.md`, `docs/openspec-workflow.md` |
 | What is next? | `docs/ROADMAP.md`, `openspec/backlog.md` |

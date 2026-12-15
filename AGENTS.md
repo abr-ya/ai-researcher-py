@@ -21,7 +21,7 @@ This file is the single source of truth for how agents and developers work in th
   Start every change from an up-to-date `master`; `git pull --ff-only` is allowed at that
   point. `git push`, pull requests and merges happen only on explicit request.
 - CI runs since `feature-009` on every push to `master` and every pull request against it.
-  The deployment is manual and documented in `docs/deployment.md`; the test suite exists since
+  The deployment is manual and documented in `docs/ci-cd/deployment.md`; the test suite exists since
   `feature-007` and runs against a disposable PostgreSQL.
 
 Do not assume anything about the codebase from another project. This repository used to sit
@@ -37,6 +37,7 @@ next to an unrelated Node.js/Express service; its files are gone, and nothing fr
 | What is being built right now? | `openspec/changes/` (also `openspec list`) |
 | What is queued but not started? | `openspec/backlog.md` |
 | What is planned for the next stage (MVP 0.2)? | `docs/MVP_0.2_BACKLOG.md` |
+| What is planned for automated deployment? | `docs/ci-cd/auto-deploy-roadmap.md`, change plan in `docs/ci-cd/auto-deploy-backlog.md` |
 | How do agents and developers work here? | this file |
 | What does a client receive from the API? | `docs/api-contract.md` (published bodies); `openspec/specs/` (behavior) |
 | How is one change driven end to end? | `docs/openspec-workflow.md` |
@@ -256,7 +257,7 @@ request against it: `uv sync --locked`, `uv run ruff check .`, `uv run pytest` a
 Neon, and `tests/test_ci_workflow.py` asserts that contract; a change to the workflow that
 drops the test database or introduces `secrets.` fails locally. The exact action versions are
 pinned (`actions/checkout@v7.0.1`, `astral-sh/setup-uv@v10.4.2`) and move only on purpose.
-The pipeline does not deploy — the release is manual and follows `docs/deployment.md`.
+The pipeline does not deploy — the release is manual and follows `docs/ci-cd/deployment.md`.
 
 ## 9. Change rules
 
@@ -313,8 +314,8 @@ pagination bounds by `research-api`.
 The service runs on the VPS `31.187.73.201` at `https://31.187.73.201.sslip.io`: Docker Compose
 runs the container from a checkout of `master` in `/opt/ai-researcher`, the host Nginx terminates
 TLS with a Let's Encrypt certificate for the `sslip.io` name, and the database stays in Neon.
-`docs/deployment.md` is the runbook — provisioning, secrets, the release procedure, operating
-commands, rollback and limits; `docs/https-without-domain.md` explains the certificate; and
+`docs/ci-cd/deployment.md` is the runbook — provisioning, secrets, the release procedure, operating
+commands, rollback and limits; `docs/ci-cd/https-without-domain.md` explains the certificate; and
 `ops/smoke-test.sh` is the release gate.
 
 What the deployment consists of (`docs/MVP_0.1.md` §12):

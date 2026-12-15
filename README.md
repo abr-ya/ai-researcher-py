@@ -23,7 +23,9 @@ LLM, search provider or interface.
 | [`docs/MVP_0.1.md`](docs/MVP_0.1.md) | The exact scope, contracts and acceptance criteria of MVP 0.1 |
 | [`docs/mvp-0.1-report-2026-12-13.md`](docs/mvp-0.1-report-2026-12-13.md) | What MVP 0.1 delivered, how to verify and operate it, and the inputs for MVP 0.2 |
 | [`docs/api-contract.md`](docs/api-contract.md) | What a client receives: successful bodies, the error envelope and the status-to-code table |
-| [`docs/docker-installation.md`](docs/docker-installation.md) | Installing Docker on Linux Mint 21 and Windows 10/11 to run the test database |
+| [`docs/ci-cd/docker-installation.md`](docs/ci-cd/docker-installation.md) | Installing Docker on Linux Mint 21 and Windows 10/11 to run the test database |
+| [`docs/ci-cd/deployment.md`](docs/ci-cd/deployment.md) | The deployment runbook: provisioning, secrets, the release procedure, operations and rollback |
+| [`docs/ci-cd/auto-deploy-roadmap.md`](docs/ci-cd/auto-deploy-roadmap.md) | The planned CI/CD path — build in CI, publish to GHCR, deploy by digest — with its change plan in [`auto-deploy-backlog.md`](docs/ci-cd/auto-deploy-backlog.md) |
 | [`docs/openspec-workflow.md`](docs/openspec-workflow.md) | How one change is planned, implemented, verified and archived |
 | [`AGENTS.md`](AGENTS.md) | Technical memo for agents and developers |
 | [`openspec/backlog.md`](openspec/backlog.md) | What is queued but not started |
@@ -148,7 +150,7 @@ written into the repository. A plain `postgresql://` URL is accepted as well. Th
 keep their in-memory fakes and SQLite, but they run through the same gate, so any pytest run
 needs the test database. The integration tests drive the real application against it.
 
-Docker is not installed? See [`docs/docker-installation.md`](docs/docker-installation.md)
+Docker is not installed? See [`docs/ci-cd/docker-installation.md`](docs/ci-cd/docker-installation.md)
 for Linux Mint 21 and Windows 10/11.
 
 ## Docker
@@ -187,8 +189,8 @@ the database in Neon. The public address is `https://31.187.73.201.sslip.io`.
 
 The whole procedure — server provisioning, the deploy user, secrets, the certificate, the
 release steps, operating commands and rollback — is the runbook in
-[`docs/deployment.md`](docs/deployment.md). The certificate needs no purchased domain; how and
-why is argued in [`docs/https-without-domain.md`](docs/https-without-domain.md), and the site
+[`docs/ci-cd/deployment.md`](docs/ci-cd/deployment.md). The certificate needs no purchased domain; how and
+why is argued in [`docs/ci-cd/https-without-domain.md`](docs/ci-cd/https-without-domain.md), and the site
 configuration is tracked in [`ops/nginx/ai-researcher.conf`](ops/nginx/ai-researcher.conf).
 
 ```bash
@@ -214,7 +216,7 @@ every pull request that targets it. One job on `ubuntu-24.04`:
 
 The pipeline needs no secret: the database is the service container, and the suite still
 refuses to start without `TEST_DATABASE_URL`, so CI can never reach the Neon database. It does
-not deploy — the release is manual and follows [`docs/deployment.md`](docs/deployment.md).
+not deploy — the release is manual and follows [`docs/ci-cd/deployment.md`](docs/ci-cd/deployment.md).
 
 The same checks locally, in the same order:
 

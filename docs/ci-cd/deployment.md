@@ -9,9 +9,9 @@ marked **operator** need a human at the keyboard — a password, a GitHub page, 
 e-mail address or a provider panel.
 
 Related: [the certificate chapter](https-without-domain.md), the compose file
-[`docker-compose.yml`](../docker-compose.yml), the image
-[`docker/Dockerfile`](../docker/Dockerfile) and the site config
-[`ops/nginx/ai-researcher.conf`](../ops/nginx/ai-researcher.conf).
+[`docker-compose.yml`](../../docker-compose.yml), the image
+[`docker/Dockerfile`](../../docker/Dockerfile) and the site config
+[`ops/nginx/ai-researcher.conf`](../../ops/nginx/ai-researcher.conf).
 
 ## What the deployment consists of
 
