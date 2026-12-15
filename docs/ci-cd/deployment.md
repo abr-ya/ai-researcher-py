@@ -237,7 +237,65 @@ sudo cp ops/nginx/ai-researcher.conf /etc/nginx/sites-available/ai-researcher.co
 sudo nginx -t && sudo systemctl reload nginx
 ```
 
-## 9. Operating the deployment
+## 9. Database environments
+
+One Neon project, two branches:
+
+| Branch | Role | Who connects |
+|---|---|---|
+| `main` | **production** | the container on the VPS, `DATABASE_URL` in `/opt/ai-researcher/.env` |
+| `dev` | development | the local checkout, `DATABASE_URL` in the workstation `.env` |
+
+A Neon branch is a copy-on-write clone with its own compute endpoint, its own
+connection string and its own roles. The two branches' role passwords differ:
+`dev` was created with the parent's password, which was then reset **on the dev
+branch only** (`Branches → dev → Roles → Reset password`). Each credential opens
+exactly one endpoint — an attempt with the other branch's password fails with
+`password authentication failed`, verified in both directions on 2026-12-15.
+
+To create or recreate the development database (**operator**, Neon console):
+
+1. **Branches → Create branch**: name `dev`, parent `main`, with data and schema
+   copied. An empty branch works too, but then run `uv run alembic upgrade head`
+   before anything else.
+2. On the `dev` branch, open **Roles** and reset the application role's
+   password. The header must name the `dev` branch — a reset on `main` breaks
+   production.
+3. Copy the branch's connection string (with `?sslmode=require`) into the local
+   `.env` as `DATABASE_URL`, and nowhere else.
+4. `uv run alembic upgrade head`, then `uv run fastapi dev` and the AGENTS.md
+   smoke.
+
+The branch starts as a copy of production's current rows. Copy-on-write shares
+storage with the parent, so the snapshot costs nothing, and new writes never
+cross in either direction; if the copied rows ever become undesirable, delete
+the branch and repeat the steps.
+
+Caveats:
+
+- **Cold starts.** A branch compute sleeps after a few idle minutes; the first
+  request after a pause pays a short wake-up. The first `/health/ready` of a
+  session can answer `{"status":"not_ready","database":"unavailable"}` until
+  the compute is up — retry once; it is not a regression.
+- **Stale schema.** `dev` advances only when someone migrates it. The procedure
+  above ends with `alembic upgrade head`, and a change that adds a migration
+  names its dev run explicitly.
+- **No IPv6 on the VPS.** A connection attempt from the host can resolve the
+  endpoint to an IPv6 address and fail with `Network is unreachable` before any
+  credential is checked. When testing a Neon endpoint from the VPS, resolve an
+  IPv4 address and pass it as `hostaddr` alongside the hostname.
+
+**Migrations reach development first.** A change that adds a migration applies
+and verifies it against `dev` (`uv run alembic upgrade head` with the local
+`.env`) before it is merged; production receives migrations only during a
+release, where the container entrypoint already runs `alembic upgrade head`.
+
+**Fallback:** if the data grows sensitive or the project's shared free-tier
+budget (100 compute-hours per month) becomes a constraint, move development to
+a separate free Neon project and swap the local `DATABASE_URL`. The
+application needs no change either way.
+
+## 10. Operating the deployment
 
 | Task | Command |
 |---|---|
@@ -255,7 +313,7 @@ sudo nginx -t && sudo systemctl reload nginx
 Run `sudo certbot renew --dry-run` once a month. Nothing alerts on an expiring certificate at
 this stage, so the timer and the dry run are the guard.
 
-## 10. Rollback
+## 11. Rollback
 
 Order matters: remove the site before deleting the certificate, so Nginx never reloads a
 configuration that points at missing files.
@@ -278,10 +336,13 @@ docker compose up -d --build
 The Neon database keeps the schema and the data the service wrote; a rollback of the code does
 not roll back a migration.
 
-## 11. Known limits
+## 12. Known limits
 
-- **One Neon database for development and production** (decision for MVP 0.1). A destructive
-  local migration reaches production on the next deploy; there is no staging environment.
+- **Development shares the Neon project with production.** Development runs on the
+  `dev` branch with its own password (§9), so a local migration or a local write cannot
+  reach production. What stays shared: one console — a branch operation aimed at the
+  wrong branch can touch production — and the free tier's 100 compute-hours per month.
+  The escape hatch is the separate-project fallback in §9.
 - **The name is `sslip.io`, not a domain.** It resolves to the IP by construction; changing the
   VPS address means a new name and a new certificate. Buying a domain later changes only
   `server_name`, the certificate paths and `NAME` in the proxy steps.

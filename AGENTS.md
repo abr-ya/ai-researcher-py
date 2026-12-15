@@ -249,7 +249,9 @@ Tests must never touch the production Neon database. The suite takes its databas
 `DATABASE_URL` or `.env`; the test database is the disposable PostgreSQL of
 `docker/compose.test.yml`. The schema of that database is built by the same Alembic
 migrations as production, and the research table is truncated between tests. The
-development database stays in Neon (`docs/MVP_0.1.md` §11).
+development database is the `dev` branch of the project's Neon database — production is
+the `main` branch — and every migration is applied to and verified on `dev` before the
+release applies it to production (`docs/ci-cd/deployment.md` §9).
 
 CI (`.github/workflows/ci.yml`) runs the same steps on every push to `master` and every pull
 request against it: `uv sync --locked`, `uv run ruff check .`, `uv run pytest` against a
