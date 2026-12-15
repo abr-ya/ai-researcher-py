@@ -186,6 +186,16 @@ When every task is complete and verified:
 
 ## 6. Final handoff
 
+The archive precedes the merge. The canonical order of the closing steps is:
+
+1. validation and `progress.remaining: 0` (§5);
+2. the archive, the backlog row flip to `Done`, and the approved archive
+   commit — all on the change branch, so the pull request already contains
+   the archived change and the updated specs;
+3. the merge of the pull request, on explicit request only. Never merge first
+   and archive on `master` afterwards: the archive commit would then bypass
+   the CI run and the review of the pull request.
+
 After the final commit, report:
 
 - the branch name;
@@ -206,4 +216,5 @@ Do not merge, push or open a pull request unless the user asks for it.
 - [ ] Deferred checks moved to `docs/manual-testing-backlog.md`
 - [ ] Change archived and backlog row marked `Done`
 - [ ] Archive commit approved and created
+- [ ] Archive committed on the branch *before* any merge of its pull request
 - [ ] Branch name and 4–5 sentence English summary reported

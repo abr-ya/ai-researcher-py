@@ -50,7 +50,7 @@ there are no new automated tests).
 
 ## 3. Integration check (no new behavior, everything green)
 
-- [ ] 3.1 Run the full local verification: `uv run ruff check .` and the test suite
+- [x] 3.1 Run the full local verification: `uv run ruff check .` and the test suite
       against the disposable test PostgreSQL (`docker compose -f docker/compose.test.yml
       up -d`, `TEST_DATABASE_URL=...`, `uv run pytest`, then `down`); verify lint is clean
       and the suite passes unchanged, and that `git status` lists only the documentation
