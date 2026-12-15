@@ -114,7 +114,7 @@ Every failed answer of the service, apart from the readiness `503`, uses one env
 | `404` | `not_found` | The record or the route does not exist |
 | `422` | `validation_error` | The JSON body or the query or path parameters break the schema |
 | `500` | `internal_error` | An unexpected failure; the details stay in the server log |
-| `503` | `service_unavailable` | A dependency, currently the database, cannot be reached |
+| `503` | `service_unavailable` | A dependency, currently the database, cannot be reached or does not answer within the time bound |
 | — | `http_error` | A status without a dedicated code, for example `405` |
 
 ### `400` — the body is not JSON
@@ -163,11 +163,15 @@ repeat the received value.
 
 The traceback and the exception text are written to the server log only.
 
-### `503` — the database cannot be reached
+### `503` — the database cannot be reached or does not answer within the time bound
 
 ```json
 {"error": {"code": "service_unavailable", "message": "Service temporarily unavailable"}}
 ```
+
+The same answer is given when the database accepts the connection but a statement of the
+request does not complete within the time bound, and when no pooled connection can be
+acquired in time.
 
 No driver message, host name or connection string reaches the client.
 
