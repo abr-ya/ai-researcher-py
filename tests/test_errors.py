@@ -11,6 +11,7 @@ from datetime import UTC, datetime
 import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy.exc import OperationalError
+from sqlalchemy.exc import TimeoutError as SQLAlchemyTimeoutError
 
 from app.api.v1.research import get_research_service
 from app.core.config import Settings, get_settings
@@ -67,6 +68,10 @@ def api():
             {},
             OSError(f"connection to {DATABASE_HOST} failed"),
         )
+
+    @application.get("/test/pool-timeout")
+    def pool_timeout() -> None:
+        raise SQLAlchemyTimeoutError("QueuePool limit of size 5 overflow 10 reached")
 
     with TestClient(application, raise_server_exceptions=False) as client:
         yield client
@@ -180,6 +185,14 @@ def test_a_database_failure_answers_service_unavailable(api):
     assert error["message"] == "Service temporarily unavailable"
     assert DATABASE_HOST not in response.text
     assert "secret_table" not in response.text
+
+
+def test_a_pool_timeout_answers_service_unavailable(api):
+    response = api.get("/test/pool-timeout")
+
+    error = _assert_envelope(response, 503, "service_unavailable")
+    assert error["message"] == "Service temporarily unavailable"
+    assert "QueuePool" not in response.text
 
 
 def test_an_unsupported_method_keeps_the_envelope(api):

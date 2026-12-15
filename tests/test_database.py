@@ -1,19 +1,26 @@
 """Tests of the database reachability probe."""
 
+import os
 import socket
 import threading
 import time
 from collections.abc import Iterator
 from contextlib import contextmanager
 
+from sqlalchemy import create_engine, text
 from sqlalchemy.pool import NullPool
 
 from app.core import database
+from app.core.config import Settings, get_settings
 from app.core.database import (
     CONNECT_TIMEOUT_SECONDS,
     PROBE_STATEMENT_TIMEOUT_MS,
     PROBE_TIMEOUT_SECONDS,
+    REQUEST_POOL_TIMEOUT_SECONDS,
+    REQUEST_STATEMENT_TIMEOUT_MS,
     check_database,
+    get_engine,
+    get_session_factory,
 )
 
 UNREACHABLE_URL = "postgresql+psycopg://user:password@127.0.0.1:1/database"
@@ -94,6 +101,66 @@ def test_the_probe_connection_is_bounded(monkeypatch):
     statements = built[0].connections[0].statements
     assert f"SET statement_timeout = {PROBE_STATEMENT_TIMEOUT_MS}" in statements
     assert PROBE_STATEMENT_TIMEOUT_MS < PROBE_TIMEOUT_SECONDS * 1000
+
+
+def test_the_request_engine_bounds_each_transaction(monkeypatch):
+    """The production engine path sets the statement bound inside every transaction."""
+    _point_at_test_database(monkeypatch)
+    engine = get_engine()
+    try:
+        with engine.begin() as connection:
+            reported = connection.execute(text("SHOW statement_timeout")).scalar()
+    finally:
+        engine.dispose()
+
+    assert reported == _normalized_timeout(REQUEST_STATEMENT_TIMEOUT_MS)
+
+
+def test_the_statement_bound_does_not_outlive_the_transaction(monkeypatch):
+    """SET LOCAL ends with the transaction, so nothing leaks on a pooled connection."""
+    _point_at_test_database(monkeypatch)
+    engine = get_engine()
+    plain = create_engine(_test_database_url())
+    try:
+        with engine.begin() as connection:
+            connection.execute(text("SHOW statement_timeout"))
+        with plain.connect() as connection:
+            reported = connection.execute(text("SHOW statement_timeout")).scalar()
+    finally:
+        engine.dispose()
+        plain.dispose()
+
+    assert reported == "0"
+
+
+def test_the_request_engine_carries_the_pool_timeout(monkeypatch):
+    _point_at_test_database(monkeypatch)
+    engine = get_engine()
+    try:
+        timeout = engine.pool.timeout()
+    finally:
+        engine.dispose()
+
+    assert timeout == REQUEST_POOL_TIMEOUT_SECONDS
+
+
+def _point_at_test_database(monkeypatch) -> None:
+    """Point the production engine path at the disposable test database."""
+    monkeypatch.setenv("DATABASE_URL", _test_database_url())
+    get_settings.cache_clear()
+    get_engine.cache_clear()
+    get_session_factory.cache_clear()
+
+
+def _test_database_url() -> str:
+    raw = os.environ["TEST_DATABASE_URL"].strip()
+    return Settings(database_url=raw).database_url.get_secret_value()
+
+
+def _normalized_timeout(milliseconds: int) -> str:
+    if milliseconds % 1000 == 0:
+        return f"{milliseconds // 1000}s"
+    return f"{milliseconds}ms"
 
 
 class _RecordingConnection:
