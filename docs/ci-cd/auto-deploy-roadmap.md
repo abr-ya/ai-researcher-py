@@ -37,8 +37,9 @@ production `.env` stays on the server.
 | 1. Preparation | Agreed release contract | Audit of CI, Docker, resources, secrets, migrations, health checks |
 | 2. Build & Registry | Audited publishing workflow | Build of the verified SHA, publish, digest, local image check |
 | 3. Server Deployment | First GHCR image and manual deployment | First publish check, Compose image, deploy script, lock, smoke, rollback, retention |
-| 4. CD Automation | Automatic release | SSH, host key, restricted rights, GitHub environment, workflow |
-| 5. Verification | Verified operational process | Negative scenarios, recovery, documentation |
+| 4. First Live Release | Verified manual cutover | Exact digest, preflight, HTTPS smoke and pull baseline |
+| 5. CD Automation | Automatic release | SSH, host key, restricted rights, GitHub environment, workflow |
+| 6. Verification | Verified operational process | Repeated release, recovery scenarios and documentation |
 
 ## 4. Rules
 
@@ -114,9 +115,10 @@ Verified against the repository on 2026-12-16; mutable VPS facts re-checked read
 | Preparation | 3 | 1–1.5 h |
 | Build & Registry | 4 | 1.5–2 h |
 | Server Deployment | 6 | 2.5–3.5 h |
-| CD Automation | 4 | 1.5–2 h |
+| First Live Release | 3 | 1–2 h plus operator window |
+| CD Automation | 4 | 2–4 h |
 | Verification | 3 | 2–3.5 h |
-| Total | 20 | 8.5–12.5 h |
+| Total | 23 | 10–16.5 h plus operator window |
 
 The estimate is approximate and excludes waiting on external services and complex database
 recovery. Extra effort is likely when configuring SSH rights or changing the current migrations.
@@ -126,9 +128,9 @@ downtime accepted; a separate `release.yml` while `ci.yml` stays secret-free; on
 new services. `ops-003` has separated the dev/prod Neon databases, the test suite uses isolated
 PostgreSQL, and `debt-001` has bounded database calls. The CI/CD rule change lands in the
 preparation change. `ops-008` instruments GitHub build and publication timing;
-`ops-009` verifies the first GHCR publish, records those values and adds VPS pull time;
-`ops-010` adds the push-to-smoke interval; `ops-011` verifies
-the first complete baseline and a repeated release. Priority P1; raise to P0 if release
+`ops-009` verifies the first GHCR publish and records available values;
+`ops-010` performs the first manual digest release and measures the VPS pull;
+`ops-011` adds automatic push-to-smoke timing; `ops-012` checks repeatability and recovery. Priority P1; raise to P0 if release
 frequency requires it.
 
 ## 6. Working with OpenSpec
