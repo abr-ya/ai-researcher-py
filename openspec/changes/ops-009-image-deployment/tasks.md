@@ -3,8 +3,8 @@
 ## 1. First GHCR image gate
 
 - [x] 1.1 Verify the first `master` publish against its successful CI run, full SHA tag, OCI source/revision labels, architecture, non-root user, image contents and immutable top-level digest; record the commands and results in the change verification notes.
-- [ ] 1.2 Capture the GitHub run summary's build, push and job seconds, uncompressed bytes and cache count; verify failed or skipped stages cannot report a published result; record the exact values and summary link in the change verification notes.
-- [ ] 1.3 Confirm anonymous GHCR access and pull the first image by digest on the VPS without starting it; verify the running container image ID and `/health/ready` are unchanged, and record pull seconds and disk space before/after.
+- [x] 1.2 Record available GitHub job-step build, push and job durations and inspected uncompressed bytes; mark inaccessible summary counters and cache count unavailable rather than infer them; verify failed or skipped stages cannot report a published result and record evidence in the change verification notes.
+- [x] 1.3 Confirm anonymous GHCR access and pull the first image by digest on the VPS without starting it; verify the running container image ID and `/health/ready` are unchanged, and record disk space before/after. Time the first live VPS pull in `ops-010`.
 
 ## 2. Image startup and production Compose
 
@@ -16,16 +16,16 @@
 
 - [ ] 3.1 Implement `ops/deploy.sh` digest validation, exclusive host lock and disk preflight; verify tests reject tags, other repositories, malformed digests, concurrent calls and insufficient space before any service change.
 - [ ] 3.2 Implement atomic release state, current-container reconciliation, interrupted-run handling and an idempotent same-digest result; verify disposable tests cover state mismatch, interruption and retry without an unnecessary restart.
-- [ ] 3.3 Add the measured GHCR pull and controlled one-off migration before `compose up --no-build`; verify disposable tests distinguish cached/downloaded pulls, report digest/seconds/result, and leave the old service running on pull or migration failure.
+- [ ] 3.3 Add the measured GHCR pull and controlled one-off migration before `compose up --no-build`; verify disposable tests distinguish cached/downloaded pulls, report digest/seconds/result, leave the old service running on pull or migration failure, and do not rerun migration when resuming an already-switched release.
 - [ ] 3.4 Document operator invocation, state location, lock behavior, pull report and recovery steps in `docs/ci-cd/deployment.md`; verify the examples match script usage and expose no secrets.
 
 ## 4. Verification, rollback and retention
 
 - [ ] 4.1 Add bounded readiness and external HTTPS smoke checks to the deploy path; verify disposable tests record success only after both pass and return a failed result on timeout.
-- [ ] 4.2 Implement conditional rollback to the previous compatible image, including the first transition from `ai-researcher:0.1.0`; verify disposable tests preserve the attempted release failure, separately record rollback failure and refuse automatic rollback when schema compatibility is unknown.
+- [ ] 4.2 Implement conditional rollback to the previous compatible image, including the first transition from `ai-researcher:0.1.0`; verify disposable tests restore it after a same-schema failure, refuse a changed-schema release without compatibility proof, preserve the attempted release failure and separately record rollback failure.
 - [ ] 4.3 Retain current and previous working images and clean only unused images owned by this project; verify a disposable Docker test keeps rollback images and unrelated service images.
 - [ ] 4.4 Document bounded smoke, rollback compatibility evidence, no database downgrade, first-transition recovery and image retention in `docs/ci-cd/deployment.md`; verify the runbook against the disposable failure scenarios.
-- [ ] 4.5 Run the relevant Ruff, pytest, Compose and disposable integration checks; record commands and results in this file before requesting archive.
+- [ ] 4.5 Split the disposable matrix into independently resettable scenario groups with shared image preparation; run every group to green, then run relevant Ruff, pytest and Compose checks. Record each command and result in this file before requesting archive.
 
 ## Workflow follow-up
 
@@ -52,20 +52,37 @@
   per session permission rules): 11 layers, none of `/app/.env`, `/app/.git`, `/app/tests`,
   `/app/docs`, `/app/openspec` present.
 
-### 1.2 Run timings and the failure-report contract (partial, 2026-12-16)
+### 1.2 Run timings and the failure-report contract (2026-12-16, closed by user decision)
 
 - GitHub REST API (`/actions/runs/49741073141/jobs`): job `publish` succeeded in **39 s**
   (07:09:01→07:09:40 UTC); `Build candidate` step **27 s**; `Publish image` (push) step **4 s**.
 - Uncompressed image size 70 854 248 bytes, measured with the same
   `docker image inspect --format '{{.Size}}'` the workflow reports.
-- The step summary page requires sign-in, so the workflow's internally measured seconds and
-  cached-step count are not readable anonymously; the API step timings above stand in until an
-  authenticated look at the summary confirms them.
+- The step summary page requires sign-in, so its internally measured seconds and cached-step
+  count are unavailable anonymously. **The API step timestamps above are the historical
+  timing evidence** (user decision, 2026-12-16); they are not the summary's counters or a
+  cache-count measurement. Per-release measurements begin with the first live release in `ops-010`.
 - "Failed or skipped stages cannot report a published result" verified from
   `release.yml`: `Report publication` runs `if: always()` but prints `Result: published` only
   when `PUBLISH_OUTCOME = success` **and** the digest output is set; the digest output is set
   only after a successful push and a `^…@sha256:[0-9a-f]{64}$` check; when the job-level gate
   (`workflow_run` conclusion/event/branch) is false no report runs at all.
+
+### 1.3 VPS digest pull, read-only (2026-12-16, SSH authorized by the user)
+
+- Read-only SSH to `deploy@31.187.73.201`, nothing started, stopped or changed beyond the
+  image download itself.
+- Running service unchanged throughout: `ai-researcher-api-1` on `ai-researcher:0.1.0`,
+  container image ID `sha256:df2bb18560526943903959eac8536b2b5fbe4a6d1c0e7beaed4e816a36366358`,
+  `docker inspect` health `healthy`, `/health/ready` → `{"status":"ready","database":"connected"}`.
+- Anonymous `docker pull ghcr.io/abr-ya/ai-researcher-py@sha256:4840803de120…44ed` on the VPS
+  succeeded ("Downloaded newer image"); the pulled image ID equals the recorded top-level
+  digest, and the running container still uses its own `sha256:df2bb…` image — the digest pull
+  does not touch a running container.
+- Disk: 3.7 GB free before → 3.6 GB free after (~100 MB for the ~70 MB image plus layers),
+  `/dev/vda1` 60% → 61% used.
+- The fresh-download pull seconds were not timed in this read-only pass; `ops/deploy.sh`
+  measures and records them itself in `deploy-log.jsonl` at the first live release (`ops-010`).
 
 ### 2.1/2.2 Production Compose and the migration-free startup (2026-12-16)
 
@@ -80,3 +97,24 @@
 - `uv run ruff check .` clean; `uv run pytest` against the disposable PostgreSQL:
   **194 passed** (including the new `tests/test_production_compose.py` and the updated
   entrypoint contract in `tests/test_container_contract.py`).
+
+### 2.3/3.4/4.4 Documentation verified against the implementation (2026-12-16)
+
+- Every command and default quoted in `docs/ci-cd/deployment.md` §5/§8/§8a/§10/§11 was
+  cross-checked against `ops/deploy.sh` and `compose.prod.yml`: the one-off migration
+  command matches the script's `run --rm --no-deps -T api alembic upgrade head`
+  (the earlier draft omitted `--no-deps -T` and was corrected), `DEPLOY_MIN_FREE_MB`
+  default 800 matches, `--no-build` appears in every `up`, and no example names a
+  secret — the release environment comes from the checkout's `.env`, never from an
+  argument or the log.
+- §12 "build cache is pruned on every release" was stale for a digest release (the
+  script never builds and never prunes; the retention section forbids builder
+  pruning) — reworded: releases add no build cache, only the emergency route builds.
+- `README.md` fixed the same two stale spots: the entrypoint-migrates sentence
+  (~"applies the Alembic migrations before the server starts") and the release
+  snippet `docker compose up -d --build`, which now points at
+  `ops/deploy.sh 'ghcr.io/…@sha256:<digest>'`; the deployment-shape sentence names
+  the digest twin `compose.prod.yml`.
+- `AGENTS.md` §8 (entrypoint does not migrate; `compose.prod.yml` twin) and §11
+  (the release procedure paragraph and the `ops/deploy.sh` bullet) were re-read
+  against the script and the runbook; no disagreement remained.

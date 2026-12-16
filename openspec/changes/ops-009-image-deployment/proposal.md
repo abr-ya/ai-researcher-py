@@ -10,12 +10,15 @@ path prepared and verified before later automation can activate it.
 
 - Verify the first GHCR run for merge SHA `c6e9de90b8406454c1721e12246b15d76f30f43d`:
   inspect the image and labels, confirm public anonymous access, record build/push/job
-  timings and size, and pull the digest without changing the running container.
+  timings and size from available GitHub evidence, and pull the digest without changing
+  the running container. Record unavailable summary metrics explicitly; the first timed
+  live VPS pull and recurring release measurements begin in `ops-010`.
 - Add a production Compose file that runs the approved GHCR digest without a build,
   preserving the current environment, loopback port, restart policy and readiness check.
 - Add and test a guarded manual deployment path with digest validation, a server lock, disk
   check, timed pull, controlled migration, bounded external HTTPS smoke, release state
-  and conditional rollback. Retain the current and previous working images only.
+  and rollback only to an image proven compatible with the resulting schema. Retain the
+  current and previous working images only.
 - Move migration execution out of image startup so it runs once as a controlled release
   step, after verification on the development database. Update tests and the deployment
   runbook while keeping the existing manual emergency path.

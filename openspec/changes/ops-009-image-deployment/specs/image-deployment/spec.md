@@ -8,12 +8,12 @@ Defines the manual production release path for a verified GHCR image by immutabl
 
 ### Requirement: The first published image is verified before production use
 
-The operator SHALL verify the first published image against its successful CI run, source commit, OCI labels, immutable digest, public pull access, image size and reported build, publication and job measurements before using any GHCR image in production.
+The operator SHALL verify the first published image's CI linkage, identity, public access, size and available timings before production use. Unavailable summary metrics SHALL be identified as unavailable; GitHub job-step timestamps MAY provide timing evidence. The first timed live VPS pull is measured after this change merges.
 
 #### Scenario: First image passes the gate
 
 - **WHEN** the first successful `master` publish is reviewed
-- **THEN** its full SHA tag, source and revision labels, digest, size, cache count and timing report are recorded, and its digest can be pulled anonymously without changing the running production container
+- **THEN** its full SHA tag, source and revision labels, digest, size and available timing evidence are recorded, any unavailable cache count or summary timing is identified as such, and its digest can be pulled anonymously without changing the running production container
 
 #### Scenario: Published identity or report is incomplete
 
@@ -64,7 +64,7 @@ The release SHALL report the selected digest, pull duration, result and whether 
 
 ### Requirement: Production migrations are controlled and compatible
 
-The release SHALL run the new image's Alembic migration chain once as a separate step, after testing it against the development database and confirming that the previous image can run against the resulting schema. Migration failure SHALL block the new image; no automatic downgrade SHALL occur.
+The release SHALL run the new image's Alembic migration chain once as a separate step after development-database verification. If the candidate changes the database revision and a previous image exists, the operator SHALL prove that image serves with the resulting schema before migrating production. Startup migrations alone do not prove compatibility. Migration failure SHALL block the new image; no automatic downgrade SHALL occur.
 
 #### Scenario: Migration succeeds
 
@@ -75,6 +75,11 @@ The release SHALL run the new image's Alembic migration chain once as a separate
 
 - **WHEN** the controlled migration step fails
 - **THEN** the new image is not started, the failure is reported and the database is not automatically downgraded
+
+#### Scenario: First transition changes the schema
+
+- **WHEN** a digest release over the source-built image would change the database revision
+- **THEN** the release requires evidence that the source-built image can serve against the resulting schema before migrating; its migration-on-start entrypoint alone is insufficient
 
 ### Requirement: The new release is verified before success is recorded
 
@@ -103,6 +108,11 @@ The release SHALL retain the previous working image identity and configuration. 
 
 - **WHEN** verification fails and compatibility of the previous image with the current schema cannot be established
 - **THEN** no automatic image rollback or database downgrade occurs and manual recovery is required
+
+#### Scenario: First transition fails verification
+
+- **WHEN** the first digest release over the source-built image fails verification
+- **THEN** the source-built image is restored and reverified only if compatibility with the current schema was established; otherwise the release requires manual recovery while preserving its failure record
 
 ### Requirement: Release state and image retention support recovery
 
