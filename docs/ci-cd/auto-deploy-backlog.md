@@ -41,7 +41,7 @@ required to complete it. Security checks are performed in each change, not only 
       decisions; a public image contains no private data.
 - [x] **1.3 OpenSpec contracts.** Record the agreed rule (2026-12-15): `ci.yml` stays
       secret-free, read-only and non-deploying; a separate release/CD workflow may deploy only a
-      verified `master` SHA after a successful `Checks` run, using a GitHub Environment-scoped
+      verified `master` SHA after a successful `CI` run, using a GitHub Environment-scoped
       deployment credential and no application secrets. Update the `continuous-integration`
       spec, `tests/test_ci_workflow.py` and `AGENTS.md` accordingly. Acceptance: the requirements
       distinguish CI from CD; tests assert no deployment on pull requests and the exact-SHA gate
@@ -51,10 +51,10 @@ required to complete it. Security checks are performed in each change, not only 
 
 ## Change 2 — ops-008-container-publishing
 
-- [ ] **2.1 Docker image audit.** Check the uv lock, non-root runtime, `.dockerignore`, absence of
+- [x] **2.1 Docker image audit.** Check the uv lock, non-root runtime, `.dockerignore`, absence of
       `.env`, keys and secrets in the layers, and the target architecture. Acceptance: local
       run and image inspection.
-- [ ] **2.2 Build workflow.** Create `release.yml` with a gate on a successful `Checks` run for
+- [ ] **2.2 Build workflow.** Create `release.yml` with a gate on a successful `CI` run for
       the exact `master` SHA (for example `workflow_run` with `event = push`,
       `branch = master`, `conclusion = success`, checkout of `head_sha`). Never use unverified
       pull-request code. Acceptance: failed CI and pull requests publish no image; a successful
