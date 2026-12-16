@@ -1,0 +1,149 @@
+name: Publish image
+
+on:
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
+    branches: [master]
+
+permissions: {}
+
+jobs:
+  publish:
+    if: ${{ github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push' && github.event.workflow_run.head_branch == 'master' && github.event.workflow_run.head_repository.full_name == github.repository }}
+    runs-on: ubuntu-latest
+    outputs:
+      image: ${{ steps.image.outputs.name }}
+      sha: ${{ github.event.workflow_run.head_sha }}
+      digest: ${{ steps.publish.outputs.digest }}
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      packages: write
+    concurrency:
+      group: publish-${{ github.event.workflow_run.head_sha }}
+      cancel-in-progress: false
+    env:
+      SHA: ${{ github.event.workflow_run.head_sha }}
+    steps:
+      - name: Start timing
+        id: start
+        run: |
+          echo "mono=$(python3 -c 'import time; print(time.monotonic_ns())')" >> "$GITHUB_OUTPUT"
+          echo "utc=$(date -u +%Y-%m-%dT%H:%M:%SZ)" >> "$GITHUB_OUTPUT"
+
+      - name: Check out verified commit
+        uses: actions/checkout@v7.0.1
+        with:
+          ref: ${{ github.event.workflow_run.head_sha }}
+          persist-credentials: false
+
+      - name: Select image and authenticate
+        id: image
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          image="ghcr.io/${GITHUB_REPOSITORY,,}"
+          echo "name=$image" >> "$GITHUB_OUTPUT"
+          printf %s "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+
+      - name: Refuse to replace an existing SHA tag
+        env:
+          IMAGE: ${{ steps.image.outputs.name }}
+        run: |
+          error_file="$RUNNER_TEMP/ghcr-manifest-error"
+          if docker manifest inspect "$IMAGE:$SHA" >/dev/null 2>"$error_file"; then
+            echo 'This commit already has a published tag; refusing to replace its digest.' >&2
+            exit 1
+          fi
+          if ! grep -Eiq 'manifest unknown|not found|no such manifest' "$error_file"; then
+            echo 'Could not establish that the SHA tag is absent; refusing to publish.' >&2
+            cat "$error_file" >&2
+            exit 1
+          fi
+
+      - name: Build candidate
+        id: build
+        env:
+          IMAGE: ${{ steps.image.outputs.name }}
+        run: |
+          started=$(python3 -c 'import time; print(time.monotonic_ns())')
+          set +e
+          set -o pipefail
+          docker build --platform linux/amd64 --pull --progress=plain -f docker/Dockerfile \
+            --label "org.opencontainers.image.source=https://github.com/$GITHUB_REPOSITORY" \
+            --label "org.opencontainers.image.revision=$SHA" \
+            -t "$IMAGE:$SHA" . 2>&1 | tee "$RUNNER_TEMP/build.log"
+          result=$?
+          set -e
+          ended=$(python3 -c 'import time; print(time.monotonic_ns())')
+          echo "seconds=$(( (ended - started) / 1000000000 ))" >> "$GITHUB_OUTPUT"
+          echo "cached_steps=$(grep -c ' CACHED$' "$RUNNER_TEMP/build.log" || true)" >> "$GITHUB_OUTPUT"
+          if [ "$result" -ne 0 ]; then exit "$result"; fi
+          echo "bytes=$(docker image inspect --format '{{.Size}}' "$IMAGE:$SHA")" >> "$GITHUB_OUTPUT"
+
+      - name: Check candidate image
+        env:
+          IMAGE: ${{ steps.image.outputs.name }}
+        run: |
+          test "$(docker image inspect --format '{{.Os}}/{{.Architecture}}' "$IMAGE:$SHA")" = linux/amd64
+          test "$(docker image inspect --format '{{.Config.User}}' "$IMAGE:$SHA")" = app
+          test "$(docker image inspect --format '{{index .Config.Labels "org.opencontainers.image.revision"}}' "$IMAGE:$SHA")" = "$SHA"
+          docker run --rm --entrypoint sh "$IMAGE:$SHA" -c \
+            'for path in /app/.env /app/.git /app/tests /app/docs /app/openspec; do test ! -e "$path"; done'
+
+      - name: Publish image
+        id: publish
+        env:
+          IMAGE: ${{ steps.image.outputs.name }}
+        run: |
+          started=$(python3 -c 'import time; print(time.monotonic_ns())')
+          set +e
+          docker push "$IMAGE:$SHA"
+          result=$?
+          set -e
+          ended=$(python3 -c 'import time; print(time.monotonic_ns())')
+          echo "seconds=$(( (ended - started) / 1000000000 ))" >> "$GITHUB_OUTPUT"
+          if [ "$result" -ne 0 ]; then exit "$result"; fi
+          digest=$(docker image inspect --format '{{index .RepoDigests 0}}' "$IMAGE:$SHA")
+          if [[ ! "$digest" =~ ^$IMAGE@sha256:[0-9a-f]{64}$ ]]; then
+            echo 'Registry digest is missing or malformed.' >&2
+            exit 1
+          fi
+          echo "digest=$digest" >> "$GITHUB_OUTPUT"
+
+      - name: Report publication
+        if: always()
+        env:
+          IMAGE: ${{ steps.image.outputs.name }}
+          START_MONO: ${{ steps.start.outputs.mono }}
+          START_UTC: ${{ steps.start.outputs.utc }}
+          BUILD_SECONDS: ${{ steps.build.outputs.seconds }}
+          IMAGE_BYTES: ${{ steps.build.outputs.bytes }}
+          CACHED_STEPS: ${{ steps.build.outputs.cached_steps }}
+          PUBLISH_SECONDS: ${{ steps.publish.outputs.seconds }}
+          DIGEST: ${{ steps.publish.outputs.digest }}
+          PUBLISH_OUTCOME: ${{ steps.publish.outcome }}
+        run: |
+          ended=$(python3 -c 'import time; print(time.monotonic_ns())')
+          {
+            echo '## Container publication'
+            echo "- Commit: \`$SHA\`"
+            echo "- Image: \`$IMAGE\`"
+            echo "- Started (UTC): $START_UTC"
+            echo "- Finished (UTC): $(date -u +%Y-%m-%dT%H:%M:%SZ)"
+            if [ -n "$START_MONO" ]; then
+              echo "- Publishing job elapsed: $(( (ended - START_MONO) / 1000000000 )) s"
+            fi
+            if [ -n "$BUILD_SECONDS" ]; then echo "- Build: $BUILD_SECONDS s"; fi
+            if [ -n "$IMAGE_BYTES" ]; then echo "- Uncompressed image: $IMAGE_BYTES bytes"; fi
+            if [ -n "$PUBLISH_SECONDS" ]; then echo "- Registry push: $PUBLISH_SECONDS s"; fi
+            if [ "$PUBLISH_OUTCOME" = success ] && [ -n "$DIGEST" ]; then
+              echo '- Result: published'
+              echo "- Digest: \`$DIGEST\`"
+            else
+              echo '- Result: failed or incomplete'
+              echo '- Digest: unavailable'
+            fi
+            echo "- Build cache: $CACHED_STEPS cached steps (runner-local; no persisted cache configured)"
+          } >> "$GITHUB_STEP_SUMMARY"
