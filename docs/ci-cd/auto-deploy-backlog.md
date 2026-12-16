@@ -1,6 +1,6 @@
 # AI Researcher — Automatic Deployment Backlog
 
-Version 0.1 · 2026-12-15 · P1 · proposal for implementation · language: English (per `AGENTS.md` §10)
+Version 0.2 · 2026-12-16 · P1 · proposal for implementation · language: English (per `AGENTS.md` §10)
 
 Goal: merge/push to `master` → successful CI → Docker build on GitHub → GHCR → SSH → VPS pull →
 Compose → smoke → release confirmed or safe rollback.
@@ -28,18 +28,18 @@ required to complete it. Security checks are performed in each change, not only 
 
 ## Change 1 — ops-007-release-preparation
 
-- [ ] **1.1 Infrastructure audit.** Check `ci.yml`, the Dockerfile, Compose, VPS CPU
+- [x] **1.1 Infrastructure audit.** Check `ci.yml`, the Dockerfile, Compose, VPS CPU
       architecture, free disk, SSH, Nginx, `ops/smoke-test.sh`, Alembic, the restart policy and
       the current runbook. Known as of 2026-12-15 (confirm and record what remains): the
       repository is public; `ci.yml` runs Ruff and pytest on `postgres:17-alpine`; the VPS is
       Ubuntu 24.04.5, 1 vCPU, 961 MiB RAM, 9.4 GB disk with 3.7 GB free, Docker Compose v5.8.1,
       Nginx + certbot, server-side build about 61 s; `debt-001` (bounded database calls) is Done;
-      `ops-003` (environment separation) is not started. Acceptance: a list of actual paths,
+      `ops-003` (environment separation) is Done. Acceptance: a list of actual paths,
       limits and blockers; do not enable automation on an unsafe configuration.
-- [ ] **1.2 Release design.** Agree GHCR visibility, SHA/digest, acceptable downtime, migration
+- [x] **1.2 Release design.** Agree GHCR visibility, SHA/digest, acceptable downtime, migration
       order, rollback rules, state storage and recovery. Acceptance: an ADR/design with explicit
       decisions; a public image contains no private data.
-- [ ] **1.3 OpenSpec contracts.** Record the agreed rule (2026-12-15): `ci.yml` stays
+- [x] **1.3 OpenSpec contracts.** Record the agreed rule (2026-12-15): `ci.yml` stays
       secret-free, read-only and non-deploying; a separate release/CD workflow may deploy only a
       verified `master` SHA after a successful `Checks` run, using a GitHub Environment-scoped
       deployment credential and no application secrets. Update the `continuous-integration`
@@ -58,10 +58,13 @@ required to complete it. Security checks are performed in each change, not only 
       the exact `master` SHA (for example `workflow_run` with `event = push`,
       `branch = master`, `conclusion = success`, checkout of `head_sha`). Never use unverified
       pull-request code. Acceptance: failed CI and pull requests publish no image; a successful
-      `master` publishes exactly the verified SHA.
+      `master` publishes exactly the verified SHA. Record the image build duration on every
+      publishing run, including the first; acceptance: the run summary identifies the SHA,
+      build seconds and whether the build used a warm cache.
 - [ ] **2.3 GHCR publishing.** Use `GITHUB_TOKEN` with `contents: read` and `packages: write`
       only in the build job; agree visibility. Acceptance: the image is available in GHCR and is
-      pulled by the VPS with the chosen authentication.
+      pulled by the VPS with the chosen authentication. Record registry publication seconds and
+      image size beside the build time in every run summary.
 - [ ] **2.4 Image identity.** SHA tag, OCI source/revision labels, digest as output. Acceptance:
       the digest is unambiguously tied to the SHA; a rerun does not replace the identifier of an
       already selected release.
@@ -78,7 +81,8 @@ required to complete it. Security checks are performed in each change, not only 
       registry/repository/digest, `flock`, disk check, pull, saving the previous state,
       `compose up --no-build`. Store release state atomically and plan recovery after an
       interruption. Acceptance: repeated deployment is idempotent; a wrong digest and a
-      parallel run are rejected safely.
+      parallel run are rejected safely. Time the actual VPS image pull and report its seconds,
+      digest and result on every deployment; distinguish cached from downloaded layers.
 - [ ] **3.3 Database migrations.** Check the current entrypoint; prevent a double Alembic run.
       Run migrations as a separate controlled step from the new image, ensure compatibility with
       the old version and a data recovery plan. Acceptance: a migration error blocks the release;
@@ -111,6 +115,8 @@ manual emergency path.
       that `master` is current before starting automatically. A server-side lock is mandatory.
       Acceptance: GitHub receives a correct exit code; an old automatic release does not
       overwrite a new one; an interrupted SSH session is diagnosed from the saved state.
+      Record when the verified production smoke test completes and report elapsed seconds from
+      the triggering `master` push CI run's GitHub `created_at` to that moment.
 - [ ] **4.4 Manual release.** `workflow_dispatch` for a controlled redeploy of a verified image;
       a separate explicit rollback operation with a database compatibility check. Acceptance: an
       arbitrary image cannot be deployed; a rerun and recovery are documented.
@@ -122,7 +128,9 @@ security checks are complete.
 
 - [ ] **5.1 Happy path.** Verify PR → CI without deployment, merge → CI → GHCR → SSH → HTTPS;
       match the SHA and digest with the container actually running. Verify a VPS reboot and a
-      repeated release. Acceptance: every stage is confirmed by logs.
+      repeated release. Acceptance: record the first successful release's GitHub build time,
+      registry publication time, VPS pull time and push-CI-created-to-smoke time as a baseline;
+      verify a repeated release reports the same fields and compare the two runs.
 - [ ] **5.2 Failure scenarios.** Verify failed CI/build/pull, low disk space, unavailable SSH,
       release conflict, stale SHA, migration error, smoke failure and rollback failure. Use a
       staging/isolated environment or safe simulations; do not break production for a test.
@@ -142,6 +150,24 @@ security checks are complete.
       verified.
 - [ ] Serialisation, SSH restrictions, host key and retention are verified.
 - [ ] The runbook is current; manual emergency recovery is available.
+- [ ] Every successful release reports build, publication, VPS pull and push-to-verified-prod
+      durations with SHA and digest; failures report completed stage timings and their cause.
+
+## Release timing convention
+
+Collect these measurements for the first release and every later real release, in seconds.
+The release workflow summary is the per-release record; include UTC timestamps, SHA, digest,
+result and whether the image pull reused cached layers. Measure build and publication stages
+on GitHub, the actual `docker pull` on the VPS, and production completion after the external
+HTTPS smoke test passes. The end-to-end start is the triggering `master` push CI run's GitHub
+`created_at`; this is the earliest durable workflow timestamp, a close proxy for the push time
+rather than an exact Git ref-update timestamp. A failed release has no successful
+push-to-verified-prod duration; report its last completed stage and any rollback separately.
+Compare later releases with the first baseline and investigate sustained regressions. Choose
+an alert threshold only after several real releases establish normal variation; no separate
+scheduled deployment or monitoring service is required for these per-release measurements.
+These timings track delivery health; continuous API availability between releases would
+require a separate external uptime check.
 
 ## Working with OpenSpec
 
@@ -159,6 +185,6 @@ deploy entrypoint), `compose.prod.yml`, the existing `docs/ci-cd/deployment.md` 
 Confirm exact paths in the audit. Keep this backlog in `docs/ci-cd/auto-deploy-backlog.md`, not in
 the OpenSpec archive.
 
-Open decisions: GHCR visibility, acceptable downtime, the exact SSH restriction model, the
-migration strategy, and the availability of a separate test environment. The `ops-007…011`
-numbers and the estimates are provisional.
+The `ops-007` design settled GHCR visibility, acceptable downtime, SSH direction, migration
+strategy and environment separation. Later changes implement those decisions. Estimates for
+`ops-008`…`ops-011` remain provisional.

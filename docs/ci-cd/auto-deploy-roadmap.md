@@ -1,6 +1,6 @@
 # Automatic Deployment — Roadmap
 
-Version 0.1 · 2026-12-15 · Architecture plan · language: English (per `AGENTS.md` §10)
+Version 0.2 · 2026-12-16 · Architecture plan · language: English (per `AGENTS.md` §10)
 
 ## 1. Goal
 
@@ -70,6 +70,14 @@ production `.env` stays on the server.
   secrets to logs, and never call a release successful before it passes.
 - Store release state atomically on disk; support recovery after an interrupted SSH session or a
   reboot. A failed new release remains a failed workflow even if rollback succeeds.
+- Time each real release: GitHub image build and registry publication, VPS image pull, and the
+  interval from the triggering `master` push CI run's GitHub `created_at` to completion of the
+  external HTTPS smoke gate. Report seconds, UTC timestamps, SHA, digest, result and cache reuse
+  in the release run summary. The CI run timestamp is a proxy for the push time, not the exact
+  Git ref-update instant. Record the first successful release as the baseline, compare later
+  releases, and investigate sustained regressions. Choose alert thresholds from observed runs.
+  These measurements track release delivery; an external uptime check would be a separate
+  measure of API health between releases.
 
 ## 5. This repository — current state and plan
 
@@ -117,7 +125,10 @@ Agreed direction for this project: public GHCR after checking the image contents
 downtime accepted; a separate `release.yml` while `ci.yml` stays secret-free; one VPS with no
 new services. `ops-003` has separated the dev/prod Neon databases, the test suite uses isolated
 PostgreSQL, and `debt-001` has bounded database calls. The CI/CD rule change lands in the
-preparation change. Priority P1; raise to P0 if release frequency requires it.
+preparation change. `ops-008` records the first GitHub build and publication times;
+`ops-009` adds VPS pull time; `ops-010` adds the push-to-smoke interval; `ops-011` verifies
+the first complete baseline and a repeated release. Priority P1; raise to P0 if release
+frequency requires it.
 
 ## 6. Working with OpenSpec
 
