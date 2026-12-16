@@ -18,12 +18,12 @@ backlog, and the MVP 0.2 plan names `ops-003`…`ops-005`; this plan therefore p
 | Change (proposed ID) | Result | Depends on | Estimate |
 |---|---|---|---|
 | ops-007-release-preparation | Contract and audit | — | 1–1.5 h |
-| ops-008-container-publishing | Image in GHCR | 007 | 1.5–2 h |
-| ops-009-image-deployment | Manual deploy by digest | 008 | 2–3 h |
+| ops-008-container-publishing | Audited publishing workflow | 007 | 1.5–2 h |
+| ops-009-image-deployment | First GHCR image and manual deploy by digest | 008 | 2.5–3.5 h |
 | ops-010-auto-deployment | Automatic deploy from GitHub | 009 | 1.5–2 h |
 | ops-011-release-verification | Verification and operations documentation | 010 | 2–3.5 h |
 
-19 tasks in total, roughly 8–12 hours. Priority P1 for the initiative; every task below is
+20 tasks in total, roughly 8.5–12.5 hours. Priority P1 for the initiative; every task below is
 required to complete it. Security checks are performed in each change, not only in the last one.
 
 ## Change 1 — ops-007-release-preparation
@@ -54,45 +54,50 @@ required to complete it. Security checks are performed in each change, not only 
 - [x] **2.1 Docker image audit.** Check the uv lock, non-root runtime, `.dockerignore`, absence of
       `.env`, keys and secrets in the layers, and the target architecture. Acceptance: local
       run and image inspection.
-- [ ] **2.2 Build workflow.** Create `release.yml` with a gate on a successful `CI` run for
+- [x] **2.2 Build workflow.** Create `release.yml` with a gate on a successful `CI` run for
       the exact `master` SHA (for example `workflow_run` with `event = push`,
       `branch = master`, `conclusion = success`, checkout of `head_sha`). Never use unverified
-      pull-request code. Acceptance: failed CI and pull requests publish no image; a successful
-      `master` publishes exactly the verified SHA. Record the image build duration on every
-      publishing run, including the first; acceptance: the run summary identifies the SHA,
-      build seconds and whether the build used a warm cache.
-- [ ] **2.3 GHCR publishing.** Use `GITHUB_TOKEN` with `contents: read` and `packages: write`
-      only in the build job; agree visibility. Acceptance: the image is available in GHCR and is
-      pulled by the VPS with the chosen authentication. Record registry publication seconds and
-      image size beside the build time in every run summary.
-- [ ] **2.4 Image identity.** SHA tag, OCI source/revision labels, digest as output. Acceptance:
-      the digest is unambiguously tied to the SHA; a rerun does not replace the identifier of an
-      already selected release.
+      pull-request code. Acceptance here: contract tests reject unsafe gates and verify that
+      the workflow measures build time, SHA and cache reuse; first live values move to `ops-009`.
+- [x] **2.3 GHCR publishing.** Use `GITHUB_TOKEN` with `contents: read` and `packages: write`
+      only in the publishing job. Acceptance here: the workflow has no application secret and
+      reports registry publication time and image size; the first GHCR and VPS pull checks move
+      to `ops-009`.
+- [x] **2.4 Image identity.** SHA tag, OCI source/revision labels, digest as output. Acceptance
+      here: workflow checks bind the image to the verified SHA and refuse to replace an existing
+      SHA tag; the actual published digest is checked in `ops-009`.
 
-**Gate:** the built image can be pulled and checked; production is not changed.
+**Gate:** the publishing workflow and local image audit pass; production is not changed.
 
 ## Change 3 — ops-009-image-deployment
 
-- [ ] **3.1 Production Compose.** A proposed `compose.prod.yml` uses the image by digest, without
+- [ ] **3.1 First GHCR publish gate.** After the `ops-008` workflow reaches `master`, inspect
+      its first candidate, successful CI linkage and run summary before public visibility. Verify
+      the full SHA tag, OCI source/revision labels, immutable digest, build/push/job durations,
+      uncompressed size and cache count; verify failed or skipped stages never claim success.
+      Set or confirm public GHCR visibility, then pull the exact digest read-only on the VPS.
+      Record the first values and confirm production still runs the old image. If the run failed,
+      diagnose and fix it before starting server deployment.
+- [ ] **3.2 Production Compose.** A proposed `compose.prod.yml` uses the image by digest, without
       `build`. Keep env, ports, volumes, healthcheck and restart policy. Acceptance: the Compose
       config is valid, local and production scenarios are separated, and configuration and
       scripts are updated in a controlled way compatible with a release.
-- [ ] **3.2 Deploy script.** `ops/deploy.sh`: strict check of the allowed
+- [ ] **3.3 Deploy script.** `ops/deploy.sh`: strict check of the allowed
       registry/repository/digest, `flock`, disk check, pull, saving the previous state,
       `compose up --no-build`. Store release state atomically and plan recovery after an
       interruption. Acceptance: repeated deployment is idempotent; a wrong digest and a
       parallel run are rejected safely. Time the actual VPS image pull and report its seconds,
       digest and result on every deployment; distinguish cached from downloaded layers.
-- [ ] **3.3 Database migrations.** Check the current entrypoint; prevent a double Alembic run.
+- [ ] **3.4 Database migrations.** Check the current entrypoint; prevent a double Alembic run.
       Run migrations as a separate controlled step from the new image, ensure compatibility with
       the old version and a data recovery plan. Acceptance: a migration error blocks the release;
       there is no automatic downgrade; verified on a separate test database.
-- [ ] **3.4 Smoke & rollback.** Use `ops/smoke-test.sh` with a bounded wait for readiness and
+- [ ] **3.5 Smoke & rollback.** Use `ops/smoke-test.sh` with a bounded wait for readiness and
       HTTPS; keep the previous digest and compatible configuration. On failure restore the
       previous image only when the database schema is compatible, then repeat smoke; otherwise
       stop and report that manual recovery is needed. Acceptance: a successful rollback does not
       hide the release failure; a rollback failure is recorded explicitly.
-- [ ] **3.5 Retention.** Keep the current and previous working images; remove only unused
+- [ ] **3.6 Retention.** Keep the current and previous working images; remove only unused
       versions owned by the project after a success. Acceptance: disk space is controlled,
       rollback is available, and other applications are untouched.
 
@@ -186,5 +191,6 @@ Confirm exact paths in the audit. Keep this backlog in `docs/ci-cd/auto-deploy-b
 the OpenSpec archive.
 
 The `ops-007` design settled GHCR visibility, acceptable downtime, SSH direction, migration
-strategy and environment separation. Later changes implement those decisions. Estimates for
-`ops-008`…`ops-011` remain provisional.
+strategy and environment separation. `ops-008` implements the publisher and its local checks;
+`ops-009` begins with the first live publish and visibility check. Estimates for
+`ops-009`…`ops-011` remain provisional.

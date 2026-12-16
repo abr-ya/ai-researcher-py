@@ -45,8 +45,9 @@ private build inputs.
 
 ### Requirement: Publishing reports its timing
 
-Each release run SHALL report the image build duration, registry publication duration,
-image size, commit SHA and digest so operators can compare the first publish with later runs.
+Each successful release run SHALL report the image build duration, registry publication
+duration, image size, commit SHA and digest so operators can compare runs. Failed runs
+SHALL report completed stage timings without claiming publication success.
 
 #### Scenario: A release image is published
 

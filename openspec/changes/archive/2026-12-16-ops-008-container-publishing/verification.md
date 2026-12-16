@@ -13,8 +13,15 @@
 - Focused workflow tests: 22 passed, including negative gate cases.
 - Full test suite against disposable PostgreSQL: 187 passed, one pre-existing Starlette deprecation warning.
 - Strict OpenSpec validation: passed.
-- Ruff: passed. `git diff --check`: passed. Only `ops-008` workflow, tests, plan correction and change notes are modified.
+- Ruff: passed. `git diff --check`: passed for the implementation commit. The follow-up
+  planning edit transfers live checks to `ops-009`; validation is repeated before archive.
 
-## First GHCR run — pending
+## Handoff: first GHCR run in ops-009
 
-The workflow must exist on `master` for GitHub's `workflow_run` trigger. After the approved branch is merged, inspect the first job and package before changing visibility, confirm the image is public, and pull its digest read-only. Record GitHub build seconds, registry push seconds, total job seconds, uncompressed image bytes, SHA, digest and cache count here. Do not change the production container in this step.
+The workflow must exist on `master` for GitHub's `workflow_run` trigger. The owner moved
+live verification to the first gate of `ops-009`: inspect the first job and package,
+verify the full SHA tag, source/revision labels and digest, verify successful and failed
+summary behavior, then make the package public after inspection. Pull the digest
+read-only and record GitHub build seconds, registry push seconds, total job seconds,
+uncompressed image bytes, SHA, digest and cache count in the `ops-009` verification
+notes. Do not change the production container until this gate passes.

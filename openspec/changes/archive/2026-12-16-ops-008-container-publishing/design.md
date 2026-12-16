@@ -40,10 +40,11 @@ verifying it matches, rather than overwriting it.
 
 Inspect the candidate image, its history and layers for excluded files and private
 data before the first public publish. Use the job's `GITHUB_TOKEN` with `packages: write`
-and `contents: read`; no application secret is available to the job. Set the GHCR
-package public only after the inspection passes. A private package with a stored VPS
-pull token is rejected by the owner-ratified `ops-007` design. If inspection finds
-private data, stop and revisit that decision before publishing.
+and `contents: read`; no application secret is available to the job. The local image
+audit is completed here; `ops-009` checks the first GHCR image before setting the
+package public and performs a read-only digest pull. A private package with a stored
+VPS pull token is rejected by the owner-ratified `ops-007` design. If inspection
+finds private data, stop and revisit that decision before publishing.
 
 ### D4: Measure the actual stages on every run
 
@@ -68,6 +69,8 @@ service is needed to measure every real release.
 
 ## Migration Plan
 
-Add the release workflow and tests, inspect the candidate, publish the first image,
-record the digest and timings, and verify a read-only pull. Keep production on its
-current image. If publishing fails, stop the workflow; no production rollback is needed.
+Add the release workflow and tests, then inspect the local candidate. Merge it to
+`master` through the usual PR; `ops-009` checks the first GHCR run, records its digest
+and timings, makes the package public after inspection and verifies a read-only pull
+before changing production. If publishing fails, stop the workflow; no production
+rollback is needed.
