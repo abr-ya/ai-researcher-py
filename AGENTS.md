@@ -221,11 +221,13 @@ docker compose up -d --build
 docker compose down
 ```
 
-The image installs the runtime dependencies with `uv sync --locked --no-dev`, runs as the
-`app` user (uid 10001) and applies `alembic upgrade head` in its entrypoint before `uvicorn`
-starts, so the container never serves on a stale schema. `docker-compose.yml` publishes port
-8000 on the loopback interface only, requires `DATABASE_URL` and `API_KEY`, restarts the
-container on failure and checks `/health/ready`.
+The image installs the runtime dependencies with `uv sync --locked --no-dev` and runs as the
+`app` user (uid 10001). Its entrypoint does not migrate: a release runs `alembic upgrade head` when needed
+once through a one-off container from the candidate image (`ops/deploy.sh`) before the service
+switches, so an ordinary start or restart never touches the schema. `docker-compose.yml`
+publishes port 8000 on the loopback interface only, requires `DATABASE_URL` and `API_KEY`,
+restarts the container on failure and checks `/health/ready`; `compose.prod.yml` is its
+digest-image twin (`image: ${IMAGE_DIGEST:?}`, no `build`) for releases.
 
 Manual smoke checks against a running server:
 
@@ -318,7 +320,9 @@ pagination bounds by `research-api`.
 ## 11. Deployment
 
 The service runs on the VPS `31.187.73.201` at `https://31.187.73.201.sslip.io`: Docker Compose
-runs the container from a checkout of `master` in `/opt/ai-researcher`, the host Nginx terminates
+runs the container from a checkout of `master` in `/opt/ai-researcher` — a release deploys a
+verified GHCR image digest through `compose.prod.yml`, and the source-built `docker-compose.yml`
+stack stays as the emergency route. The host Nginx terminates
 TLS with a Let's Encrypt certificate for the `sslip.io` name, and the database stays in Neon.
 `docs/ci-cd/deployment.md` is the runbook — provisioning, secrets, the release procedure, operating
 commands, rollback and limits; `docs/ci-cd/https-without-domain.md` explains the certificate; and
@@ -328,10 +332,18 @@ What the deployment consists of (`docs/MVP_0.1.md` §12):
 
 - `docker/Dockerfile` — a multi-stage build that installs the locked dependencies, contains no
   secret, and runs as the non-privileged `app` user.
-- `docker/entrypoint.sh` — `alembic upgrade head`, then `exec` of the server.
+- `docker/entrypoint.sh` — `exec` of the server; migrations are a release step, never startup
+  behavior.
 - `docker-compose.yml` — one application service, `DATABASE_URL` and `API_KEY` required,
   restart on failure, readiness health check, a 30-second stop grace period, and port 8000
-  bound to the loopback interface.
+  bound to the loopback interface. `compose.prod.yml` — the same service with
+  `image: ${IMAGE_DIGEST:?}` and no `build`: the file a release runs.
+- `ops/deploy.sh` — the guarded manual release: digest-only image gate, host lock, disk
+  preflight, atomic state in `.deploy/` (git-ignored), measured pull, one-off migration with
+  a schema-compatibility gate (`--rollback-compatible` requires a dev-branch proof),
+  `compose up --no-build`, bounded readiness/health/release-smoke verification, conditional
+  rollback that never hides a failed release, and retention limited to this project's unused
+  GHCR images. The disposable verification matrix is `ops/tests/deploy-check.sh`.
 - `ops/nginx/ai-researcher.conf` — the tracked site file: port 80 redirects to HTTPS, port 443
   proxies to the container. Certbot issues and renews the certificate outside it
   (`certonly --standalone` with stop/start hooks), so the file in the repository and the file on
@@ -340,7 +352,11 @@ What the deployment consists of (`docs/MVP_0.1.md` §12):
   never in the repository.
 - PostgreSQL stays in Neon and is never containerized.
 
-A release is manual: `git pull --ff-only`, `docker compose up -d --build`, then
-`sudo env BASE=https://31.187.73.201.sslip.io ops/smoke-test.sh`. The host is shared with other
-projects, so its SSH and firewall policy is not touched by this deployment; that decision is
-`debt-003-shared-host-ssh-hardening`.
+A release is manual: `git pull --ff-only` on the server, then
+`ops/deploy.sh 'ghcr.io/abr-ya/ai-researcher-py@sha256:<digest from the publish job>'` — the
+guarded path that migrates, switches, verifies, rolls back on failure and records everything
+in `.deploy/`. The full procedure, recovery steps and the source-built emergency route are
+`docs/ci-cd/deployment.md` §8; `ops/smoke-test.sh --release` is the bounded release gate and
+`sudo env BASE=https://31.187.73.201.sslip.io ops/smoke-test.sh` remains the runbook
+maintenance check. The host is shared with other projects, so its SSH and firewall policy is
+not touched by this deployment; that decision is `debt-003-shared-host-ssh-hardening`.

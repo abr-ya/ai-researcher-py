@@ -64,12 +64,17 @@ The release SHALL report the selected digest, pull duration, result and whether 
 
 ### Requirement: Production migrations are controlled and compatible
 
-The release SHALL run the new image's Alembic migration chain once as a separate step after development-database verification. If the candidate changes the database revision and a previous image exists, the operator SHALL prove that image serves with the resulting schema before migrating production. Startup migrations alone do not prove compatibility. Migration failure SHALL block the new image; no automatic downgrade SHALL occur.
+The release SHALL compare the database revision with the candidate image's Alembic head. If they differ, it SHALL run the candidate's migration chain once as a separate step after development-database verification. If a previous image exists, the operator SHALL first prove that image serves with the resulting schema. Startup migrations alone do not prove compatibility. Migration failure SHALL block the new image; no automatic downgrade SHALL occur.
 
 #### Scenario: Migration succeeds
 
-- **WHEN** a verified image is released with compatible migrations
-- **THEN** the migrations reach head before the new image begins serving
+- **WHEN** a verified image is released with compatible migrations and the database is behind the candidate head
+- **THEN** one controlled migration reaches head before the new image begins serving
+
+#### Scenario: Schema is already at head
+
+- **WHEN** the database revision matches the candidate head
+- **THEN** the release skips `alembic upgrade head` and proceeds to verify the new image
 
 #### Scenario: Migration fails
 
@@ -121,7 +126,7 @@ The release SHALL persist its current, previous and in-progress image identities
 #### Scenario: Release is interrupted
 
 - **WHEN** an operator retries after a process interruption
-- **THEN** the recorded state and actual running digest are reconciled before another production change
+- **THEN** the recorded state and actual running digest are reconciled before another production change, and an already-switched image is reverified without pulling or migrating again
 
 #### Scenario: Successful release is cleaned up
 

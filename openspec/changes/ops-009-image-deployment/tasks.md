@@ -16,7 +16,7 @@
 
 - [ ] 3.1 Implement `ops/deploy.sh` digest validation, exclusive host lock and disk preflight; verify tests reject tags, other repositories, malformed digests, concurrent calls and insufficient space before any service change.
 - [ ] 3.2 Implement atomic release state, current-container reconciliation, interrupted-run handling and an idempotent same-digest result; verify disposable tests cover state mismatch, interruption and retry without an unnecessary restart.
-- [ ] 3.3 Add the measured GHCR pull and controlled one-off migration before `compose up --no-build`; verify disposable tests distinguish cached/downloaded pulls, report digest/seconds/result, leave the old service running on pull or migration failure, and do not rerun migration when resuming an already-switched release.
+- [ ] 3.3 Add the measured GHCR pull and controlled one-off migration before `compose up --no-build`; verify disposable tests distinguish cached/downloaded pulls, report digest/seconds/result, skip `upgrade head` when already at head, leave the old service running on pull or migration failure, and do not pull or migrate when resuming an already-switched release.
 - [ ] 3.4 Document operator invocation, state location, lock behavior, pull report and recovery steps in `docs/ci-cd/deployment.md`; verify the examples match script usage and expose no secrets.
 
 ## 4. Verification, rollback and retention
@@ -118,3 +118,9 @@
 - `AGENTS.md` §8 (entrypoint does not migrate; `compose.prod.yml` twin) and §11
   (the release procedure paragraph and the `ops/deploy.sh` bullet) were re-read
   against the script and the runbook; no disagreement remained.
+
+### Stage 1 focused verification (2026-12-16)
+
+- `TEST_DATABASE_URL='postgresql+psycopg://research:research@127.0.0.1:5433/research_test' uv run pytest -q tests/test_deploy_behavior.py tests/test_deploy_script.py` — **19 passed**. The behavior tests replace Docker/Compose with local fakes and do not connect to Neon or PostgreSQL. They cover the first source-built transition, same-revision skip, proven schema change, migration failure and resume without pull or migration.
+- `uv run ruff check tests/test_deploy_behavior.py tests/test_deploy_script.py` — passed; `bash -n ops/deploy.sh` — passed; `openspec validate ops-009-image-deployment --strict` — passed; `git diff --check` — passed.
+- The disposable Docker integration matrix has not yet been rerun. Tasks 3.3 and 4.2 remain open until that check passes.

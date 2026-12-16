@@ -4,9 +4,9 @@
 
 ### Requirement: The schema is at head when the container starts
 
-Before a new production image serves requests, the release process SHALL apply the same
-Alembic migration chain used in development and tests. An ordinary container start or
-restart SHALL NOT run migrations; the release SHALL run them as a separate controlled step.
+Before a new production image serves requests, the release process SHALL verify the database
+revision and, when it is behind, apply the same Alembic migration chain used in development
+and tests. An ordinary container start or restart SHALL NOT run migrations.
 
 #### Scenario: The database is empty or behind
 
@@ -17,8 +17,8 @@ restart SHALL NOT run migrations; the release SHALL run them as a separate contr
 #### Scenario: The database is already at head
 
 - **WHEN** a release targets a database already at the head
-- **THEN** the separate migration step succeeds without changing the schema and the server
-  starts
+- **THEN** the release skips the migration command and starts the server against the
+  verified schema
 
 #### Scenario: The running container restarts
 

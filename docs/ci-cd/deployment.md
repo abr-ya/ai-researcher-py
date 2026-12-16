@@ -8,23 +8,29 @@ The procedure is written for the provisioned server (1 vCPU / 1 GB RAM / 10 GB d
 marked **operator** need a human at the keyboard — a password, a GitHub page, a secret, an
 e-mail address or a provider panel.
 
-Related: [the certificate chapter](https-without-domain.md), the compose file
-[`docker-compose.yml`](../../docker-compose.yml), the image
-[`docker/Dockerfile`](../../docker/Dockerfile) and the site config
+Related: [the certificate chapter](https-without-domain.md), the compose files
+[`docker-compose.yml`](../../docker-compose.yml) and
+[`compose.prod.yml`](../../compose.prod.yml), the image
+[`docker/Dockerfile`](../../docker/Dockerfile), the release script
+[`ops/deploy.sh`](../../ops/deploy.sh) and the site config
 [`ops/nginx/ai-researcher.conf`](../../ops/nginx/ai-researcher.conf).
 
 ## What the deployment consists of
 
 | Piece | Where it lives |
 |---|---|
-| Application container | `docker compose` in `/opt/ai-researcher`, built from the checkout |
+| Application container | `docker compose` in `/opt/ai-researcher`; releases run a verified GHCR image by digest through `compose.prod.yml`, the source-built `docker-compose.yml` stack is the emergency route |
 | Database | Neon, reached through `DATABASE_URL`; never containerized |
 | Reverse proxy and TLS | host Nginx, site file from `ops/nginx/`, certificate by certbot |
 | Secrets | `/opt/ai-researcher/.env`, mode `600`, owner `deploy` |
+| Release state | `/opt/ai-researcher/.deploy/` — lock, `release-state.json`, `deploy-log.jsonl`; never committed |
 | Access | SSH with a dedicated ed25519 key, password login disabled |
 
-The container applies `alembic upgrade head` in its entrypoint before the server starts, so a
-deployment never serves on a stale schema.
+A release checks the Alembic revision. When the database is behind, `ops/deploy.sh` runs
+`alembic upgrade head` once in a one-off container from the candidate image **before** the
+service switches. The container's
+entrypoint does not migrate, so an ordinary start or restart never touches the schema and the
+container never serves on a schema it was not released against.
 
 ## 1. SSH access and the deploy user (**operator**)
 
@@ -170,14 +176,17 @@ change.
 
 ```bash
 cd /opt/ai-researcher
-docker compose up -d --build
+docker compose -p ai-researcher -f docker-compose.yml up -d --build
 docker compose ps                     # wait for "healthy"
 docker compose logs --tail=50
 ```
 
-The entrypoint applies `alembic upgrade head` before the server starts, so expect roughly 30–60
-seconds until the container reports healthy — longer when Neon has to wake up from a pause. A
-`502` from the proxy during that window is expected, not a failure.
+The entrypoint no longer runs Alembic: the container comes up as soon as the server process
+answers, and the schema is applied once, as a release step, through a one-off container:
+
+```bash
+docker compose -p ai-researcher -f docker-compose.yml run --rm --no-deps -T api alembic upgrade head
+```
 
 Nothing is public yet, so check the stack from the server itself:
 
@@ -210,7 +219,11 @@ curl -s -o /dev/null -w '%{http_code}\n' -H "X-API-Key: <production key>" https:
 
 ## 8. Release procedure
 
-Every release is the same sequence; the first one was step 5.
+A release deploys a verified, immutable GHCR image — never a mutable tag, never another
+repository, never a build on the server. CI publishes the image for a `master` SHA; the
+digest to deploy is the one the publish job reports for a **successful** run.
+
+Update the checkout first, then release:
 
 ```bash
 cd /opt/ai-researcher
@@ -219,22 +232,104 @@ git checkout master
 git pull --ff-only
 test "$(git rev-parse HEAD)" = "$(git rev-parse origin/master)" && echo 'checkout matches master'
 
-docker compose up -d --build
-docker builder prune -f                        # the disk is 10 GB
-docker compose ps
-curl -s https://31.187.73.201.sslip.io/health/ready
-sudo env BASE=https://31.187.73.201.sslip.io ops/smoke-test.sh
-docker system df
+IMAGE_DIGEST='ghcr.io/abr-ya/ai-researcher-py@sha256:<64 lowercase hex from the publish job>'
+ops/deploy.sh "$IMAGE_DIGEST"
 ```
 
-The smoke test exits non-zero when any check fails, so it is also the gate of a release: a
-release that does not pass it is rolled back.
+`ops/deploy.sh` is the guarded release path; every stage is recorded and every failure
+returns a non-zero exit code even when its rollback succeeded:
+
+- **Gate:** the reference must be exactly `ghcr.io/abr-ya/ai-researcher-py@sha256:<64 hex>`
+  — a tag or a foreign repository is refused before anything happens.
+- **Lock:** a non-blocking `flock` on `.deploy/lock`; a concurrent release is refused and
+  left alone.
+- **Disk:** at least `DEPLOY_MIN_FREE_MB` (default 800) free for the candidate plus the
+  rollback reserve; less than that changes nothing.
+- **State:** `.deploy/release-state.json` (mode 600, atomic rename) holds `current`,
+  `previous`, `in_progress` and `last_failure`. The running container is reconciled with it
+  on every invocation; a mismatch stops for manual inspection instead of guessing.
+- **Pull:** measured — seconds and cached/downloaded land in `.deploy/deploy-log.jsonl`
+  with the migration, health, smoke and disk numbers of the release.
+- **Migration:** compare the database revision with the candidate image's head. If they
+  match, skip the migration command. If they differ, run one-off `docker compose -p
+  ai-researcher -f compose.prod.yml run --rm --no-deps -T api alembic upgrade head`
+  before switching the service. When a current image exists, the release stops **before
+  migrating** unless `--rollback-compatible` is passed after documented proof on the Neon
+  `dev` branch that the current image serves with the new schema. A migration failure leaves
+  the old container serving; the database is never downgraded automatically.
+- **Switch and verify:** `IMAGE_DIGEST=<digest> docker compose -p ai-researcher -f
+  compose.prod.yml up -d --no-build`, then a bounded readiness wait, a bounded wait for the
+  Docker health state, and `ops/smoke-test.sh --release` under an overall timeout — the
+  public HTTPS API, the 301 redirect, the certificate and the container, without the
+  maintenance checks. Success is recorded only after all of it passes.
+- **Rollback:** when readiness or smoke fails, the release restores what was serving —
+  `state.current` — and re-verifies it, but still exits non-zero: a successful rollback
+  never hides a failed release. Rollback runs only when compatibility is established
+  (identical Alembic revisions or `--rollback-compatible` after proof on `dev`, including
+  for the first transition from `ai-researcher:0.1.0`); otherwise the failure is recorded as
+  `refused-schema-incompatible` and recovery is manual. A bare host with no previous release
+  records `no-previous-release` and requires manual recovery.
+- **Retention:** after a successful release, only unused images of exactly this project's
+  GHCR repository are removed; current, previous, container-used and all unrelated images
+  stay. No global or builder pruning ever runs on this shared host.
+- **Idempotency:** re-running the script with the current digest verifies readiness and
+  health without restarting the service and reports `already-current`.
+- **Interruption:** an interrupted release (state `in_progress`, service already switched)
+  resumes at the verification stage from the recorded target; an attempt that never switched
+  starts fresh; a state that disagrees with the running container stops for reconciliation.
+
+The release log is one JSON line per release in `.deploy/deploy-log.jsonl`:
+
+```bash
+tail -1 /opt/ai-researcher/.deploy/deploy-log.jsonl
+```
+
+A failure leaves the service in the state the message names — `restored` (previous release
+serves again, the failed release is recorded), `failed` (rollback itself failed; manual
+recovery), `refused-schema-incompatible` (schema changed without proven compatibility;
+manual recovery, no downgrade), or `no-previous-release` (nothing to restore; manual
+recovery). Recovery in every manual case: reconcile `.deploy/release-state.json` with the
+running container (`docker ps`, `docker inspect`), bring the stack up explicitly —
+
+```bash
+# by digest, through the production compose file:
+IMAGE_DIGEST='ghcr.io/abr-ya/ai-researcher-py@sha256:<digest>' \
+  docker compose -p ai-researcher -f compose.prod.yml up -d --no-build
+# or from source, through the emergency route:
+docker compose -p ai-researcher -f docker-compose.yml up -d --no-build
+```
+
+— then `sudo env BASE=https://31.187.73.201.sslip.io ops/smoke-test.sh` and a follow-up
+release once the cause is fixed. `docker compose … -f compose.prod.yml down` also needs
+`IMAGE_DIGEST` in the environment (the file interpolates it for every command); a placeholder
+value is enough for inspection and teardown.
+
+The environment for a release comes from the checkout's `.env` (loaded by Compose for
+`DATABASE_URL` and `API_KEY`); the script itself takes no secrets as arguments and writes
+none into its state or log.
 
 If `ops/nginx/ai-researcher.conf` changed, install it again and reload:
 
 ```bash
 sudo cp ops/nginx/ai-researcher.conf /etc/nginx/sites-available/ai-researcher.conf
 sudo nginx -t && sudo systemctl reload nginx
+```
+
+### 8a. First transition and the emergency route
+
+The stack on the server may still be the source-built `docker-compose.yml` one
+(`ai-researcher:0.1.0`). The first digest release over it is the normal §8 procedure: the
+script adopts the running container as `current` (kind `image`), checks the database revision
+and migrates only if needed. If the revision changes, prove on Neon `dev` that the old image
+serves with the new schema before using `--rollback-compatible`. On a failed release the
+source-built stack is restored only when compatibility was established; its startup migration
+does not prove this. Build that image only from the `master` checkout, never from a feature
+branch, and only when the digest path is unusable:
+
+```bash
+cd /opt/ai-researcher
+git checkout master && git pull --ff-only
+docker compose -p ai-researcher -f docker-compose.yml up -d --build   # emergency route only
 ```
 
 ## 9. Database environments
@@ -288,7 +383,8 @@ Caveats:
 **Migrations reach development first.** A change that adds a migration applies
 and verifies it against `dev` (`uv run alembic upgrade head` with the local
 `.env`) before it is merged; production receives migrations only during a
-release, where the container entrypoint already runs `alembic upgrade head`.
+release, as a release step of `ops/deploy.sh` (§8) — the same proof on `dev` is
+also the precondition of the release's `--rollback-compatible` flag.
 
 **Fallback:** if the data grows sensitive or the project's shared free-tier
 budget (100 compute-hours per month) becomes a constraint, move development to
@@ -303,8 +399,10 @@ application needs no change either way.
 | Container state | `docker compose ps` |
 | Proxy logs | `sudo tail -f /var/log/nginx/access.log /var/log/nginx/error.log` |
 | Restart the service | `docker compose restart` |
-| Stop everything | `docker compose down` |
+| Stop everything | `docker compose down` (or `IMAGE_DIGEST=x docker compose -p ai-researcher -f compose.prod.yml down`) |
 | Disk usage | `docker system df` and `du -sh /var/lib/docker` |
+| Release history | `tail -5 /opt/ai-researcher/.deploy/deploy-log.jsonl` |
+| Release state | `cat /opt/ai-researcher/.deploy/release-state.json` |
 | Certificate state | `sudo certbot certificates` |
 | Renewal timer | `systemctl list-timers \| grep certbot` |
 | Public health | `curl -s https://31.187.73.201.sslip.io/health/ready` |
@@ -326,11 +424,30 @@ sudo systemctl stop nginx
 sudo certbot delete --cert-name 31.187.73.201.sslip.io
 ```
 
-To go back to a previous release while staying deployed:
+To go back to a previous release while staying deployed, prefer the recorded previous digest
+through the release state — the same restore a failed release performs, with the same
+readiness, health and smoke verification:
 
 ```bash
-git checkout <previous-commit>
-docker compose up -d --build
+cd /opt/ai-researcher
+PREVIOUS=$(python3 -c 'import json; print(json.load(open(".deploy/release-state.json"))["previous"]["ref"])')
+IMAGE_DIGEST="$PREVIOUS" docker compose -p ai-researcher -f compose.prod.yml up -d --no-build
+sudo env BASE=https://31.187.73.201.sslip.io ops/smoke-test.sh
+```
+
+Then record the switch by hand in `.deploy/release-state.json` (swap `current` and `previous`)
+or simply run `ops/deploy.sh "$PREVIOUS"` — it performs the switch, verification and retention,
+and updates the state itself.
+
+The rollback of a release never downgrades the database: if the target image's head differs
+from the current schema revision, prove on the Neon `dev` branch that the older image serves
+with the newer schema first (§9), and do not roll back at all if it does not.
+
+The source-built emergency route stays available when no digest is usable:
+
+```bash
+git checkout master && git pull --ff-only
+docker compose -p ai-researcher -f docker-compose.yml up -d --build   # emergency route only
 ```
 
 The Neon database keeps the schema and the data the service wrote; a rollback of the code does
@@ -353,5 +470,6 @@ not roll back a migration.
 - **Password authentication stays enabled on the shared host**, and so does whatever allow-list
   the other projects use. Port 22 is therefore still a brute-force target; the host-wide
   hardening is `debt-003-shared-host-ssh-hardening`.
-- **10 GB of disk.** Build cache is pruned on every release, and Docker logs are capped at
-  30 MB per container; the disk is still the first thing to watch.
+- **10 GB of disk.** A digest release never builds on the host, so releases add no build
+  cache (the emergency route does build, and its cache stays until removed by hand); Docker
+  logs are capped at 30 MB per container; the disk is still the first thing to watch.

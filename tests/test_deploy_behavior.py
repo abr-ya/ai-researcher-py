@@ -1,0 +1,224 @@
+"""Small behavioral checks for the guarded release without Docker or Neon."""
+
+import json
+import os
+import subprocess
+from pathlib import Path
+
+import pytest
+
+ROOT = Path(__file__).resolve().parents[1]
+SCRIPT = ROOT / "ops" / "deploy.sh"
+DIGEST = "ghcr.io/abr-ya/ai-researcher-py@sha256:" + "a" * 64
+SOURCE_ID = "sha256:" + "1" * 64
+TARGET_ID = "sha256:" + "2" * 64
+SOURCE_REF = "ai-researcher:0.1.0"
+HEAD = "20261210_0001"
+
+FAKE_DOCKER = """#!/usr/bin/env python3
+import os
+import sys
+from pathlib import Path
+
+args = sys.argv[1:]
+root = Path(os.environ["FAKE_DOCKER_ROOT"])
+with (root / "calls").open("a") as stream:
+    stream.write(" ".join(args) + "\\n")
+
+if args[0] == "info":
+    sys.exit(0)
+if args[0] == "pull" or args[0] == "images":
+    sys.exit(0)
+if args[0] == "ps":
+    sys.exit(0)
+if args[0] == "image" and args[1] == "inspect":
+    if "--format" in args:
+        print(os.environ["FAKE_TARGET_ID"])
+    sys.exit(0)
+if args[0] == "inspect":
+    fmt = args[args.index("--format") + 1]
+    if fmt == "{{.Image}}":
+        print((root / "running_id").read_text())
+    elif fmt == "{{.Config.Image}}":
+        print((root / "running_ref").read_text())
+    else:
+        print("healthy")
+    sys.exit(0)
+if args[0] == "compose":
+    if "ps" in args:
+        print("fake-container")
+        sys.exit(0)
+    if "run" in args:
+        if args[-1] == "current":
+            print((root / "revision").read_text().strip())
+        elif args[-1] == "heads":
+            print(os.environ["FAKE_HEAD"])
+        elif args[-2:] == ["upgrade", "head"]:
+            if os.environ.get("FAKE_UPGRADE_FAIL") == "1":
+                sys.exit(1)
+            (root / "revision").write_text(os.environ["FAKE_HEAD"])
+        sys.exit(0)
+    if "up" in args:
+        compose_file = args[args.index("-f") + 1]
+        if Path(compose_file).name == "compose.prod.yml":
+            (root / "running_id").write_text(os.environ["FAKE_TARGET_ID"])
+            (root / "running_ref").write_text(os.environ["FAKE_DIGEST"])
+        else:
+            (root / "running_id").write_text(os.environ["FAKE_SOURCE_ID"])
+            (root / "running_ref").write_text("ai-researcher:0.1.0")
+        sys.exit(0)
+sys.exit(2)
+"""
+
+
+@pytest.fixture
+def fake_release(tmp_path: Path) -> tuple[dict[str, str], Path]:
+    fake_root = tmp_path / "docker"
+    fake_root.mkdir()
+    (fake_root / "running_id").write_text(SOURCE_ID)
+    (fake_root / "running_ref").write_text(SOURCE_REF)
+    (fake_root / "revision").write_text(HEAD)
+
+    bin_dir = tmp_path / "bin"
+    bin_dir.mkdir()
+    docker = bin_dir / "docker"
+    docker.write_text(FAKE_DOCKER)
+    docker.chmod(0o755)
+    curl = bin_dir / "curl"
+    curl.write_text(
+        "#!/bin/sh\n"
+        'if [ "${FAKE_CANDIDATE_UNREADY:-0}" = 1 ] && '
+        '[ "$(cat "$FAKE_DOCKER_ROOT/running_id")" = "$FAKE_TARGET_ID" ]; then\n'
+        "  exit 1\n"
+        "fi\n"
+        "exit 0\n"
+    )
+    curl.chmod(0o755)
+    timeout = bin_dir / "timeout"
+    timeout.write_text("#!/bin/sh\nexit 0\n")
+    timeout.chmod(0o755)
+
+    env = os.environ.copy()
+    env.update(
+        {
+            "PATH": f"{bin_dir}:{env['PATH']}",
+            "FAKE_DOCKER_ROOT": str(fake_root),
+            "FAKE_DIGEST": DIGEST,
+            "FAKE_TARGET_ID": TARGET_ID,
+            "FAKE_SOURCE_ID": SOURCE_ID,
+            "FAKE_HEAD": HEAD,
+            "DEPLOY_STATE_DIR": str(tmp_path / "state"),
+            "DEPLOY_MIN_FREE_MB": "1",
+            "DEPLOY_HEALTH_WAIT": "1",
+            "DEPLOY_PROJECT": "ops009-fake",
+            "DATABASE_URL": "postgresql+psycopg://unused:unused@127.0.0.1/unused",
+            "API_KEY": "fake-key",
+        }
+    )
+    return env, fake_root
+
+
+def run_release(env: dict[str, str], *args: str) -> subprocess.CompletedProcess[str]:
+    return subprocess.run(
+        ["bash", str(SCRIPT), *args],
+        cwd=ROOT,
+        env=env,
+        text=True,
+        capture_output=True,
+        check=False,
+        timeout=30,
+    )
+
+
+def calls(fake_root: Path) -> str:
+    return (fake_root / "calls").read_text()
+
+
+def test_first_transition_refuses_schema_change_without_proof(fake_release):
+    env, fake_root = fake_release
+    (fake_root / "revision").write_text("older")
+    result = run_release(env, DIGEST)
+
+    assert result.returncode != 0
+    assert "--rollback-compatible" in result.stderr
+    assert (fake_root / "running_id").read_text() == SOURCE_ID
+    assert "alembic upgrade head" not in calls(fake_root)
+    assert " up " not in calls(fake_root)
+
+
+def test_matching_revision_skips_upgrade_and_releases(fake_release):
+    env, fake_root = fake_release
+    result = run_release(env, DIGEST)
+
+    assert result.returncode == 0, result.stderr
+    assert "alembic upgrade head" not in calls(fake_root)
+    assert (fake_root / "running_id").read_text() == TARGET_ID
+    log = Path(env["DEPLOY_STATE_DIR"]) / "deploy-log.jsonl"
+    assert json.loads(log.read_text().splitlines()[-1])["migration_result"] == "already-at-head"
+
+
+def test_first_transition_restores_source_after_same_schema_failure(fake_release):
+    env, fake_root = fake_release
+    env["FAKE_CANDIDATE_UNREADY"] = "1"
+    result = run_release(env, DIGEST)
+
+    assert result.returncode != 0
+    assert (fake_root / "running_id").read_text() == SOURCE_ID
+    log = Path(env["DEPLOY_STATE_DIR"]) / "deploy-log.jsonl"
+    failure = json.loads(log.read_text().splitlines()[-1])
+    assert failure["result"] == "failed"
+    assert failure["rollback"] == "restored"
+
+
+def test_proven_schema_change_runs_migration_before_switch(fake_release):
+    env, fake_root = fake_release
+    (fake_root / "revision").write_text("older")
+    result = run_release(env, "--rollback-compatible", DIGEST)
+
+    assert result.returncode == 0, result.stderr
+    history = calls(fake_root)
+    assert history.index("alembic upgrade head") < history.index(" up -d --no-build")
+    assert (fake_root / "revision").read_text() == HEAD
+    assert (fake_root / "running_id").read_text() == TARGET_ID
+
+
+def test_failed_migration_leaves_source_container_running(fake_release):
+    env, fake_root = fake_release
+    (fake_root / "revision").write_text("older")
+    env["FAKE_UPGRADE_FAIL"] = "1"
+    result = run_release(env, "--rollback-compatible", DIGEST)
+
+    assert result.returncode != 0
+    assert "alembic upgrade head" in calls(fake_root)
+    assert (fake_root / "running_id").read_text() == SOURCE_ID
+    assert " up " not in calls(fake_root)
+
+
+def test_resume_verifies_without_pull_or_migration(fake_release):
+    env, fake_root = fake_release
+    (fake_root / "running_id").write_text(TARGET_ID)
+    (fake_root / "running_ref").write_text(DIGEST)
+    state_dir = Path(env["DEPLOY_STATE_DIR"])
+    state_dir.mkdir()
+    (state_dir / "release-state.json").write_text(
+        json.dumps(
+            {
+                "current": {"kind": "image", "ref": SOURCE_REF, "image_id": SOURCE_ID},
+                "in_progress": {
+                    "target": DIGEST,
+                    "stage": "verification",
+                    "rollback_allowed": "yes",
+                },
+            }
+        )
+    )
+    result = run_release(env)
+
+    assert result.returncode == 0, result.stderr
+    history = calls(fake_root)
+    assert " pull " not in history
+    assert "alembic " not in history
+    assert " up " not in history
+    state = json.loads((state_dir / "release-state.json").read_text())
+    assert state["current"]["ref"] == DIGEST
+    assert state["previous"]["ref"] == SOURCE_REF
