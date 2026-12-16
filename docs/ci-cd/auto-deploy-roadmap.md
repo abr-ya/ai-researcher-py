@@ -73,7 +73,8 @@ production `.env` stays on the server.
 
 ## 5. This repository — current state and plan
 
-Verified against the repository and the VPS on 2026-12-15:
+Verified against the repository on 2026-12-16; mutable VPS facts re-checked read-only on
+2026-12-16:
 
 - the repository is public and uses `master`; CI (`.github/workflows/ci.yml`) runs Ruff and
   pytest against a `postgres:17-alpine` service container on every pull request and every push
@@ -81,18 +82,24 @@ Verified against the repository and the VPS on 2026-12-15:
 - the release is manual: `git pull --ff-only` → `docker compose up -d --build` →
   `docker builder prune -f` → `ops/smoke-test.sh` (see `docs/ci-cd/deployment.md`);
 - the VPS runs Ubuntu 24.04.5 with 1 vCPU, 961 MiB RAM, a 2 GB swap file and a 9.4 GB disk
-  (3.7 GB free after pruning), Docker Compose v5.8.1, host Nginx with a Let's Encrypt
+  (3.7 GB free; `df -h /`: 5.3 GB used, 60%), Docker Compose v5.8.1, host Nginx with a Let's Encrypt
   certificate for `31.187.73.201.sslip.io` (valid until 2027-03-13), the production `.env` on
   the host, and a checkout of `master` at `/opt/ai-researcher` through a read-only deploy key;
-  the container publishes port 8000 on loopback only;
+  the healthy `ai-researcher:0.1.0` container publishes port 8000 on loopback only;
+- `docker system df` reports one active image (299.2 MB), one active container, no volumes,
+  and 299.2 MB of build cache; `ss -tlnp` still shows Nginx on 80/443, SSH on 22,
+  this service on `127.0.0.1:8000`, and another project's Node service on `*:8800`;
+  `sshd -T` still reports `PermitRootLogin yes`, `PasswordAuthentication yes`, and no
+  `AllowUsers` restriction, so `debt-003` remains open;
 - the image is currently built on the VPS in about 61 s, and the build cache is pruned after
   each release;
 - the public endpoint is `https://31.187.73.201.sslip.io`; the release gate is
   `ops/smoke-test.sh` (15 checks; `--full` adds a restart check and the certificate renewal dry
   run);
 - `debt-001` (bounded database calls: `SET LOCAL statement_timeout` and pool timeout) is Done
-  and archived on 2026-12-15; `ops-003` (environment separation) is not started; `debt-003`
-  (shared-host SSH and firewall policy) is open.
+  and archived on 2026-12-15; `ops-003` (environment separation) is Done: development uses
+  the Neon `dev` branch with a separate password and migrations are verified there before
+  production; `debt-003` (shared-host SSH and firewall policy) is open.
 
 | Stage | Tasks | Estimate |
 |---|---:|---:|
@@ -106,12 +113,11 @@ Verified against the repository and the VPS on 2026-12-15:
 The estimate is approximate and excludes waiting on external services and complex database
 recovery. Extra effort is likely when configuring SSH rights or changing the current migrations.
 
-Proposal for this project: public GHCR after checking the image contents; a short downtime
-accepted once agreed; a separate `release.yml` while `ci.yml` stays secret-free; one VPS with no
-new services. Before enabling auto-deploy, complete `ops-003` (separate dev/prod Neon databases
-and an isolated test PostgreSQL) and confirm the database bounds through the pooler; the CI/CD
-rule change lands in the preparation change. Priority P1; raise to P0 if release frequency
-requires it.
+Agreed direction for this project: public GHCR after checking the image contents; short
+downtime accepted; a separate `release.yml` while `ci.yml` stays secret-free; one VPS with no
+new services. `ops-003` has separated the dev/prod Neon databases, the test suite uses isolated
+PostgreSQL, and `debt-001` has bounded database calls. The CI/CD rule change lands in the
+preparation change. Priority P1; raise to P0 if release frequency requires it.
 
 ## 6. Working with OpenSpec
 

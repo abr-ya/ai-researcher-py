@@ -1,9 +1,8 @@
 """The pipeline contract, asserted from the workflow file.
 
 Only GitHub can execute a workflow, so the rules a pull request depends on are checked
-against `.github/workflows/ci.yml` itself: the triggers, the locked install, the lint step, the
-suite and its disposable database, and the absence of a secret. A change that quietly drops
-one of them fails here instead of on the first push.
+against `.github/workflows/ci.yml` itself. Any future workflow beside it must deploy only
+the successful CI run for a push to master, from that run's exact head SHA.
 """
 
 from pathlib import Path
@@ -99,3 +98,63 @@ def test_the_actions_are_pinned_to_exact_releases():
     for action in _uses():
         _, version = action.split("@")
         assert version.count(".") == 2, f"{action} is not pinned to an exact release"
+
+
+def _release_workflows():
+    for path in WORKFLOW_PATH.parent.glob("*.y*ml"):
+        if path == WORKFLOW_PATH:
+            continue
+        source = path.read_text(encoding="utf-8")
+        yield path, yaml.safe_load(source), source
+
+
+def test_release_workflows_only_follow_completed_ci_runs():
+    for path, workflow, _ in _release_workflows():
+        triggers = workflow.get("on") or workflow.get(True)
+        assert set(triggers) == {"workflow_run"}, path
+        run = triggers["workflow_run"]
+        assert run["workflows"] == [WORKFLOW["name"]], path
+        assert run["types"] == ["completed"], path
+        assert run["branches"] == ["master"], path
+
+
+def test_every_release_job_gates_on_the_verified_master_push():
+    for path, workflow, _ in _release_workflows():
+        for name, job in workflow["jobs"].items():
+            condition = job.get("if", "").strip()
+            assert condition.startswith("${{") and condition.endswith("}}"), (path, name)
+            clauses = {part.strip() for part in condition[3:-2].split("&&")}
+            assert {
+                "github.event.workflow_run.conclusion == 'success'",
+                "github.event.workflow_run.event == 'push'",
+                "github.event.workflow_run.head_branch == 'master'",
+            } <= clauses, (path, name)
+            assert all("||" not in clause for clause in clauses), (path, name)
+
+
+def test_release_checkout_uses_only_the_checked_head_sha():
+    for path, workflow, _ in _release_workflows():
+        checkouts = [
+            step
+            for job in workflow["jobs"].values()
+            for step in job.get("steps", [])
+            if step.get("uses", "").startswith("actions/checkout@")
+        ]
+        assert checkouts, path
+        for step in checkouts:
+            assert step.get("with", {}).get("ref") == (
+                "${{ github.event.workflow_run.head_sha }}"
+            ), (path, step)
+
+
+def test_release_jobs_keep_application_secrets_off_github():
+    for path, workflow, source in _release_workflows():
+        assert "DATABASE_URL" not in source, path
+        assert "API_KEY" not in source, path
+        for name, job in workflow["jobs"].items():
+            if "secrets." in yaml.safe_dump(job):
+                assert job.get("environment"), (path, name)
+        # A top-level secret would reach jobs without an Environment gate.
+        assert "secrets." not in yaml.safe_dump(
+            {key: value for key, value in workflow.items() if key != "jobs"}
+        ), path

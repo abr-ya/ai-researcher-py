@@ -255,11 +255,14 @@ release applies it to production (`docs/ci-cd/deployment.md` §9).
 
 CI (`.github/workflows/ci.yml`) runs the same steps on every push to `master` and every pull
 request against it: `uv sync --locked`, `uv run ruff check .`, `uv run pytest` against a
-`postgres:17-alpine` service container. The pipeline carries no secret, so it can never reach
-Neon, and `tests/test_ci_workflow.py` asserts that contract; a change to the workflow that
-drops the test database or introduces `secrets.` fails locally. The exact action versions are
-pinned (`actions/checkout@v7.0.1`, `astral-sh/setup-uv@v10.4.2`) and move only on purpose.
-The pipeline does not deploy — the release is manual and follows `docs/ci-cd/deployment.md`.
+`postgres:17-alpine` service container. This check pipeline stays secret-free, read-only and
+non-deploying: it cannot reach Neon. `tests/test_ci_workflow.py` asserts that contract. The exact
+action versions are pinned (`actions/checkout@v7.0.1`, `astral-sh/setup-uv@v10.4.2`) and move
+only on purpose. The release is currently manual (`docs/ci-cd/deployment.md`). A separate future
+release workflow may deploy only the head SHA of a successful CI run for a push to `master`,
+never a pull request. Its deploy credential must be scoped to a GitHub Environment and it must
+receive no application secrets (`DATABASE_URL`, `API_KEY`); those stay on the VPS. The automation
+plan is in `docs/ci-cd/auto-deploy-roadmap.md` and `docs/ci-cd/auto-deploy-backlog.md`.
 
 ## 9. Change rules
 
@@ -279,9 +282,10 @@ The pipeline does not deploy — the release is manual and follows `docs/ci-cd/d
   not ready to archive.
 - Keep the layer of a change explicit in the proposal: `api`, `db`, `auth`, `research`,
   `deploy`, `ci`, `docs`.
-- Keep CI secret-free and read-only: the pipeline uses its own PostgreSQL service and never
-  receives `DATABASE_URL`, an API key or a repository secret. A workflow change that needs a
-  secret is a decision for the user, not a quiet edit.
+- Keep the CI check pipeline secret-free, read-only and non-deploying: it uses its own PostgreSQL
+  service and never receives `DATABASE_URL`, an API key or a repository secret. Only a separate
+  release workflow for a verified `master` push may use an Environment-scoped deploy credential;
+  application secrets remain on the VPS. Any broader secret use needs an explicit decision.
 - Be careful not to overwrite unrelated user changes in this repository.
 
 ### Open questions to settle in a spec, not in code
