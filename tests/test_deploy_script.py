@@ -18,7 +18,8 @@ def test_the_release_accepts_only_the_project_ghcr_digest():
     assert (
         'REPO="${DEPLOY_IMAGE_REPOSITORY:-ghcr.io/abr-ya/ai-researcher-py}"' in DEPLOY
     )
-    assert "sha256:[0-9a-f]{64}" in DEPLOY
+    assert '[[ "$TARGET" == "$REPO"@sha256:* ]]' in DEPLOY
+    assert '[[ "${TARGET#"$REPO"@sha256:}" =~ ^[0-9a-f]{64}$ ]]' in DEPLOY
     assert "no tags, no other repository" in DEPLOY
 
 

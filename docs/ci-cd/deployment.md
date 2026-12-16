@@ -272,8 +272,8 @@ returns a non-zero exit code even when its rollback succeeded:
 - **Retention:** after a successful release, only unused images of exactly this project's
   GHCR repository are removed; current, previous, container-used and all unrelated images
   stay. No global or builder pruning ever runs on this shared host.
-- **Idempotency:** re-running the script with the current digest verifies readiness and
-  health without restarting the service and reports `already-current`.
+- **Idempotency:** re-running the script with the current digest verifies readiness
+  without restarting the service and reports `already-current`.
 - **Interruption:** an interrupted release (state `in_progress`, service already switched)
   resumes at the verification stage from the recorded target; an attempt that never switched
   starts fresh; a state that disagrees with the running container stops for reconciliation.
@@ -424,20 +424,21 @@ sudo systemctl stop nginx
 sudo certbot delete --cert-name 31.187.73.201.sslip.io
 ```
 
-To go back to a previous release while staying deployed, prefer the recorded previous digest
-through the release state — the same restore a failed release performs, with the same
-readiness, health and smoke verification:
+To go back to a recorded previous **digest** while staying deployed, use the release
+script so Compose and `.deploy/release-state.json` change together:
 
 ```bash
 cd /opt/ai-researcher
 PREVIOUS=$(python3 -c 'import json; print(json.load(open(".deploy/release-state.json"))["previous"]["ref"])')
-IMAGE_DIGEST="$PREVIOUS" docker compose -p ai-researcher -f compose.prod.yml up -d --no-build
-sudo env BASE=https://31.187.73.201.sslip.io ops/smoke-test.sh
+ops/deploy.sh "$PREVIOUS"
 ```
 
-Then record the switch by hand in `.deploy/release-state.json` (swap `current` and `previous`)
-or simply run `ops/deploy.sh "$PREVIOUS"` — it performs the switch, verification and retention,
-and updates the state itself.
+If the previous release has `kind: image` (the first transition from the source-built
+`ai-researcher:0.1.0`), the digest-only script cannot select it as a new target. Follow the
+source-built recovery procedure in §8a after confirming schema compatibility, run the full
+smoke check, and reconcile the state file with the actual container before another release.
+Do not switch Compose manually and then invoke `ops/deploy.sh` with the old state: its
+reconciliation guard correctly stops that sequence.
 
 The rollback of a release never downgrades the database: if the target image's head differs
 from the current schema revision, prove on the Neon `dev` branch that the older image serves

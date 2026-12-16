@@ -162,7 +162,7 @@ fail_after_up() { # the release failed after the service switched; the rollback 
   fi
   note "rolling back to $back_ref ($back_kind)"
   if [ "$back_kind" = digest ]; then
-    docker pull "$back_ref" >/dev/null 2>&1 \
+    docker image inspect "$back_ref" >/dev/null 2>&1 \
       && PROD_IMAGE_DIGEST="$back_ref" prod_compose up -d --no-build >/dev/null 2>&1 || rollback_failed
   else
     docker compose -p "$PROJECT" -f "$ROOT/docker-compose.yml" up -d --no-build >/dev/null 2>&1 || rollback_failed
@@ -196,11 +196,11 @@ done
   || die "DEPLOY_IMAGE_REPOSITORY is malformed: $REPO"
 SAVED_TARGET="$(state_get in_progress.target)"
 if [ -n "$TARGET" ]; then
-  [[ "$TARGET" =~ ^$REPO@sha256:[0-9a-f]{64}$ ]] \
+  [[ "$TARGET" == "$REPO"@sha256:* ]] && [[ "${TARGET#"$REPO"@sha256:}" =~ ^[0-9a-f]{64}$ ]] \
     || die "refuse '$TARGET': only $REPO@sha256:<64 lowercase hex> is accepted (no tags, no other repository)"
 fi
 if [ -n "$SAVED_TARGET" ]; then
-  [[ "$SAVED_TARGET" =~ ^$REPO@sha256:[0-9a-f]{64}$ ]] \
+  [[ "$SAVED_TARGET" == "$REPO"@sha256:* ]] && [[ "${SAVED_TARGET#"$REPO"@sha256:}" =~ ^[0-9a-f]{64}$ ]] \
     || die "the recorded in-progress digest is invalid; reconcile state by hand"
   [ -z "$TARGET" ] || [ "$TARGET" = "$SAVED_TARGET" ] \
     || die "the recorded in-progress digest differs from the requested digest; reconcile state by hand"
@@ -245,7 +245,7 @@ RESUME=0
 if [ -z "$CURRENT_ID" ] && [ -z "$IN_PROGRESS_TARGET" ]; then  # no recorded state: adopt reality
   if [ -n "$RUNNING_ID" ]; then
     CURRENT_REF="$(running_config_image || echo '')"
-    if [[ "$CURRENT_REF" =~ ^$REPO@sha256:[0-9a-f]{64}$ ]]; then
+    if [[ "$CURRENT_REF" == "$REPO"@sha256:* ]] && [[ "${CURRENT_REF#"$REPO"@sha256:}" =~ ^[0-9a-f]{64}$ ]]; then
       CURRENT_KIND=digest
     else
       CURRENT_KIND=image   # the source-built stack (docker-compose.yml, e.g. ai-researcher:0.1.0)

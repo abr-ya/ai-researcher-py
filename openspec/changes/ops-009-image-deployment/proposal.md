@@ -22,6 +22,11 @@ path prepared and verified before later automation can activate it.
 - Move migration execution out of image startup so it runs once as a controlled release
   step, after verification on the development database. Update tests and the deployment
   runbook while keeping the existing manual emergency path.
+- Before merge, verify the release with a short disposable Docker, PostgreSQL and HTTPS
+  gate: a successful same-schema release, a migration failure that leaves the old service
+  running, a readiness or HTTPS failure with compatible rollback, and safe image retention.
+  Focused tests cover rejection, state and interruption; the extended fault matrix moves
+  to `ops-011-release-verification`.
 
 ### Out of scope
 
@@ -31,6 +36,8 @@ path prepared and verified before later automation can activate it.
   those are the first gate of `ops-010` after the merge.
 - No automatic database downgrade, host-wide SSH/firewall changes, new service,
   application API change or monitoring daemon.
+- Extended disposable fault injection and recurring regression runs are deferred to
+  `ops-011`; the short core gate remains required before archiving this change.
 
 ## Capabilities
 

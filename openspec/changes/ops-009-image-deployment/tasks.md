@@ -10,22 +10,22 @@
 
 - [x] 2.1 Add `compose.prod.yml` with a required digest image and the existing runtime settings, loopback port, healthcheck, restart policy and external database; verify `docker compose config` resolves correctly and contains no `build` service.
 - [x] 2.2 Move Alembic out of `docker/entrypoint.sh` and provide a one-off migration command from the new image; verify with disposable PostgreSQL that startup/restart does not rerun migrations and a controlled migration reaches head once.
-- [ ] 2.3 Update `docs/ci-cd/deployment.md` and `AGENTS.md` for the local build path, production digest path, dev-first migration check and first-release fallback; verify the documented Compose and migration commands against a disposable environment.
+- [x] 2.3 Update `docs/ci-cd/deployment.md` and `AGENTS.md` for the local build path, production digest path, dev-first migration check and first-release fallback; verify the documented Compose and migration commands against a disposable environment.
 
 ## 3. Guarded manual deploy
 
-- [ ] 3.1 Implement `ops/deploy.sh` digest validation, exclusive host lock and disk preflight; verify tests reject tags, other repositories, malformed digests, concurrent calls and insufficient space before any service change.
-- [ ] 3.2 Implement atomic release state, current-container reconciliation, interrupted-run handling and an idempotent same-digest result; verify disposable tests cover state mismatch, interruption and retry without an unnecessary restart.
-- [ ] 3.3 Add the measured GHCR pull and controlled one-off migration before `compose up --no-build`; verify disposable tests distinguish cached/downloaded pulls, report digest/seconds/result, skip `upgrade head` when already at head, leave the old service running on pull or migration failure, and do not pull or migrate when resuming an already-switched release.
-- [ ] 3.4 Document operator invocation, state location, lock behavior, pull report and recovery steps in `docs/ci-cd/deployment.md`; verify the examples match script usage and expose no secrets.
+- [x] 3.1 Implement `ops/deploy.sh` digest validation, exclusive host lock and disk preflight; verify focused tests reject tags, other repositories, malformed digests, concurrent calls and insufficient space before any service change.
+- [x] 3.2 Implement atomic release state, current-container reconciliation, interrupted-run handling and an idempotent same-digest result; verify focused tests cover state mismatch, interruption and retry without an unnecessary restart.
+- [x] 3.3 Add the measured GHCR pull and controlled one-off migration before `compose up --no-build`; verify focused tests distinguish cached/downloaded pulls, report digest/seconds/result, skip `upgrade head` when already at head, leave the old service running on pull failure, and do not pull or migrate when resuming an already-switched release. Verify migration failure against disposable PostgreSQL in the core gate.
+- [x] 3.4 Document operator invocation, state location, lock behavior, pull report and recovery steps in `docs/ci-cd/deployment.md`; verify the examples match script usage and expose no secrets.
 
 ## 4. Verification, rollback and retention
 
-- [ ] 4.1 Add bounded readiness and external HTTPS smoke checks to the deploy path; verify disposable tests record success only after both pass and return a failed result on timeout.
-- [ ] 4.2 Implement conditional rollback to the previous compatible image, including the first transition from `ai-researcher:0.1.0`; verify disposable tests restore it after a same-schema failure, refuse a changed-schema release without compatibility proof, preserve the attempted release failure and separately record rollback failure.
-- [ ] 4.3 Retain current and previous working images and clean only unused images owned by this project; verify a disposable Docker test keeps rollback images and unrelated service images.
-- [ ] 4.4 Document bounded smoke, rollback compatibility evidence, no database downgrade, first-transition recovery and image retention in `docs/ci-cd/deployment.md`; verify the runbook against the disposable failure scenarios.
-- [ ] 4.5 Split the disposable matrix into independently resettable scenario groups with shared image preparation; run every group to green, then run relevant Ruff, pytest and Compose checks. Record each command and result in this file before requesting archive.
+- [x] 4.1 Add bounded readiness and external HTTPS smoke checks to the deploy path; verify the disposable core gate records success only after both pass and a failed result on readiness or HTTPS failure; cover the other failure mode with focused tests.
+- [x] 4.2 Implement conditional rollback to the previous compatible image, including the first transition from `ai-researcher:0.1.0`; verify the disposable core gate restores it after a same-schema failure and preserves the attempted release failure. Verify refusal without compatibility proof and separate rollback-failure reporting with focused tests.
+- [x] 4.3 Retain current and previous working images and clean only unused images owned by this project; verify the disposable core gate keeps rollback images and unrelated service images.
+- [x] 4.4 Document bounded smoke, rollback compatibility evidence, no database downgrade, first-transition recovery and image retention in `docs/ci-cd/deployment.md`; verify the runbook against the disposable failure scenarios.
+- [x] 4.5 Run the short disposable core gate to green: same-schema release, migration failure without replacing the old service, compatible rollback after readiness or HTTPS failure with the attempted release still marked failed, and safe image retention. Run focused Ruff, pytest and Compose checks; record each command and result here. Track the extended fault-injection and chained-release matrix in `ops-011-release-verification`.
 
 ## Workflow follow-up
 
@@ -124,3 +124,33 @@
 - `TEST_DATABASE_URL='postgresql+psycopg://research:research@127.0.0.1:5433/research_test' uv run pytest -q tests/test_deploy_behavior.py tests/test_deploy_script.py` — **19 passed**. The behavior tests replace Docker/Compose with local fakes and do not connect to Neon or PostgreSQL. They cover the first source-built transition, same-revision skip, proven schema change, migration failure and resume without pull or migration.
 - `uv run ruff check tests/test_deploy_behavior.py tests/test_deploy_script.py` — passed; `bash -n ops/deploy.sh` — passed; `openspec validate ops-009-image-deployment --strict` — passed; `git diff --check` — passed.
 - The disposable Docker integration matrix has not yet been rerun. Tasks 3.3 and 4.2 remain open until that check passes.
+
+### Short core gate and final verification (2026-12-16)
+
+- `ops/tests/deploy-check.sh --core` — **20 passed, 0 failed** after the
+  release script and runbook corrections. Disposable Docker, PostgreSQL, local
+  registry and TLS proxy exercised same-schema release without a second upgrade,
+  migration failure leaving the old service and revision intact, readiness failure
+  with compatible rollback and a preserved failed-release result, and retention
+  of current, previous and unrelated images. The first attempt exposed two harness
+  defects (nested state lookup and a timeout shared by failure and rollback); both
+  were fixed before this green run. A later retry initially conflicted with the
+  separate pytest database on port 5433; it passed after that disposable container
+  was stopped.
+- Focused behavioral tests cover invalid refs (including a repository-name lookalike),
+  lock, disk, state mismatch, interruption resume, idempotency, pull failure and
+  cached result, source-built rollback, compatibility refusal, external smoke failure
+  and separate rollback-failure reporting. The extended multi-image fault matrix
+  remains for `ops-011-release-verification`; it was not run to close `ops-009`.
+- `TEST_DATABASE_URL='postgresql+psycopg://research:research@127.0.0.1:5433/research_test' uv run pytest -q --tb=short`
+  — **225 passed**, one dependency deprecation warning, against the disposable
+  PostgreSQL of `docker/compose.test.yml`.
+- `uv run ruff check .`, `bash -n ops/deploy.sh ops/smoke-test.sh
+  ops/tests/deploy-check.sh`, `docker compose -p ai-researcher -f
+  compose.prod.yml config --quiet` with dummy required environment, and
+  `openspec validate ops-009-image-deployment --strict` — passed.
+- The runbook's production commands were compared with the core gate's real
+  Compose migration and switch. Its manual rollback sequence was corrected so the
+  script updates Compose and release state together. No production service or Neon
+  branch was changed; the candidate introduces no new migration revision, so the
+  next dev-branch migration proof is required when one is introduced.

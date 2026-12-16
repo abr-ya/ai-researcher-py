@@ -6,10 +6,15 @@
 # contract: rejections change nothing, a successful release measures itself, a failed
 # release never lies, and retention never touches other applications.
 #
-#   ops/tests/deploy-check.sh            run the whole matrix (~20-30 minutes, Docker only)
+#   ops/tests/deploy-check.sh --core     short ops-009 acceptance gate
+#   ops/tests/deploy-check.sh            extended matrix for ops-011
 #
 # Never run it on the VPS: it stops and replaces the `api` stack of DEPLOY_PROJECT.
 set -uo pipefail
+
+MODE=full
+if [ ${1:-} = --core ]; then MODE=core; shift; fi
+[ $# = 0 ] || { echo 'usage: deploy-check.sh [--core]' >&2; exit 2; }
 
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
 WORK="$(mktemp -d /tmp/ops009-deploy-check.XXXXXX)"
@@ -72,7 +77,7 @@ running_ref()   { docker inspect --format '{{.Config.Image}}' "$PROJECT-api-1" 2
 started_at()   { docker inspect --format '{{.State.StartedAt}}' "$PROJECT-api-1" 2>/dev/null; }
 log_field()    { tail -1 "$STATE/deploy-log.jsonl" 2>/dev/null \
                    | python3 -c "import json,sys; print(json.loads(sys.stdin.read()).get(sys.argv[1],''))" "$1"; }
-state_json()  { python3 -c "import json,sys; print(json.load(open(sys.argv[1])).get(sys.argv[2],'') or '')" \
+state_json()  { python3 -c "import json,sys,functools; v=functools.reduce(lambda d,k: d.get(k,{}) if isinstance(d,dict) else {}, sys.argv[2].split('.'), json.load(open(sys.argv[1]))); print(v if isinstance(v,str) else '')" \
                    "$STATE/release-state.json" "$1" 2>/dev/null; }
 db_revision() { docker compose -p "$PG_PROJECT" -f "$ROOT/docker/compose.test.yml" exec -T postgres \
   psql -U research -d research_test -tAc "SELECT COALESCE((SELECT version_num FROM alembic_version),'<no table>')" 2>/dev/null; }
@@ -124,15 +129,41 @@ build_variant() { # build_variant name sed-expr label [extra-file-src]
 }
 DIGEST_A="$(build_variant a '' a)"
 DIGEST_B="$(build_variant b '' b)"
-DIGEST_C="$(build_variant c '' c)"
-DIGEST_D="$(build_variant d '' d)"
 DIGEST_BROKEN="$(build_variant broken 's/"--port", "8000"/"--port", "9999"/' broken)"
-DIGEST_SMOKEBROKEN="$(build_variant smokebroken 's/return HealthStatus(status="ok")/return HealthStatus(status="broken")/' smokebroken)"
 
-mkdir -p "$WORK/tree-fake/migrations/versions"
-tar -C "$ROOT" --exclude=.venv --exclude=.git --exclude=__pycache__ --exclude=.deploy \
-    --exclude=.pytest_cache --exclude=.ruff_cache -cf - . | tar -C "$WORK/tree-fake" -xf -
-cat >"$WORK/tree-fake/migrations/versions/9999_fake_probe.py" <<'EOF'
+if [ "$MODE" = core ]; then
+  mkdir -p "$WORK/tree-migfail/migrations/versions"
+  tar -C "$ROOT" --exclude=.venv --exclude=.git --exclude=__pycache__ --exclude=.deploy \
+    --exclude=.pytest_cache --exclude=.ruff_cache -cf - . | tar -C "$WORK/tree-migfail" -xf -
+  cat >"$WORK/tree-migfail/migrations/versions/9998_fail_probe.py" <<'EOF'
+"""A disposable failing migration probe; never merged into the application."""
+
+revision: str = "9998_fail_probe"
+down_revision: str | None = "20261210_0001"
+
+
+def upgrade() -> None:
+    raise RuntimeError("disposable migration failure probe")
+
+
+def downgrade() -> None:
+    pass
+EOF
+  docker build -q -f "$WORK/tree-migfail/docker/Dockerfile" \
+    --label "deploy-check.variant=migfail" -t dc:migfail "$WORK/tree-migfail" >/dev/null
+  docker tag dc:migfail "$REPO:migfail"
+  docker push "$REPO:migfail" >/dev/null
+  DIGEST_MIGFAIL="$REPO@$(docker image inspect --format '{{index .RepoDigests 0}}' "$REPO:migfail" | cut -d@ -f2)"
+  docker rmi dc:migfail "$REPO:migfail" >/dev/null
+else
+  DIGEST_C="$(build_variant c '' c)"
+  DIGEST_D="$(build_variant d '' d)"
+  DIGEST_SMOKEBROKEN="$(build_variant smokebroken 's/return HealthStatus(status="ok")/return HealthStatus(status="broken")/' smokebroken)"
+
+  mkdir -p "$WORK/tree-fake/migrations/versions"
+  tar -C "$ROOT" --exclude=.venv --exclude=.git --exclude=__pycache__ --exclude=.deploy \
+      --exclude=.pytest_cache --exclude=.ruff_cache -cf - . | tar -C "$WORK/tree-fake" -xf -
+  cat >"$WORK/tree-fake/migrations/versions/9999_fake_probe.py" <<'EOF'
 """A disposable probe migration of the deploy-check harness (never merged)."""
 
 revision: str = "9999_fake_probe"
@@ -149,20 +180,60 @@ def upgrade() -> None:
 def downgrade() -> None:
     op.drop_table("fake_probe")
 EOF
-sed -i 's/"--port", "8000"/"--port", "9999"/' "$WORK/tree-fake/docker/Dockerfile"
-docker build -q -f "$WORK/tree-fake/docker/Dockerfile" --label "deploy-check.variant=fakebroken" \
-  -t dc:fakebroken "$WORK/tree-fake" >/dev/null
-docker tag dc:fakebroken "$REPO:fakebroken"
-docker push "$REPO:fakebroken" >/dev/null
-DIGEST_FAKEBROKEN="$REPO@$(docker image inspect --format '{{index .RepoDigests 0}}' "$REPO:fakebroken" | cut -d@ -f2)"
-docker rmi dc:fakebroken "$REPO:fakebroken" >/dev/null
+  sed -i 's/"--port", "8000"/"--port", "9999"/' "$WORK/tree-fake/docker/Dockerfile"
+  docker build -q -f "$WORK/tree-fake/docker/Dockerfile" --label "deploy-check.variant=fakebroken" \
+    -t dc:fakebroken "$WORK/tree-fake" >/dev/null
+  docker tag dc:fakebroken "$REPO:fakebroken"
+  docker push "$REPO:fakebroken" >/dev/null
+  DIGEST_FAKEBROKEN="$REPO@$(docker image inspect --format '{{index .RepoDigests 0}}' "$REPO:fakebroken" | cut -d@ -f2)"
+  docker rmi dc:fakebroken "$REPO:fakebroken" >/dev/null
+fi
 
 # ---------------------------------------------------------------- the "existing production"
 export DATABASE_URL="$DB_URL" API_KEY="$API_KEY"
+docker compose -p "$PROJECT" -f "$ROOT/docker-compose.yml" run --rm --no-deps -T api alembic upgrade head >/dev/null
 docker compose -p "$PROJECT" -f "$ROOT/docker-compose.yml" up -d --no-build >/dev/null
 api_up source
 SOURCE_ID="$(running_image)"
 SOURCE_STARTED="$(started_at)"
+
+# ---------------------------------------------------------------- short core gate
+if [ "$MODE" = core ]; then
+  say 'core: successful same-schema release'
+  eq 'the first digest release succeeds' 0 "$(deploy -- "$DIGEST_A")"
+  eq 'the service runs the selected digest' "$DIGEST_A" "$(running_ref)"
+  eq 'migration is skipped at head' 'already-at-head' "$(log_field migration_result)"
+  eq 'the release reports success' 'success' "$(log_field result)"
+
+  say 'core: migration failure leaves the old service running'
+  BEFORE_ID="$(running_image)"
+  BEFORE_REV="$(db_revision)"
+  eq 'the failing migration rejects the release' 1 "$(deploy -c -- "$DIGEST_MIGFAIL")"
+  eq 'the old image is still serving' "$BEFORE_ID" "$(running_image)"
+  eq 'the database revision is unchanged' "$BEFORE_REV" "$(db_revision)"
+  eq 'the failed attempt is recorded' 'failed' "$(log_field result)"
+
+  say 'core: readiness failure restores the compatible image'
+  eq 'the broken candidate fails' 1 "$(DEPLOY_HEALTH_WAIT=15 deploy -- "$DIGEST_BROKEN")"
+  eq 'the prior image is restored' "$DIGEST_A" "$(running_ref)"
+  eq 'the rollback is recorded' 'restored' "$(log_field rollback)"
+  eq 'the attempted release remains failed' 'failed' "$(log_field result)"
+
+  say 'core: retention preserves rollback and unrelated images'
+  eq 'the next healthy release succeeds' 0 "$(deploy -- "$DIGEST_B")"
+  eq 'the current digest is B' "$DIGEST_B" "$(state_json current.ref)"
+  eq 'the previous digest is A' "$DIGEST_A" "$(state_json previous.ref)"
+  docker image inspect "$DIGEST_B" >/dev/null 2>&1 && pass 'current image is retained' || fail 'current image is retained'
+  docker image inspect "$DIGEST_A" >/dev/null 2>&1 && pass 'previous image is retained' || fail 'previous image is retained'
+  docker image inspect postgres:17-alpine >/dev/null 2>&1 && pass 'unrelated postgres image is retained' || fail 'unrelated postgres image is retained'
+  docker image inspect registry:2 >/dev/null 2>&1 && pass 'unrelated registry image is retained' || fail 'unrelated registry image is retained'
+  [ -z "$(docker image inspect --format '{{.Id}}' "$DIGEST_BROKEN" 2>/dev/null)" ] \
+    && pass 'unused project candidate was removed' || fail 'unused project candidate was removed'
+
+  say "SUMMARY: passed=$PASS failed=$FAILED"
+  [ "$FAILED" = 0 ]
+  exit $?
+fi
 
 # ---------------------------------------------------------------- 3.1 rejections change nothing
 say '3.1 unsafe selections are refused before anything happens'

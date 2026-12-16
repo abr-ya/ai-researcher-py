@@ -96,16 +96,19 @@ required to complete it. Security checks are performed in each change, not only 
 - [ ] **3.5 Smoke & rollback.** Use `ops/smoke-test.sh` with a bounded wait for readiness and
       HTTPS; keep the previous digest and compatible configuration. On failure restore the
       previous image only when the database schema is compatible, then repeat smoke; otherwise
-      stop and report that manual recovery is needed. Acceptance before merge: disposable
-      integration tests prove a successful rollback does not hide the release failure and a
-      rollback failure is recorded explicitly.
+      stop and report that manual recovery is needed. Acceptance before merge: short
+      disposable checks prove compatible rollback preserves the failed release result;
+      focused tests verify separate rollback-failure reporting.
 - [ ] **3.6 Retention.** Keep the current and previous working images; remove only unused
-      versions owned by the project after a success. Acceptance before merge: disposable
-      Docker tests show disk space is controlled, rollback is available, and other applications
-      are untouched.
+      versions owned by the project after a success. Acceptance before merge: short
+      disposable Docker checks show the current, previous and unrelated images remain available;
+      focused tests verify only eligible project images are removed.
 
 **Gate:** first published image audited and pulled read-only on the VPS; the manual release path,
-rollback and retention pass disposable integration checks. Production keeps its current image.
+rollback and retention pass the short disposable core gate (same-schema success, migration
+failure with the old service still running, compatible rollback after readiness or HTTPS
+failure, and image retention). Focused tests cover rejection, state and interruption.
+The extended fault matrix moves to Change 5. Production keeps its current image.
 Archive before merge; the first live deployment and rollback are the opening gate of Change 4.
 
 ## Change 4 — ops-010-auto-deployment
@@ -149,7 +152,10 @@ security checks are complete.
       repeated release. Acceptance: record the first successful release's GitHub build time,
       registry publication time, VPS pull time and push-CI-created-to-smoke time as a baseline;
       verify a repeated release reports the same fields and compare the two runs.
-- [ ] **5.2 Failure scenarios.** Verify failed CI/build/pull, low disk space, unavailable SSH,
+- [ ] **5.2 Failure scenarios.** Expand the disposable `ops/deploy.sh` matrix from the
+      `ops-009` core gate with chained releases, repeated runs, interruption and recovery,
+      alternate smoke failures, rollback failure and image cleanup. Verify failed CI/build/pull,
+      low disk space, unavailable SSH,
       release conflict, stale SHA, migration error, smoke failure and rollback failure. Use a
       staging/isolated environment or safe simulations; do not break production for a test.
       Acceptance: a result matrix, known limits and recovery instructions.

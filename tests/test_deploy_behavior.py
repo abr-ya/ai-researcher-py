@@ -3,6 +3,7 @@
 import json
 import os
 import subprocess
+import sys
 from pathlib import Path
 
 import pytest
@@ -27,7 +28,9 @@ with (root / "calls").open("a") as stream:
 
 if args[0] == "info":
     sys.exit(0)
-if args[0] == "pull" or args[0] == "images":
+if args[0] == "pull":
+    sys.exit(1 if os.environ.get("FAKE_PULL_FAIL") == "1" else 0)
+if args[0] == "images":
     sys.exit(0)
 if args[0] == "ps":
     sys.exit(0)
@@ -60,6 +63,11 @@ if args[0] == "compose":
         sys.exit(0)
     if "up" in args:
         compose_file = args[args.index("-f") + 1]
+        if (
+            Path(compose_file).name == "docker-compose.yml"
+            and os.environ.get("FAKE_ROLLBACK_FAIL") == "1"
+        ):
+            sys.exit(1)
         if Path(compose_file).name == "compose.prod.yml":
             (root / "running_id").write_text(os.environ["FAKE_TARGET_ID"])
             (root / "running_ref").write_text(os.environ["FAKE_DIGEST"])
@@ -95,7 +103,7 @@ def fake_release(tmp_path: Path) -> tuple[dict[str, str], Path]:
     )
     curl.chmod(0o755)
     timeout = bin_dir / "timeout"
-    timeout.write_text("#!/bin/sh\nexit 0\n")
+    timeout.write_text("#!/bin/sh\nexit ${FAKE_SMOKE_FAIL:-0}\n")
     timeout.chmod(0o755)
 
     env = os.environ.copy()
@@ -222,3 +230,132 @@ def test_resume_verifies_without_pull_or_migration(fake_release):
     state = json.loads((state_dir / "release-state.json").read_text())
     assert state["current"]["ref"] == DIGEST
     assert state["previous"]["ref"] == SOURCE_REF
+
+@pytest.mark.parametrize(
+    "bad_ref",
+    [
+        "ghcr.io/abr-ya/ai-researcher-py:latest",
+        DIGEST.replace("abr-ya", "someone-else"),
+        DIGEST.replace("ghcr.io", "ghcrXio"),
+        "ghcr.io/abr-ya/ai-researcher-py@sha256:" + "A" * 64,
+    ],
+)
+def test_invalid_image_selection_stops_before_docker(fake_release, bad_ref):
+    env, fake_root = fake_release
+    result = run_release(env, bad_ref)
+
+    assert result.returncode != 0
+    assert not (fake_root / "calls").exists()
+    assert (fake_root / "running_id").read_text() == SOURCE_ID
+
+
+def test_insufficient_disk_stops_before_pull_or_switch(fake_release):
+    env, fake_root = fake_release
+    env["DEPLOY_MIN_FREE_MB"] = "999999999"
+    result = run_release(env, DIGEST)
+
+    assert result.returncode != 0
+    assert "preflight demands" in result.stderr
+    history = calls(fake_root)
+    assert " pull " not in history
+    assert " up " not in history
+
+
+@pytest.mark.skipif(sys.platform != "linux", reason="flock is a Linux host check")
+def test_concurrent_release_is_rejected(fake_release):
+    import fcntl
+
+    env, fake_root = fake_release
+    state_dir = Path(env["DEPLOY_STATE_DIR"])
+    state_dir.mkdir()
+    with (state_dir / "lock").open("w") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        result = run_release(env, DIGEST)
+
+    assert result.returncode != 0
+    assert "another release holds" in result.stderr
+    history = calls(fake_root)
+    assert " pull " not in history
+    assert " up " not in history
+
+
+def test_idempotent_retry_does_not_restart(fake_release):
+    env, fake_root = fake_release
+    first = run_release(env, DIGEST)
+    assert first.returncode == 0, first.stderr
+    before = calls(fake_root)
+    second = run_release(env, DIGEST)
+
+    assert second.returncode == 0, second.stderr
+    after = calls(fake_root)
+    assert after.count(" up -d --no-build") == before.count(" up -d --no-build")
+    log = Path(env["DEPLOY_STATE_DIR"]) / "deploy-log.jsonl"
+    assert json.loads(log.read_text().splitlines()[-1])["result"] == "already-current"
+
+
+def test_state_mismatch_refuses_a_second_release(fake_release):
+    env, fake_root = fake_release
+    first = run_release(env, DIGEST)
+    assert first.returncode == 0, first.stderr
+    state_file = Path(env["DEPLOY_STATE_DIR"]) / "release-state.json"
+    state = json.loads(state_file.read_text())
+    state["current"]["image_id"] = "sha256:" + "0" * 64
+    state_file.write_text(json.dumps(state))
+    before = calls(fake_root)
+    second = run_release(env, DIGEST)
+
+    assert second.returncode != 0
+    assert "reconcile by hand" in second.stderr
+    assert " up -d --no-build" not in calls(fake_root)[len(before) :]
+
+
+def test_failed_pull_keeps_old_service_and_reports_failure(fake_release):
+    env, fake_root = fake_release
+    env["FAKE_PULL_FAIL"] = "1"
+    result = run_release(env, DIGEST)
+
+    assert result.returncode != 0
+    assert (fake_root / "running_id").read_text() == SOURCE_ID
+    assert " up " not in calls(fake_root)
+    log = Path(env["DEPLOY_STATE_DIR"]) / "deploy-log.jsonl"
+    assert json.loads(log.read_text().splitlines()[-1])["result"] == "failed"
+
+
+def test_cached_pull_is_reported(fake_release):
+    env, _ = fake_release
+    result = run_release(env, DIGEST)
+
+    assert result.returncode == 0, result.stderr
+    log = Path(env["DEPLOY_STATE_DIR"]) / "deploy-log.jsonl"
+    record = json.loads(log.read_text().splitlines()[-1])
+    assert record["pull_result"] == "cached"
+    assert record["pull_seconds"].endswith("s")
+    assert record["digest"] == DIGEST
+
+
+def test_external_smoke_failure_is_recorded(fake_release):
+    env, fake_root = fake_release
+    env["FAKE_SMOKE_FAIL"] = "1"
+    result = run_release(env, DIGEST)
+
+    assert result.returncode != 0
+    assert (fake_root / "running_id").read_text() == SOURCE_ID
+    log = Path(env["DEPLOY_STATE_DIR"]) / "deploy-log.jsonl"
+    record = json.loads(log.read_text().splitlines()[-1])
+    assert record["result"] == "failed"
+    assert record["rollback"] == "failed"
+
+
+def test_rollback_failure_is_recorded_separately(fake_release):
+    env, fake_root = fake_release
+    env["FAKE_CANDIDATE_UNREADY"] = "1"
+    env["FAKE_ROLLBACK_FAIL"] = "1"
+    result = run_release(env, DIGEST)
+
+    assert result.returncode != 0
+    log = Path(env["DEPLOY_STATE_DIR"]) / "deploy-log.jsonl"
+    record = json.loads(log.read_text().splitlines()[-1])
+    assert record["result"] == "failed"
+    assert record["rollback"] == "failed"
+    state = json.loads((Path(env["DEPLOY_STATE_DIR"]) / "release-state.json").read_text())
+    assert state["last_failure"]["target"] == DIGEST

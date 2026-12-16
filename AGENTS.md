@@ -343,7 +343,7 @@ What the deployment consists of (`docs/MVP_0.1.md` §12):
   a schema-compatibility gate (`--rollback-compatible` requires a dev-branch proof),
   `compose up --no-build`, bounded readiness/health/release-smoke verification, conditional
   rollback that never hides a failed release, and retention limited to this project's unused
-  GHCR images. The disposable verification matrix is `ops/tests/deploy-check.sh`.
+  GHCR images. The short pre-merge gate is `ops/tests/deploy-check.sh --core`; its extended matrix belongs to `ops-011`.
 - `ops/nginx/ai-researcher.conf` — the tracked site file: port 80 redirects to HTTPS, port 443
   proxies to the container. Certbot issues and renews the certificate outside it
   (`certonly --standalone` with stop/start hooks), so the file in the repository and the file on
