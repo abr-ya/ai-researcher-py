@@ -28,9 +28,10 @@ jobs:
     timeout-minutes: 15
 
     services:
-      # The same image the local suite uses, so CI and a developer run the same database.
+      # The same upstream image as the local suite, served by ECR Public to avoid
+      # Docker Hub throttling on GitHub's shared runner IPs.
       postgres:
-        image: postgres:17-alpine
+        image: public.ecr.aws/docker/library/postgres:17-alpine
         env:
           POSTGRES_USER: research
           POSTGRES_PASSWORD: research

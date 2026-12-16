@@ -63,10 +63,12 @@ def test_the_suite_runs_against_the_service_database():
     assert "127.0.0.1:5433" in url
 
 
-def test_the_service_is_the_image_of_the_local_suite():
+def test_the_service_is_the_same_postgres_variant_as_the_local_suite():
     service = JOB["services"]["postgres"]
 
-    assert service["image"] == "postgres:17-alpine"
+    assert service["image"] == "public.ecr.aws/docker/library/postgres:17-alpine"
+    compose = yaml.safe_load((ROOT / "docker" / "compose.test.yml").read_text())
+    assert compose["services"]["postgres"]["image"] == "postgres:17-alpine"
     assert "5433:5432" in service["ports"]
     assert "pg_isready" in service["options"]
 
