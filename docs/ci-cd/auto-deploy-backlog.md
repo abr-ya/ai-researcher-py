@@ -19,8 +19,8 @@ backlog, and the MVP 0.2 plan names `ops-003`…`ops-005`; this plan therefore p
 |---|---|---|---|
 | ops-007-release-preparation | Contract and audit | — | 1–1.5 h |
 | ops-008-container-publishing | Audited publishing workflow | 007 | 1.5–2 h |
-| ops-009-image-deployment | First GHCR image and manual deploy by digest | 008 | 2.5–3.5 h |
-| ops-010-auto-deployment | Automatic deploy from GitHub | 009 | 1.5–2 h |
+| ops-009-image-deployment | First GHCR audit and tested manual digest deploy path | 008 | 2.5–3.5 h |
+| ops-010-auto-deployment | First live digest release, then automatic deploy from GitHub | 009 | 1.5–2 h |
 | ops-011-release-verification | Verification and operations documentation | 010 | 2–3.5 h |
 
 20 tasks in total, roughly 8.5–12.5 hours. Priority P1 for the initiative; every task below is
@@ -72,10 +72,10 @@ required to complete it. Security checks are performed in each change, not only 
 ## Change 3 — ops-009-image-deployment
 
 - [ ] **3.1 First GHCR publish gate.** After the `ops-008` workflow reaches `master`, inspect
-      its first candidate, successful CI linkage and run summary before public visibility. Verify
+      its first published image, successful CI linkage and run summary. Verify
       the full SHA tag, OCI source/revision labels, immutable digest, build/push/job durations,
       uncompressed size and cache count; verify failed or skipped stages never claim success.
-      Set or confirm public GHCR visibility, then pull the exact digest read-only on the VPS.
+      Confirm public GHCR visibility, then pull the exact digest read-only on the VPS.
       Record the first values and confirm production still runs the old image. If the run failed,
       diagnose and fix it before starting server deployment.
 - [ ] **3.2 Production Compose.** A proposed `compose.prod.yml` uses the image by digest, without
@@ -85,26 +85,42 @@ required to complete it. Security checks are performed in each change, not only 
 - [ ] **3.3 Deploy script.** `ops/deploy.sh`: strict check of the allowed
       registry/repository/digest, `flock`, disk check, pull, saving the previous state,
       `compose up --no-build`. Store release state atomically and plan recovery after an
-      interruption. Acceptance: repeated deployment is idempotent; a wrong digest and a
-      parallel run are rejected safely. Time the actual VPS image pull and report its seconds,
-      digest and result on every deployment; distinguish cached from downloaded layers.
+      interruption. Acceptance before merge: disposable-environment deployment is idempotent;
+      a wrong digest and a parallel run are rejected safely. Instrument actual VPS pull seconds,
+      digest and result on every deployment; distinguish cached from downloaded layers. The first
+      live deployment measurement moves to Change 4.
 - [ ] **3.4 Database migrations.** Check the current entrypoint; prevent a double Alembic run.
       Run migrations as a separate controlled step from the new image, ensure compatibility with
-      the old version and a data recovery plan. Acceptance: a migration error blocks the release;
-      there is no automatic downgrade; verified on a separate test database.
+      the old version and a data recovery plan. Acceptance before merge: a migration error blocks
+      the release; there is no automatic downgrade; verified on a separate test database and dev.
 - [ ] **3.5 Smoke & rollback.** Use `ops/smoke-test.sh` with a bounded wait for readiness and
       HTTPS; keep the previous digest and compatible configuration. On failure restore the
       previous image only when the database schema is compatible, then repeat smoke; otherwise
-      stop and report that manual recovery is needed. Acceptance: a successful rollback does not
-      hide the release failure; a rollback failure is recorded explicitly.
+      stop and report that manual recovery is needed. Acceptance before merge: short
+      disposable checks prove compatible rollback preserves the failed release result;
+      focused tests verify separate rollback-failure reporting.
 - [ ] **3.6 Retention.** Keep the current and previous working images; remove only unused
-      versions owned by the project after a success. Acceptance: disk space is controlled,
-      rollback is available, and other applications are untouched.
+      versions owned by the project after a success. Acceptance before merge: short
+      disposable Docker checks show the current, previous and unrelated images remain available;
+      focused tests verify only eligible project images are removed.
 
-**Gate:** manual deployment of the built image to the VPS and a verified rollback. Keep the
-manual emergency path.
+**Gate:** first published image audited and pulled read-only on the VPS; the manual release path,
+rollback and retention pass the short disposable core gate (same-schema success, migration
+failure with the old service still running, compatible rollback after readiness or HTTPS
+failure, and image retention). Focused tests cover rejection, state and interruption.
+The extended fault matrix moves to Change 5. Production keeps its current image.
+Archive before merge; the first live deployment and rollback are the opening gate of Change 4.
 
 ## Change 4 — ops-010-auto-deployment
+
+- [ ] **4.0 First live image deployment.** After `ops-009` merges to `master`, wait for successful
+      CI and GHCR publication of that exact SHA. Inspect the new image's labels and digest; update
+      the VPS checkout, record the old image ID and schema compatibility, check disk, then run the
+      manual digest deploy. Record actual VPS pull seconds, cached/downloaded status, readiness
+      and external HTTPS smoke. Verify a safe rollback and redeploy while preserving the original
+      failed-attempt status. Acceptance: production runs the verified digest, previous image and
+      schema remain compatible, and all measurements and recovery evidence are recorded before
+      automatic SSH deployment is configured.
 
 - [ ] **4.1 SSH security.** A dedicated key and account, a verified host key, a restricted
       entrypoint/forced command or a narrow sudo wrapper, with no arbitrary shell or forwarding
@@ -136,7 +152,10 @@ security checks are complete.
       repeated release. Acceptance: record the first successful release's GitHub build time,
       registry publication time, VPS pull time and push-CI-created-to-smoke time as a baseline;
       verify a repeated release reports the same fields and compare the two runs.
-- [ ] **5.2 Failure scenarios.** Verify failed CI/build/pull, low disk space, unavailable SSH,
+- [ ] **5.2 Failure scenarios.** Expand the disposable `ops/deploy.sh` matrix from the
+      `ops-009` core gate with chained releases, repeated runs, interruption and recovery,
+      alternate smoke failures, rollback failure and image cleanup. Verify failed CI/build/pull,
+      low disk space, unavailable SSH,
       release conflict, stale SHA, migration error, smoke failure and rollback failure. Use a
       staging/isolated environment or safe simulations; do not break production for a test.
       Acceptance: a result matrix, known limits and recovery instructions.

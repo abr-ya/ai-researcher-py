@@ -156,8 +156,8 @@ for Linux Mint 21 and Windows 10/11.
 ## Docker
 
 The image is built from `uv.lock` and runs as an unprivileged user. It carries no settings:
-`DATABASE_URL` and `API_KEY` arrive at run time, and the entrypoint applies the Alembic
-migrations before the server starts.
+`DATABASE_URL` and `API_KEY` arrive at run time. The entrypoint does not migrate — the schema
+is applied once per release through a one-off container, never on startup.
 
 ```bash
 docker build -f docker/Dockerfile -t ai-researcher:0.1.0 .
@@ -165,6 +165,7 @@ docker run --rm -p 127.0.0.1:8000:8000 --env-file .env ai-researcher:0.1.0
 ```
 
 The compose file is the deployment shape of MVP 0.1: one service, the database in Neon.
+Production runs its digest twin `compose.prod.yml` — the same service, built from a published image reference instead of the local source — and `ops/deploy.sh` drives it; see below.
 
 ```bash
 export DATABASE_URL='postgresql+psycopg://<user>:<password>@<host>/<database>?sslmode=require'
@@ -195,11 +196,14 @@ configuration is tracked in [`ops/nginx/ai-researcher.conf`](ops/nginx/ai-resear
 
 ```bash
 cd /opt/ai-researcher
-git pull --ff-only
-docker compose up -d --build
-docker compose ps                       # wait for "healthy"
-curl -s https://31.187.73.201.sslip.io/health/ready
+git pull --ff-only                     # the checked-out release state, never built here
+ops/deploy.sh 'ghcr.io/abr-ya/ai-researcher-py@sha256:<digest>'
 ```
+
+`ops/deploy.sh` runs the whole guarded release: it pulls the image by digest only, applies the
+migration when needed as a release step, switches the compose stack, waits for readiness and container
+health, runs the smoke gate and records the release in `.deploy/deploy-log.jsonl`. A failed
+release rolls back to the previous image when the schema allows it and never leaves a half state.
 
 Port 80 answers only with a redirect to HTTPS; the container itself listens on the loopback
 interface and is never reachable from outside.

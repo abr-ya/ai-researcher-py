@@ -1,0 +1,39 @@
+# The production stack: it runs the published GHCR image by immutable digest and never
+# builds on the host. `ops/deploy.sh` owns this file's invocation; it validates the digest,
+# migrates and then starts the service:
+#
+#   IMAGE_DIGEST='ghcr.io/abr-ya/ai-researcher-py@sha256:<64 lowercase hex>'
+#   docker compose -p ai-researcher -f compose.prod.yml up -d --no-build
+#
+# The explicit project name keeps the same `ai-researcher` stack as the source-built
+# service, so Compose replaces it instead of creating a second one. Migrations are a
+# release step (`ops/deploy.sh` runs `alembic upgrade head` through a one-off container),
+# never startup behavior. `DATABASE_URL` and `API_KEY` stay in the environment or in
+# `.env`: Compose interpolates them and never copies them into the image. The emergency
+# source-build path remains `docker-compose.yml`.
+
+services:
+  api:
+    image: ${IMAGE_DIGEST:?set IMAGE_DIGEST to the verified ghcr.io image digest}
+    environment:
+      APP_ENV: production
+      LOG_LEVEL: ${LOG_LEVEL:-INFO}
+      DATABASE_URL: ${DATABASE_URL:?set DATABASE_URL in the environment or in .env}
+      API_KEY: ${API_KEY:?set API_KEY in the environment or in .env}
+    ports:
+      - "127.0.0.1:8000:8000"
+    init: true
+    restart: unless-stopped
+    stop_grace_period: 30s
+    healthcheck:
+      test:
+        - CMD
+        - python
+        - -c
+        - |
+          import urllib.request
+          urllib.request.urlopen("http://127.0.0.1:8000/health/ready", timeout=5).read()
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 20s

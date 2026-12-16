@@ -61,18 +61,26 @@ have a database address or an API key baked into the image.
 
 ### Requirement: The schema is at head when the container starts
 
-The container SHALL apply the Alembic migrations before it starts the server, using the same
-migration chain as the development and test environments.
+Before a new production image serves requests, the release process SHALL verify the database
+revision and, when it is behind, apply the same Alembic migration chain used in development
+and tests. An ordinary container start or restart SHALL NOT run migrations.
 
 #### Scenario: The database is empty or behind
 
-- **WHEN** the container starts against a database without a schema or at an older revision
-- **THEN** the migrations reach the head before the first request is served
+- **WHEN** a release targets a database without a schema or at an older revision
+- **THEN** the controlled migration step reaches head before the new container serves its
+  first request
 
 #### Scenario: The database is already at head
 
-- **WHEN** the container starts against a database already at the head
-- **THEN** the migration step succeeds without changing the schema and the server starts
+- **WHEN** a release targets a database already at the head
+- **THEN** the release skips the migration command and starts the server against the
+  verified schema
+
+#### Scenario: The running container restarts
+
+- **WHEN** an existing container restarts after a process failure
+- **THEN** the server starts without invoking Alembic again
 
 ### Requirement: The container stops gracefully
 

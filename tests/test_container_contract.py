@@ -85,10 +85,13 @@ def test_the_server_is_started_in_exec_form():
     assert argv[:2] == ["uvicorn", "app.main:app"]
 
 
-def test_the_entrypoint_migrates_before_the_server_starts():
-    assert "alembic upgrade head" in ENTRYPOINT
-    assert 'exec "$@"' in ENTRYPOINT
-    assert ENTRYPOINT.index("alembic upgrade head") < ENTRYPOINT.index('exec "$@"')
+def test_the_entrypoint_starts_the_server_without_migrating():
+    code = "\n".join(
+        line for line in ENTRYPOINT.splitlines() if not line.lstrip().startswith("#")
+    )
+    assert "alembic" not in code
+    assert 'exec "$@"' in code
+    assert 'DATABASE_URL is not set' in code
 
 
 def test_the_stack_keeps_postgresql_external():

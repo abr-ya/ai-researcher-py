@@ -47,3 +47,6 @@ htmlcov/
 .direnv/
 .DS_Store
 Thumbs.db
+
+# Release state of ops/deploy.sh (lock, state file, deploy log) stays out of the repository
+.deploy/

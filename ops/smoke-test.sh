@@ -2,11 +2,16 @@
 # Smoke test of a deployed AI Researcher API.
 #
 #   BASE=https://31.187.73.201.sslip.io ENV_FILE=/opt/ai-researcher/.env ./smoke-test.sh
+#   ./smoke-test.sh --release     only the release gate: the API, TLS and container health
 #   ./smoke-test.sh --full        also kills the container and runs the renewal dry run
 #
 # Every check prints PASS or FAIL, a report is written next to the script, and the exit
 # code is 1 when anything failed. The API key is read from ENV_FILE (or API_KEY) and is
-# never printed: the log checks count occurrences instead of showing them.
+# never printed: the log checks count occurrences instead of showing them. `--release`
+# is the release path's bounded gate (ops/deploy.sh): it verifies what a new image must
+# prove — the public API over HTTPS, the redirect, the certificate and the container —
+# and leaves the maintenance checks (deployed commit, proxy log, certbot timer, disk)
+# to the ordinary runbook invocation.
 set -uo pipefail
 
 BASE="${BASE:-https://31.187.73.201.sslip.io}"
@@ -14,7 +19,11 @@ ENV_FILE="${ENV_FILE:-/opt/ai-researcher/.env}"
 CONTAINER="${CONTAINER:-ai-researcher-api-1}"
 REPO="${REPO:-/opt/ai-researcher}"
 FULL=0
-[ "${1:-}" = "--full" ] && FULL=1
+RELEASE=0
+case "${1:-}" in
+  --full) FULL=1 ;;
+  --release) RELEASE=1 ;;
+esac
 
 HOSTNAME_=$(printf '%s' "$BASE" | sed -e 's#^https\?://##' -e 's#/.*##')
 REPORT="${REPORT:-$(dirname "$0")/smoke-report-$(date +%Y%m%d-%H%M%S).txt}"
@@ -114,7 +123,16 @@ else
   say "SKIP  certificate (openssl is not installed)"
 fi
 
-if [ -d "$REPO/.git" ]; then
+if [ "$RELEASE" = 1 ] && [ -n "$KEY" ]; then
+  # The release gate never needs sudo: the proxy-log check stays with the runbook run.
+  if docker logs "$CONTAINER" 2>&1 | grep -q -- "$KEY"; then
+    bad "no key in the container log" "the key appears in docker logs"
+  else
+    ok "no key in the container log"
+  fi
+fi
+
+if [ "$RELEASE" = 0 ] && [ -d "$REPO/.git" ]; then
   deployed=$(git -C "$REPO" rev-parse HEAD 2>/dev/null)
   origin=$(git -C "$REPO" rev-parse origin/master 2>/dev/null)
   if [ -n "$deployed" ] && [ "$deployed" = "$origin" ]; then
@@ -124,7 +142,7 @@ if [ -d "$REPO/.git" ]; then
   fi
 fi
 
-if [ -n "$KEY" ]; then
+if [ "$RELEASE" = 0 ] && [ -n "$KEY" ]; then
   if sudo -n true 2>/dev/null; then
     if sudo -n grep -q -- "$KEY" /var/log/nginx/access.log 2>/dev/null; then
       bad "no key in the proxy log" "the key appears in access.log"
@@ -134,11 +152,6 @@ if [ -n "$KEY" ]; then
   else
     say "SKIP  no key in the proxy log (sudo needs a password)"
   fi
-  if docker logs "$CONTAINER" 2>&1 | grep -q -- "$KEY"; then
-    bad "no key in the container log" "the key appears in docker logs"
-  else
-    ok "no key in the container log"
-  fi
 fi
 
 if command -v docker >/dev/null 2>&1; then
@@ -146,10 +159,12 @@ if command -v docker >/dev/null 2>&1; then
   [ "$health" = healthy ] && ok "container is healthy" || bad "container is healthy" "${health:-unknown}"
 fi
 
-if systemctl is-enabled --quiet certbot.timer 2>/dev/null && systemctl is-active --quiet certbot.timer 2>/dev/null; then
-  ok "certbot timer is scheduled" "$(systemctl list-timers certbot.timer --no-pager 2>/dev/null | sed -n 2p | tr -s ' ')"
-else
-  bad "certbot timer is scheduled" "certbot.timer is not enabled and active"
+if [ "$RELEASE" = 0 ]; then
+  if systemctl is-enabled --quiet certbot.timer 2>/dev/null && systemctl is-active --quiet certbot.timer 2>/dev/null; then
+    ok "certbot timer is scheduled" "$(systemctl list-timers certbot.timer --no-pager 2>/dev/null | sed -n 2p | tr -s ' ')"
+  else
+    bad "certbot timer is scheduled" "certbot.timer is not enabled and active"
+  fi
 fi
 
 if [ "$FULL" = 1 ]; then
