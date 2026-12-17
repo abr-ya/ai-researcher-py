@@ -34,7 +34,7 @@ container never serves on a schema it was not released against.
 
 ## 1. SSH access and the deploy user (**operator**)
 
-On the workstation, create the key pair for this server:
+On a new workstation, create the key pair for this server:
 
 ```bash
 ssh-keygen -t ed25519 -C ai-researcher-vps -f ~/.ssh/ai-researcher-vps
@@ -54,6 +54,13 @@ Install the public key for `deploy`, then verify a key login:
 ssh-copy-id -i ~/.ssh/ai-researcher-vps.pub deploy@31.187.73.201
 ssh -i ~/.ssh/ai-researcher-vps deploy@31.187.73.201 id
 ```
+
+Operator note (2026-12-17): the current Linux Mint 21.3 workstation already has
+`~/.ssh/id_ed25519` from earlier work on this shared host and a matching `known_hosts`
+entry. `ssh -o BatchMode=yes -o StrictHostKeyChecking=yes deploy@31.187.73.201 id`
+succeeded as `deploy`; this workstation can use that existing key. The dedicated
+`ai-researcher-vps` key procedure above was used for the initial Windows 11 setup,
+according to the operator; its key path on that machine was not rechecked here.
 
 The key is for routine operation. This host is **shared with other projects** and reached from
 several machines, so its authentication policy stays exactly as it is: no password switch, no
