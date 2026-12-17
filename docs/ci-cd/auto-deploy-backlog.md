@@ -11,7 +11,7 @@ replacement is verified. Change IDs are provisional: check the taken IDs and nam
 `AGENTS.md` and `openspec/backlog.md` before creating each one. Do not create all changes upfront.
 Note (2026-12-15): `ops-001`, `ops-002` and `ops-006-custom-domain-https` are already taken in the
 backlog, and the MVP 0.2 plan names `ops-003`…`ops-005`; this plan therefore proposes
-`ops-007`…`ops-012`.
+`ops-007`…`ops-013`.
 
 ## Change map
 
@@ -21,12 +21,15 @@ backlog, and the MVP 0.2 plan names `ops-003`…`ops-005`; this plan therefore p
 | ops-008-container-publishing | Audited publishing workflow | 007 | 1.5–2 h |
 | ops-009-image-deployment | First GHCR audit and tested manual digest deploy path | 008 | 2.5–3.5 h |
 | ops-010-first-live-image-release | First successful production cutover and timing baseline | 009 | 1–2 h plus operator window |
-| ops-011-auto-deployment | Restricted GitHub access and automatic release | 010 | 2–4 h |
-| ops-012-release-verification | Repeated release, recovery checks and operations docs | 011 | 2–3.5 h |
+| ops-011-auto-deployment | Restricted GitHub access and tested automatic release path before merge | 010 | 4–6 h |
+| ops-012-first-automatic-release | First merged-workflow production release and automatic timing baseline | 011 | 1–2 h plus operator window |
+| ops-013-release-verification | Repeated release, recovery checks and operations docs | 012 | 2–3.5 h |
 
-The first four changes are complete. Remaining estimates are provisional and exclude waiting on
-GitHub, a production maintenance window and unexpected VPS or database recovery work. Priority
-P1 for the initiative. Production rollback drills are separate from the first happy-path cutover.
+The first four changes are complete. The original Change 5 combined implementation before merge
+with a first automatic release that can only happen after merge. The latter is now Change 6; the
+extended checks are Change 7. Remaining estimates are provisional and exclude waiting on GitHub,
+a production maintenance window and unexpected VPS or database recovery work. Priority P1 for the
+initiative. Production rollback drills are separate from the first happy-path cutover.
 
 ## Change 1 — ops-007-release-preparation
 
@@ -110,7 +113,7 @@ P1 for the initiative. Production rollback drills are separate from the first ha
 rollback and retention pass the short disposable core gate (same-schema success, migration
 failure with the old service still running, compatible rollback after readiness or HTTPS
 failure, and image retention). Focused tests cover rejection, state and interruption.
-The extended fault matrix moves to Change 6. Production keeps its current image.
+The extended fault matrix moves to Change 7. Production keeps its current image.
 Archive before merge; the first live digest cutover is the opening gate of Change 4.
 
 ## Change 4 — ops-010-first-live-image-release
@@ -145,22 +148,36 @@ measurements and recovery state are recorded. No GitHub deployment credential is
       to the VPS with bounded timeout and non-cancelling serialization. Check that `master` is
       still current and retain the server lock. Report the deploy result, final smoke time and
       elapsed time from the triggering `master` CI run's `created_at` to verified production.
-- [ ] **5.4 First automatic release.** Verify a successful `master` push reaches HTTPS with the
-      same SHA/digest; a PR or failed CI deploys nothing. Record the first automatic timing
-      baseline. If the run fails, diagnose and recover before marking the change complete.
+- [ ] **5.4 Pre-merge gate.** Test the restricted key, identity/stale-SHA rejection, serialized
+      release path and workflow result against a disposable target. Confirm a PR or failed CI
+      cannot access the deployment key or start deployment. Record results before archive.
 
-**Gate:** the first controlled automatic release succeeds with restricted production access.
+**Gate:** restricted production access and the automatic path are configured and tested before
+archive and merge. The live service remains on its current digest until Change 6.
 
-## Change 6 — ops-012-release-verification
+## Change 6 — ops-012-first-automatic-release
 
-- [ ] **6.1 Repeatability.** Verify another release and a safe rerun, comparing build, registry
+- [ ] **6.1 First automatic release.** After `ops-011` merges, verify the successful `master`
+      CI run publishes and automatically deploys the same SHA/digest. Confirm the running image,
+      readiness and external HTTPS smoke; record the deploy result, VPS pull and final smoke time.
+      If the run fails, diagnose and recover before completing this change.
+- [ ] **6.2 Baseline and exclusions.** Record build, registry push, VPS pull and
+      CI-created-to-verified-production durations for the first successful automatic release.
+      Confirm PR and failed-CI runs deploy nothing using workflow evidence and contract checks.
+
+**Gate:** the first controlled automatic production release succeeds with restricted access and
+its timing baseline is recorded. Archive before merge; the next master push enters Change 7.
+
+## Change 7 — ops-013-release-verification
+
+- [ ] **7.1 Repeatability.** Verify another release and a safe rerun, comparing build, registry
       push, VPS pull and CI-created-to-smoke durations with the first automatic baseline.
-- [ ] **6.2 Recovery checks.** Exercise rollback and failure paths in a disposable or staging
+- [ ] **7.2 Recovery checks.** Exercise rollback and failure paths in a disposable or staging
       environment, including stale SHA, unavailable pull/SSH, migration or smoke failure,
       interruption and rollback failure. Do not induce a production outage for a drill. Record
       a result matrix and any remaining limits; the rare extended multi-image matrix can be
       tracked separately if it would delay the primary release gate.
-- [ ] **6.3 Operations closure.** Document key rotation, manual release and emergency recovery,
+- [ ] **7.3 Operations closure.** Document key rotation, manual release and emergency recovery,
       update `AGENTS.md` and the runbook, validate specs and archive the change after checks pass.
       A GitHub manual dispatch interface is optional follow-up work; `ops/deploy.sh` remains the
       emergency manual path.
@@ -213,4 +230,4 @@ the OpenSpec archive.
 The `ops-007` design settled GHCR visibility, acceptable downtime, SSH direction, migration
 strategy and environment separation. `ops-008` implements the publisher and its local checks;
 `ops-009` audited the first live publish and visibility. Estimates for
-`ops-011`…`ops-012` remain provisional.
+`ops-011`…`ops-013` remain provisional.
