@@ -354,6 +354,43 @@ def test_cached_pull_is_reported(fake_release):
     assert record["digest"] == DIGEST
 
 
+def _host_release_result(result: subprocess.CompletedProcess[str]) -> dict:
+    lines = [
+        line.split("=", 1)[1]
+        for line in result.stdout.splitlines()
+        if line.startswith("HOST_RELEASE_RESULT=")
+    ]
+    assert lines
+    return json.loads(lines[-1])
+
+
+def test_host_release_result_is_emitted_on_stdout(fake_release):
+    env, _ = fake_release
+    result = run_release(env, DIGEST)
+
+    assert result.returncode == 0, result.stderr
+    record = _host_release_result(result)
+    assert record["result"] == "success"
+    assert record["digest"] == DIGEST
+    assert record["pull_result"] == "cached"
+    assert record["migration_result"] == "already-at-head"
+    assert record["smoke_finished_utc"].endswith("Z")
+
+
+def test_host_release_result_reports_a_failed_release_after_rollback(fake_release):
+    env, fake_root = fake_release
+    env["FAKE_CANDIDATE_UNREADY"] = "1"
+
+    result = run_release(env, DIGEST)
+
+    assert result.returncode != 0
+    assert (fake_root / "running_id").read_text() == SOURCE_ID
+    record = _host_release_result(result)
+    assert record["result"] == "failed"
+    assert record["rollback"] == "restored"
+    assert "smoke_finished_utc" not in record
+
+
 def test_external_smoke_failure_is_recorded(fake_release):
     env, fake_root = fake_release
     env["FAKE_SMOKE_FAIL"] = "1"

@@ -98,6 +98,11 @@ def test_the_deploy_log_records_real_key_value_fields():
     assert "partition(\"=\")" in DEPLOY
 
 
+def test_the_host_release_result_is_emitted_for_the_deploy_job():
+    assert 'print("HOST_RELEASE_RESULT=" + line)' in DEPLOY
+    assert '"smoke_finished_utc=$SMOKE_FINISHED_UTC"' in DEPLOY
+
+
 def test_retention_never_prunes_globally_on_the_shared_host():
     assert "image prune" not in DEPLOY
     assert "system prune" not in DEPLOY

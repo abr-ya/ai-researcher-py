@@ -93,9 +93,10 @@ Confirm that:
 - `DEPLOY_HOST` and `DEPLOY_USER` are Environment variables;
 - `.github/workflows/ci.yml` does not reference the `production` Environment or deployment
   secrets;
-- the existing image-publication job does not reference the `production` Environment or
-  deployment secrets. The deployment job will be the only job allowed to use this
-  Environment when it is added in stage 3.
+- in `.github/workflows/release.yml`, the image-publication job does not reference the
+  `production` Environment or deployment secrets, and the `deploy` job is the only job that
+  declares `environment: production`; it reads `DEPLOY_SSH_KEY` and `DEPLOY_KNOWN_HOSTS`
+  from the Environment and `DEPLOY_HOST` / `DEPLOY_USER` from Environment variables.
 
 No secret, private key, public key, real IP address or workstation path belongs in this file
 or in repository history.
@@ -110,6 +111,8 @@ or in repository history.
 - [ ] Environment variable `DEPLOY_USER` saved as `github-deploy`.
 - [ ] No `DEPLOY_*` secret exists at repository level.
 - [ ] CI and publication jobs do not reference the `production` Environment.
+- [ ] The `deploy` job in `release.yml` is the only job using `environment: production` and
+      fails closed when a required Environment secret or variable is missing.
 
 ## Revocation
 

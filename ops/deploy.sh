@@ -38,6 +38,7 @@ HEALTH_WAIT="${DEPLOY_HEALTH_WAIT:-90}"
 SMOKE_TIMEOUT="${DEPLOY_SMOKE_TIMEOUT:-180}"
 MIN_FREE_MB="${DEPLOY_MIN_FREE_MB:-800}"
 BASE_URL="${BASE:-https://31.187.73.201.sslip.io}"
+SMOKE_FINISHED_UTC=''
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 STATE_FILE="$STATE_DIR/release-state.json"
@@ -95,15 +96,17 @@ os.chmod(tmp, 0o600)
 os.replace(tmp, path)
 PY
 }
-log_release() { # log_release key=value... -> one JSON line in the deploy log
+log_release() { # log_release key=value... -> one JSON line in the deploy log and on stdout
   python3 - "$DEPLOY_LOG" "$@" <<'PY'
 import json, sys
 record = {}
 for arg in sys.argv[2:]:  # callers pass ready key=value words, not alternating pairs
     key, _, value = arg.partition("=")
     record[key] = value
+line = json.dumps(record)
 with open(sys.argv[1], "a") as f:
-    f.write(json.dumps(record) + "\n")
+    f.write(line + "\n")
+print("HOST_RELEASE_RESULT=" + line)
 PY
 }
 free_mb() { df -B M --output=avail . | tail -1 | tr -dc '0-9'; }
@@ -442,6 +445,7 @@ note "container health: healthy after $(elapsed "$HEALTH_START" "$(now_mono)")"
 
 SMOKE_START="$(now_mono)"
 smoke_release || { fail_after_up; die "the release smoke test failed; see the rollback record above"; }
+SMOKE_FINISHED_UTC="$(now_utc)"
 note "release smoke: passed after $(elapsed "$SMOKE_START" "$(now_mono)")"
 
 # ---------------------------------------------------------------- finalize
@@ -470,6 +474,7 @@ log_release "utc=$(now_utc)" "digest=$TARGET" "result=success" \
   "migration_seconds=$MIGRATION_SECONDS" "migration_result=$MIGRATION_RESULT" \
   "health_seconds=$(elapsed "$HEALTH_START" "$(now_mono)")" \
   "smoke_seconds=$(elapsed "$SMOKE_START" "$(now_mono)")" \
+  "smoke_finished_utc=$SMOKE_FINISHED_UTC" \
   "disk_free_mb_before=$DISK_BEFORE" "disk_free_mb_after=$DISK_AFTER"
 echo "deploy: RELEASE SUCCESSFUL — $TARGET serves, previous ${OLD_REF:-<none>} is retained for rollback"
 echo "deploy: disk ${DISK_BEFORE} -> ${DISK_AFTER} MB free"

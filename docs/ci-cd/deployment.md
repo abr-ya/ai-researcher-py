@@ -473,6 +473,86 @@ retrying the trigger. To revoke the automation, remove the `github-deploy` line 
 `authorized_keys` and delete the `production` Environment secret; the running service and the
 manual release path are untouched by that removal.
 
+### 8d. Automatic release path
+
+The automated path is `.github/workflows/release.yml` (named `Publish image`). It runs only
+on a completed `CI` `workflow_run` for a push to `master` and repeats the verified-master
+gate in both jobs:
+
+- `publish` builds and publishes `ghcr.io/${GITHUB_REPOSITORY,,}:<sha>`, records the
+  immutable digest and build/publication metrics as job outputs, and never receives the
+  deployment credential.
+- `deploy` needs `publish`, runs only when the publication succeeded for that exact
+  `master` push, and declares `environment: production`. It has read-only Actions
+  permission, a 15-minute timeout, and the repository-wide `production` concurrency group
+  with `cancel-in-progress: false`; overlapping runs are serialized and never cancelled.
+  It reads the dedicated key and verified `known_hosts` from Environment secrets
+  `DEPLOY_SSH_KEY` / `DEPLOY_KNOWN_HOSTS` and the target from Environment variables
+  `DEPLOY_HOST` / `DEPLOY_USER`, writes the key and known_hosts with mode `600` into the
+  runner temp directory with cleanup on exit, and invokes `ssh` with
+  `StrictHostKeyChecking=yes`, `UserKnownHostsFile` pointing only at the verified file,
+  `GlobalKnownHostsFile=/dev/null`, `BatchMode=yes`, `IdentitiesOnly=yes`,
+  `UpdateHostKeys=no`, and a bounded `timeout`. The single remote argument is
+  `"<verified sha> <published digest>"`, validated locally as the lowercase 40-hex head SHA
+  and the exact project GHCR digest before connecting.
+
+The wrapper accepts that request, updates the checkout to the current remote `master` under
+the host release lock, and hands the lock to `ops/deploy.sh` (no `--rollback-compatible`).
+The guarded script pulls the digest, checks the candidate's
+`org.opencontainers.image.revision` label, migrates only with compatibility proof, switches,
+verifies bounded readiness and external HTTPS smoke, and rolls back only when compatible.
+The automatic path keeps every existing failure and conditional-rollback rule.
+
+`ops/deploy.sh` appends a JSON record to `.deploy/deploy-log.jsonl` and emits the same record
+on stdout as `HOST_RELEASE_RESULT=<json>` (including digest, result, pull seconds and cache
+status, migration/health/smoke timings, rollback and `smoke_finished_utc` on success). The
+deploy job captures bounded SSH output, validates the structured host result against the
+requested digest, and an `always()` summary step writes the GitHub run summary: SHA, digest,
+UTC timestamps, publish/build times, VPS pull timing and cache status, migration and smoke
+results, and on success the elapsed seconds from the triggering CI run's `created_at` to the
+external HTTPS smoke completion. A failed stage or a successful rollback remains a failed
+job and the summary has no successful end-to-end duration.
+
+**Environment configuration (already configured, see also
+[`release-trigger-github-environment.md`](release-trigger-github-environment.md)):**
+
+- Environment name: `production`;
+- deployment branch restriction: selected branch `master` only;
+- Environment secrets: `DEPLOY_SSH_KEY`, `DEPLOY_KNOWN_HOSTS`;
+- Environment variables: `DEPLOY_HOST`, `DEPLOY_USER=github-deploy`;
+- no repository-level `DEPLOY_*` secrets; CI and `publish` never see the deployment
+  credential.
+
+**Observing an automatic release:** in GitHub open **Actions → Publish image**, select the
+run for the `master` push, and read the `deploy` job summary (`Report deployment`). On the
+VPS, alongside the state and log:
+
+```bash
+tail -1 /opt/ai-researcher/.deploy/deploy-log.jsonl
+cat /opt/ai-researcher/.deploy/release-state.json
+```
+
+The live service remains on its current digest during `ops-011`; the first live automatic
+release and timing baseline belong to `ops-012`.
+
+**Revocation, rotation and recovery:**
+
+- To disable the automatic credential from GitHub, delete `DEPLOY_SSH_KEY` and
+  `DEPLOY_KNOWN_HOSTS` from the `production` Environment (and remove/disable the
+  Environment if desired). The running service and manual §8 route are unchanged.
+- To rotate the server key, generate a new dedicated key locally, replace the single
+  `restrict,command=...` line in `/home/github-deploy/.ssh/authorized_keys` with the new
+  public key (same owner/mode), update the `DEPLOY_SSH_KEY` secret, and verify a stale-SHA
+  rejection before removing the old key. Re-verify `DEPLOY_KNOWN_HOSTS` over the trusted
+  operator connection if the host key changes.
+- If an automatic release fails, use the job summary and `deploy-log.jsonl` to identify the
+  stage and rollback state, then recover manually with the digest route in §8. A checkout
+  that is dirty or diverged must be fixed to a clean `master` before the trigger can retry.
+  If the automatic path stops at the migration compatibility gate, prove the old image
+  serves with the new schema on the Neon `dev` branch and rerun the manual release with
+  `--rollback-compatible`; automation never manufactures that proof. A failed rollback is
+  recovered manually from the recorded state and log.
+
 ## 9. Database environments
 
 One Neon project, two branches:

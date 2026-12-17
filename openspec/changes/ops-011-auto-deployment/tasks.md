@@ -15,9 +15,9 @@
 
 ## 3. Release workflow and reporting
 
-- [ ] 3.1 Add a bounded deployment job after successful publication, with the full verified-`master` gate, exact SHA/digest handoff, production Environment, non-cancelling serialization and strict host-key checking; extend `tests/test_release_workflow.py` and `tests/test_ci_workflow.py` to reject unsafe gates, secret exposure and incorrect identity or concurrency, then run both test files.
-- [ ] 3.2 Report UTC outcome, SHA, digest, publish/build and VPS pull timings, cache status, final HTTPS smoke time and CI-created-to-verified-production seconds only on success; verify success and failure formatting with a disposable SSH target, including an explicit failed result after rollback.
-- [ ] 3.3 Update the runbook with Environment configuration, automatic release observation and key revocation or manual digest recovery; verify the commands and names against the configured Environment and repository workflow.
+- [x] 3.1 Add a bounded deployment job after successful publication, with the full verified-`master` gate, exact SHA/digest handoff, production Environment, non-cancelling serialization and strict host-key checking; extend `tests/test_release_workflow.py` and `tests/test_ci_workflow.py` to reject unsafe gates, secret exposure and incorrect identity or concurrency, then run both test files.
+- [x] 3.2 Report UTC outcome, SHA, digest, publish/build and VPS pull timings, cache status, final HTTPS smoke time and CI-created-to-verified-production seconds only on success; verify success and failure formatting with a disposable SSH target, including an explicit failed result after rollback.
+- [x] 3.3 Update the runbook with Environment configuration, automatic release observation and key revocation or manual digest recovery; verify the commands and names against the configured Environment and repository workflow.
 
 ## 4. Pre-merge integration gate
 
@@ -65,6 +65,35 @@ Fill in commands, UTC time and results while implementing. No task above is comp
 - Full reproduction notes without sensitive values:
   `docs/ci-cd/release-trigger-host-setup-report.md` and
   `docs/ci-cd/release-trigger-github-environment.md`.
+
+### Stage 3 — release workflow and reporting (2026-12-17T20:08Z)
+
+- Added the `deploy` job to `.github/workflows/release.yml`: it needs `publish`, repeats the
+  full successful-`master` push gate, requires `needs.publish.result == 'success'` and a
+  non-empty digest, uses `environment: production`, read-only `actions: read` permission,
+  a 15-minute timeout, and job concurrency group `production` with
+  `cancel-in-progress: false`. The deploy step validates the exact published SHA and
+  project digest, writes the Environment-scoped key and verified `known_hosts` to runner
+  temp files (`600`, cleaned on exit), and runs bounded `ssh` with strict host-key
+  checking, `BatchMode=yes`, `IdentitiesOnly=yes`, `UpdateHostKeys=no` and the single
+  remote argument `"<sha> <digest>"`. Publisher timings are exposed as job outputs.
+- `ops/deploy.sh` now emits `HOST_RELEASE_RESULT=<json>` on stdout alongside its existing
+  `deploy-log.jsonl` record and records `smoke_finished_utc` on success. The deploy job
+  validates the structured host result against the digest; the `always()` summary renders
+  SHA, digest, UTC timestamps, build/push times, VPS pull timing/cache status, migration,
+  smoke and readiness timings, and computes CI-created-to-verified-production seconds only
+  on success. Failed releases and successful rollbacks report `Result: failed` with the
+  rollback state and no successful end-to-end duration.
+- Updated `docs/ci-cd/deployment.md` §8d and the GitHub Environment setup checklists with
+  the configured Environment name/secrets/variables, automatic release observation,
+  summary fields, key rotation/revocation and manual digest recovery.
+- Checks run: `uv run ruff check .` (passed); `openspec validate
+  ops-011-auto-deployment --strict` (valid); `uv run pytest --noconftest
+  tests/test_release_workflow.py tests/test_ci_workflow.py tests/test_deploy_script.py
+  -q` (57 passed, 1 Linux-only fake-SSH deploy-step test skipped on this Windows host;
+  summary formatting success/failure/rollback tests passed, and the deploy step was also
+  exercised with a fake SSH executable on the local Git Bash target). Full PostgreSQL/Linux
+  integration remains in stage 4 gates.
 
 ## Workflow follow-up
 

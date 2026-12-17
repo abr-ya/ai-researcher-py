@@ -1,6 +1,9 @@
 """Publishing must preserve the tested commit's identity and keep images public-safe."""
 
+import json
+import os
 import subprocess
+import sys
 from copy import deepcopy
 from pathlib import Path
 
@@ -12,6 +15,13 @@ RELEASE = yaml.safe_load((ROOT / ".github/workflows/release.yml").read_text())
 JOB = RELEASE["jobs"]["publish"]
 STEPS = {step["id"]: step for step in JOB["steps"] if "id" in step}
 RUNS = "\n".join(step["run"] for step in JOB["steps"] if "run" in step)
+DEPLOY_JOB = RELEASE["jobs"]["deploy"]
+DEPLOY_STEPS = {step["id"]: step for step in DEPLOY_JOB["steps"] if "id" in step}
+DEPLOY_REPORT = next(
+    step for step in DEPLOY_JOB["steps"] if step.get("name") == "Report deployment"
+)
+SHA = "a" * 40
+DIGEST = "ghcr.io/abr-ya/ai-researcher-py@sha256:" + "b" * 64
 
 
 def _assert_publish_gate(workflow: dict) -> None:
@@ -104,6 +114,460 @@ def test_every_run_reports_completed_timings_without_false_success():
 
 
 def test_every_run_script_has_valid_bash_syntax():
-    for step in JOB["steps"]:
-        if "run" in step:
-            subprocess.run(["bash", "-n"], input=step["run"], text=True, check=True)
+    for job in RELEASE["jobs"].values():
+        for step in job["steps"]:
+            if "run" in step:
+                subprocess.run(["bash", "-n"], input=step["run"], text=True, check=True)
+
+
+def test_every_embedded_python_block_compiles():
+    for job_name, job in RELEASE["jobs"].items():
+        for step in job["steps"]:
+            run = step.get("run", "")
+            if "<<'PY'\n" not in run:
+                continue
+            body = run.split("<<'PY'\n", 1)[1].split("\nPY", 1)[0]
+            compile(body, f"{job_name}:{step.get('name')}", "exec")
+
+
+def _assert_deploy_gate(workflow: dict) -> None:
+    condition = workflow["jobs"]["deploy"]["if"]
+    for clause in (
+        "github.event.workflow_run.conclusion == 'success'",
+        "github.event.workflow_run.event == 'push'",
+        "github.event.workflow_run.head_branch == 'master'",
+        "github.event.workflow_run.head_repository.full_name == github.repository",
+        "needs.publish.result == 'success'",
+        "needs.publish.outputs.digest != ''",
+    ):
+        assert clause in condition
+    assert "||" not in condition
+
+
+def _assert_deploy_contract(workflow: dict) -> None:
+    _assert_deploy_gate(workflow)
+    job = workflow["jobs"]["deploy"]
+    assert job["needs"] == "publish"
+    assert job["environment"] == "production"
+    assert job["permissions"] == {"actions": "read"}
+    assert job["timeout-minutes"] > 0
+    assert job["concurrency"] == {
+        "group": "production",
+        "cancel-in-progress": False,
+    }
+    for name, other in workflow["jobs"].items():
+        if name != "deploy":
+            assert "secrets." not in yaml.safe_dump(other)
+
+
+def test_deploy_job_is_gated_and_serialized_in_the_production_environment():
+    _assert_deploy_contract(RELEASE)
+
+
+@pytest.mark.parametrize(
+    "mutate",
+    [
+        lambda workflow: workflow["jobs"]["deploy"].__setitem__("environment", "dev"),
+        lambda workflow: workflow["jobs"]["deploy"].__setitem__("needs", []),
+        lambda workflow: workflow["jobs"]["deploy"].__setitem__(
+            "permissions", {"packages": "write"}
+        ),
+        lambda workflow: workflow["jobs"]["deploy"]["concurrency"].__setitem__(
+            "cancel-in-progress", True
+        ),
+        lambda workflow: workflow["jobs"]["deploy"]["concurrency"].__setitem__(
+            "group", "production-${{ github.event.workflow_run.head_sha }}"
+        ),
+        lambda workflow: workflow["jobs"]["publish"]["steps"][-1]["env"].__setitem__(
+            "DEPLOY", "${{ secrets.DEPLOY_SSH_KEY }}"
+        ),
+    ],
+)
+def test_deploy_contract_rejects_unsafe_environment_concurrency_or_secret_exposure(mutate):
+    unsafe = deepcopy(RELEASE)
+    mutate(unsafe)
+
+    with pytest.raises(AssertionError):
+        _assert_deploy_contract(unsafe)
+
+
+@pytest.mark.parametrize(
+    ("replacement", "unsafe_clause"),
+    [
+        ("failure", "needs.publish.result == 'success'"),
+        ("pull_request", "needs.publish.result == 'success'"),
+    ],
+)
+def test_deploy_gate_rejects_unsafe_conditions(replacement: str, unsafe_clause: str):
+    unsafe = deepcopy(RELEASE)
+    condition = unsafe["jobs"]["deploy"]["if"]
+    unsafe["jobs"]["deploy"]["if"] = condition.replace(
+        "github.event.workflow_run.event == 'push'",
+        f"github.event.workflow_run.event == '{replacement}' && 'unused' == 'push'",
+    )
+    assert unsafe_clause in condition
+    with pytest.raises(AssertionError):
+        _assert_deploy_gate(unsafe)
+
+
+def test_deploy_job_rejects_missing_publication_result_or_digest():
+    unsafe = deepcopy(RELEASE)
+    condition = unsafe["jobs"]["deploy"]["if"]
+    unsafe["jobs"]["deploy"]["if"] = condition.replace(
+        "&& needs.publish.result == 'success'", ""
+    )
+    with pytest.raises(AssertionError):
+        _assert_deploy_gate(unsafe)
+
+
+def test_publisher_metrics_are_job_outputs_for_the_deploy_summary():
+    assert JOB["outputs"]["started_utc"] == "${{ steps.start.outputs.utc }}"
+    assert JOB["outputs"]["finished_utc"] == "${{ steps.report.outputs.finished_utc }}"
+    assert JOB["outputs"]["build_seconds"] == "${{ steps.build.outputs.seconds }}"
+    assert JOB["outputs"]["publish_seconds"] == "${{ steps.publish.outputs.seconds }}"
+    assert JOB["outputs"]["cached_steps"] == "${{ steps.build.outputs.cached_steps }}"
+    assert JOB["outputs"]["image_bytes"] == "${{ steps.build.outputs.bytes }}"
+    assert STEPS["report"]["id"] == "report"
+    assert 'echo "finished_utc=$finished_utc" >> "$GITHUB_OUTPUT"' in STEPS["report"]["run"]
+
+
+def test_deploy_job_uses_only_environment_scoped_credentials():
+    deploy_text = yaml.safe_dump(DEPLOY_JOB)
+    assert "DEPLOY_SSH_KEY" in deploy_text
+    assert "DEPLOY_KNOWN_HOSTS" in deploy_text
+    assert "secrets.DEPLOY_SSH_KEY" in DEPLOY_STEPS["deploy"]["env"]["DEPLOY_SSH_KEY"]
+    assert "secrets.DEPLOY_KNOWN_HOSTS" in DEPLOY_STEPS["deploy"]["env"]["DEPLOY_KNOWN_HOSTS"]
+    assert DEPLOY_STEPS["deploy"]["env"]["DEPLOY_HOST"] == "${{ vars.DEPLOY_HOST }}"
+    assert DEPLOY_STEPS["deploy"]["env"]["DEPLOY_USER"] == "${{ vars.DEPLOY_USER }}"
+    for name, job in RELEASE["jobs"].items():
+        if name == "deploy":
+            continue
+        assert "secrets." not in yaml.safe_dump(job)
+        assert "DEPLOY_SSH_KEY" not in yaml.safe_dump(job)
+        assert "DEPLOY_KNOWN_HOSTS" not in yaml.safe_dump(job)
+        assert "environment" not in job
+    assert "secrets." not in yaml.safe_dump(DEPLOY_REPORT)
+    assert "DEPLOY_SSH_KEY" not in yaml.safe_dump(DEPLOY_REPORT)
+    assert "DEPLOY_KNOWN_HOSTS" not in yaml.safe_dump(DEPLOY_REPORT)
+
+
+def test_deploy_transfers_exact_identity_with_strict_host_verification():
+    deploy = DEPLOY_STEPS["deploy"]
+    env = deploy["env"]
+    assert env["SHA"] == "${{ github.event.workflow_run.head_sha }}"
+    assert env["PUBLISHED_SHA"] == "${{ needs.publish.outputs.sha }}"
+    assert env["DIGEST"] == "${{ needs.publish.outputs.digest }}"
+    run = deploy["run"]
+    assert '[ "$SHA" = "$PUBLISHED_SHA" ]' in run
+    assert "^[0-9a-f]{40}$" in run
+    assert 'ghcr.io/${GITHUB_REPOSITORY,,}' in run
+    assert "sha256:*" in run
+    assert "timeout --signal=TERM --kill-after=20s 600" in run
+    for option in (
+        "IdentitiesOnly=yes",
+        "BatchMode=yes",
+        "PasswordAuthentication=no",
+        "KbdInteractiveAuthentication=no",
+        "StrictHostKeyChecking=yes",
+        'UserKnownHostsFile="$ssh_dir/known_hosts"',
+        "GlobalKnownHostsFile=/dev/null",
+        "UpdateHostKeys=no",
+    ):
+        assert option in run
+    assert '"$DEPLOY_USER@$DEPLOY_HOST" "$SHA $DIGEST"' in run
+    assert 'trap cleanup EXIT' in run
+    assert 'HOST_RELEASE_RESULT=' in run
+    assert 'record.get("digest") != expected_digest' in run
+    assert 'result not in ("success", "already-current")' in run
+    assert 'smoke_finished_utc' in run
+
+
+def _deploy_report_script() -> str:
+    run = DEPLOY_REPORT["run"]
+    marker = "python3 - <<'PY'\n"
+    start = run.index(marker) + len(marker)
+    end = run.index("\nPY", start)
+    return run[start:end]
+
+
+def _run_deploy_report(
+    tmp_path: Path,
+    record: dict | None,
+    deploy_log: Path | None = None,
+    **overrides: str,
+):
+    log = deploy_log or (tmp_path / "deploy.log")
+    if record is not None and deploy_log is None:
+        log.write_text(
+            "release-trigger: checkout updated\n"
+            "HOST_RELEASE_RESULT=" + json.dumps(record) + "\n",
+            encoding="utf-8",
+        )
+    summary = tmp_path / "summary.md"
+    env = os.environ.copy()
+    env.update(
+        {
+            "SHA": SHA,
+            "DIGEST": DIGEST,
+            "CI_CREATED_AT": "2026-12-17T10:00:00Z",
+            "PUBLISH_RESULT": "success",
+            "PUBLISH_STARTED_UTC": "2026-12-17T09:58:00Z",
+            "PUBLISH_FINISHED_UTC": "2026-12-17T09:59:00Z",
+            "BUILD_SECONDS": "45",
+            "PUBLISH_SECONDS": "8",
+            "CACHED_STEPS": "3",
+            "IMAGE_BYTES": "123456",
+            "DEPLOY_OUTCOME": "success",
+            "DEPLOY_EXIT_CODE": "0",
+            "DEPLOY_STARTED_UTC": "2026-12-17T09:59:05Z",
+            "DEPLOY_FINISHED_UTC": "2026-12-17T10:00:25Z",
+            "DEPLOY_LOG": str(log),
+            "GITHUB_STEP_SUMMARY": str(summary),
+        }
+    )
+    env.update(overrides)
+    result = subprocess.run(
+        [sys.executable, "-c", _deploy_report_script()],
+        env=env,
+        text=True,
+        capture_output=True,
+        check=False,
+        timeout=30,
+    )
+    assert result.returncode == 0, result.stderr
+    return summary.read_text(encoding="utf-8")
+
+
+def test_deploy_report_renders_success_with_pull_cache_smoke_and_elapsed(tmp_path):
+    record = {
+        "utc": "2026-12-17T10:00:20Z",
+        "digest": DIGEST,
+        "result": "success",
+        "pull_seconds": "3.2s",
+        "pull_result": "downloaded",
+        "migration_seconds": "0.0s",
+        "migration_result": "already-at-head",
+        "health_seconds": "1.4s",
+        "smoke_seconds": "2.1s",
+        "smoke_finished_utc": "2026-12-17T10:00:20Z",
+    }
+
+    summary = _run_deploy_report(tmp_path, record)
+
+    assert "## Production deployment" in summary
+    assert f"- Commit: `{SHA}`" in summary
+    assert f"- Digest: `{DIGEST}`" in summary
+    assert "- Build: 45 s" in summary
+    assert "- Registry push: 8 s" in summary
+    assert "- VPS pull: 3.2s (downloaded)" in summary
+    assert "- Migration: already-at-head (0.0s)" in summary
+    assert "- External HTTPS smoke: 2.1s" in summary
+    assert "- Result: success" in summary
+    assert "- CI-created-to-verified-production: 20 s" in summary
+    assert "failed" not in summary.lower()
+
+
+def test_deploy_report_keeps_rollback_failure_visible_without_success_duration(tmp_path):
+    record = {
+        "utc": "2026-12-17T10:00:20Z",
+        "digest": DIGEST,
+        "result": "failed",
+        "rollback": "restored",
+        "stage": "verification",
+    }
+
+    summary = _run_deploy_report(
+        tmp_path,
+        record,
+        DEPLOY_OUTCOME="failure",
+        DEPLOY_EXIT_CODE="1",
+    )
+
+    assert "- Result: failed (rollback: restored)" in summary
+    assert "- Rollback: restored" in summary
+    assert "- Failed stage: verification" in summary
+    assert "Result: success" not in summary
+    assert "CI-created-to-verified-production" not in summary
+
+
+def test_deploy_report_records_a_missing_host_result_as_failure(tmp_path):
+    summary = _run_deploy_report(
+        tmp_path,
+        None,
+        DEPLOY_OUTCOME="failure",
+        DEPLOY_EXIT_CODE="255",
+    )
+
+    assert "- Result: failed (exit code 255)" in summary
+    assert "- Host release result: unavailable" in summary
+    assert "Result: success" not in summary
+
+
+def _run_deploy_step_with_fake_ssh(
+    tmp_path: Path, host_output: str, exit_code: int
+) -> tuple[subprocess.CompletedProcess[str], dict[str, str], list[str], Path]:
+    bin_dir = tmp_path / "bin"
+    bin_dir.mkdir()
+    args_file = tmp_path / "ssh-args.txt"
+    output_file = tmp_path / "ssh-output.txt"
+    output_file.write_text(host_output, encoding="utf-8")
+    fake_ssh = bin_dir / "ssh"
+    fake_ssh.write_text(
+        "#!/usr/bin/env bash\n"
+        'printf "%s\\n" "$@" > "$FAKE_SSH_ARGS"\n'
+        'cat "$FAKE_SSH_OUTPUT"\n'
+        'exit "$FAKE_SSH_EXIT"\n',
+        encoding="utf-8",
+    )
+    fake_ssh.chmod(0o755)
+    github_output = tmp_path / "github-output"
+    env = os.environ.copy()
+    env.update(
+        {
+            "PATH": f"{bin_dir}{os.pathsep}{env['PATH']}",
+            "RUNNER_TEMP": str(tmp_path),
+            "GITHUB_OUTPUT": str(github_output),
+            "GITHUB_REPOSITORY": "abr-ya/ai-researcher-py",
+            "FAKE_SSH_ARGS": str(args_file),
+            "FAKE_SSH_OUTPUT": str(output_file),
+            "FAKE_SSH_EXIT": str(exit_code),
+            "SHA": SHA,
+            "PUBLISHED_SHA": SHA,
+            "DIGEST": DIGEST,
+            "DEPLOY_SSH_KEY": "fake-private-key-material\n",
+            "DEPLOY_KNOWN_HOSTS": "vps.example ssh-ed25519 fake\n",
+            "DEPLOY_HOST": "vps.example",
+            "DEPLOY_USER": "github-deploy",
+        }
+    )
+    result = subprocess.run(
+        ["bash", "-c", DEPLOY_STEPS["deploy"]["run"]],
+        env=env,
+        text=True,
+        capture_output=True,
+        check=False,
+        timeout=30,
+    )
+    outputs = {}
+    if github_output.exists():
+        for line in github_output.read_text(encoding="utf-8").splitlines():
+            key, _, value = line.partition("=")
+            outputs[key] = value
+    ssh_args = args_file.read_text(encoding="utf-8").splitlines() if args_file.exists() else []
+    return result, outputs, ssh_args, tmp_path / "deploy.log"
+
+
+@pytest.mark.skipif(sys.platform != "linux", reason="deploy job shell runs on Linux")
+def test_deploy_step_against_disposable_ssh_target_success_and_failure(tmp_path):
+    success_record = {
+        "utc": "2026-12-17T10:00:20Z",
+        "digest": DIGEST,
+        "result": "success",
+        "pull_seconds": "1.2s",
+        "pull_result": "cached",
+        "migration_result": "already-at-head",
+        "migration_seconds": "0.0s",
+        "smoke_seconds": "2.0s",
+        "smoke_finished_utc": "2026-12-17T10:00:20Z",
+    }
+    result, outputs, ssh_args, log = _run_deploy_step_with_fake_ssh(
+        tmp_path,
+        "release-trigger: checkout updated\n"
+        "HOST_RELEASE_RESULT="
+        + json.dumps(success_record)
+        + "\n",
+        0,
+    )
+    assert result.returncode == 0, result.stderr
+    assert outputs["exit_code"] == "0"
+    assert outputs["started_utc"].endswith("Z")
+    assert outputs["finished_utc"].endswith("Z")
+    assert "StrictHostKeyChecking=yes" in ssh_args
+    assert "GlobalKnownHostsFile=/dev/null" in ssh_args
+    assert f"{SHA} {DIGEST}" in ssh_args
+    assert not (tmp_path / "deploy-ssh").exists()
+    assert "HOST_RELEASE_RESULT=" in log.read_text(encoding="utf-8")
+    success_summary = _run_deploy_report(
+        tmp_path,
+        None,
+        deploy_log=log,
+        DEPLOY_OUTCOME="success",
+        DEPLOY_EXIT_CODE=outputs["exit_code"],
+        DEPLOY_STARTED_UTC=outputs["started_utc"],
+        DEPLOY_FINISHED_UTC=outputs["finished_utc"],
+    )
+    assert "- Result: success" in success_summary
+    assert "- VPS pull: 1.2s (cached)" in success_summary
+    assert "- CI-created-to-verified-production: 20 s" in success_summary
+
+    failure_dir = tmp_path / "failed"
+    failure_dir.mkdir()
+    failure_record = {
+        "utc": "2026-12-17T10:00:20Z",
+        "digest": DIGEST,
+        "result": "failed",
+        "rollback": "restored",
+        "stage": "verification",
+    }
+    failed, failed_outputs, _, failed_log = _run_deploy_step_with_fake_ssh(
+        failure_dir,
+        "HOST_RELEASE_RESULT=" + json.dumps(failure_record) + "\n",
+        1,
+    )
+    assert failed.returncode == 1
+    assert failed_outputs["exit_code"] == "1"
+    assert not (failure_dir / "deploy-ssh").exists()
+    failure_summary = _run_deploy_report(
+        failure_dir,
+        None,
+        deploy_log=failed_log,
+        DEPLOY_OUTCOME="failure",
+        DEPLOY_EXIT_CODE=failed_outputs["exit_code"],
+        DEPLOY_STARTED_UTC=failed_outputs["started_utc"],
+        DEPLOY_FINISHED_UTC=failed_outputs["finished_utc"],
+    )
+    assert "- Result: failed (rollback: restored)" in failure_summary
+    assert "CI-created-to-verified-production" not in failure_summary
+
+
+@pytest.mark.parametrize(
+    ("override", "message"),
+    [
+        (
+            {"DIGEST": "ghcr.io/someone-else/ai-researcher-py@sha256:" + "b" * 64},
+            "malformed or belongs to another repository",
+        ),
+        ({"PUBLISHED_SHA": "c" * 40}, "published SHA differs from the verified CI head"),
+        ({"DEPLOY_SSH_KEY": ""}, "production SSH secrets are missing"),
+    ],
+)
+def test_deploy_step_rejects_invalid_identity_or_missing_credentials(
+    override, message, tmp_path
+):
+    env = os.environ.copy()
+    env.update(
+        {
+            "RUNNER_TEMP": str(tmp_path),
+            "GITHUB_OUTPUT": str(tmp_path / "out"),
+            "GITHUB_REPOSITORY": "abr-ya/ai-researcher-py",
+            "SHA": SHA,
+            "PUBLISHED_SHA": SHA,
+            "DIGEST": DIGEST,
+            "DEPLOY_SSH_KEY": "fake-key",
+            "DEPLOY_KNOWN_HOSTS": "vps.example ssh-ed25519 fake",
+            "DEPLOY_HOST": "vps.example",
+            "DEPLOY_USER": "github-deploy",
+        }
+    )
+    env.update(override)
+    result = subprocess.run(
+        ["bash", "-c", DEPLOY_STEPS["deploy"]["run"]],
+        env=env,
+        text=True,
+        capture_output=True,
+        check=False,
+        timeout=30,
+    )
+    assert result.returncode != 0
+    assert message in result.stderr
+    assert not (tmp_path / "deploy-ssh").exists()

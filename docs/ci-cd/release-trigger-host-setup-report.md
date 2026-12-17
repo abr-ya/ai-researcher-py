@@ -288,8 +288,8 @@ Configure this in the repository's GitHub UI (or with an operator token):
 5. Add environment variable `DEPLOY_HOST` = `<vps-host>`.
 6. Add environment variable `DEPLOY_USER` = `github-deploy`.
 7. Confirm there are no repository-level copies of these deploy secrets, and that CI and the
-   image publication job do not declare `environment: production`. The deployment job added
-   in stage 3 will be the only job allowed to reference this Environment.
+   image publication job do not declare `environment: production`. The deployment job in
+   `release.yml` is the only job allowed to reference this Environment.
 
 Do not paste the private key into chat, the repository or the VPS. On the workstation used
 for this setup, the ready values for steps 3–4 are in
