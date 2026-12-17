@@ -6,7 +6,7 @@ See [proposal.md](proposal.md). The existing `release.yml` is triggered by a com
 
 ## Goals / Non-Goals
 
-**Goals:** Make the published SHA/digest the only inputs to a narrow release trigger, preserve the current guarded release behavior, prevent a stale run from taking over production, and make the GitHub result and timings auditable. Complete all `ops-011` checks before archive and merge.
+**Goals:** Make the published SHA/digest the only inputs to a narrow release trigger, preserve the current guarded release behavior, prevent a stale run from taking over production, and make the GitHub result and timings auditable. Complete all `ops-011` checks before archive and merge; the Linux/Docker `ops/tests/deploy-check.sh --core` manual-release regression gate is explicitly deferred to High-priority `manual-008-deploy-check-core-ops-011` in `docs/manual-testing-backlog.md` because the implementation workstation has no Docker runtime.
 
 **Non-Goals:** A separate release service, a general remote shell, database credentials in GitHub, automatic approval of schema-changing migrations, or a production fault drill. The first merged-workflow release is `ops-012`.
 

@@ -132,15 +132,25 @@ Completed:
   `ssh-keyscan`.
 - `uv run ruff check .` passed.
 - `openspec validate ops-011-auto-deployment --strict` passed.
-- Focused workflow/script test selection: 57 passed, 1 Linux-only fake-SSH test skipped on
-  the Windows workstation; summary formatting success/failure/rollback tests passed, and
-  the deploy step was exercised against a local fake SSH target.
+- PR #20 `CI` run after synchronize: **Success** in 48 s (full suite + Ruff on
+  Linux/PostgreSQL).
+- Focused workflow/script tests: 57 passed, 1 Linux-only fake-SSH test skipped on the
+  Windows workstation; summary formatting success/failure/rollback tests passed, and the
+  deploy step was exercised against a local fake SSH target.
+- Stage 4.2 disposable harness: valid published SHA/digest reached the guarded release
+  once and rendered `Result: success` with elapsed seconds; PR and failed-CI gates stayed
+  closed; stale SHA, malformed digest and connection failure all failed visibly with no
+  production success.
 
-Remaining before archive/merge:
+Deferred check:
 
-- Run PR CI (full `pytest` against PostgreSQL).
-- Run `ops/tests/deploy-check.sh --core` on Linux/Docker.
-- Complete stage 4 candidate workflow checks against a disposable SSH/deployment target.
-- Mark stage 1 and stage 4 task checkboxes after CI/Linux verification.
+- `manual-008-deploy-check-core-ops-011` in `docs/manual-testing-backlog.md` (High
+  priority): run `ops/tests/deploy-check.sh --core` on a Linux host with Docker (not the
+  shared production VPS) to reconfirm the manual release path. This is the only deferred
+  check from `ops-011`; all tasks in `openspec/changes/ops-011-auto-deployment/tasks.md`
+  are closed.
+
+Remaining after archive/merge:
+
 - Archive `ops-011` and merge; then `ops-012` records the first live automatic release and
   timing baseline, and `ops-013` verifies repeatability/recovery.

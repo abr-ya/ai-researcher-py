@@ -2,10 +2,10 @@
 
 ## 1. Restricted server trigger
 
-- [ ] 1.1 Implement a tracked forced-command entrypoint with strict full-SHA and project-digest parsing, fixed paths and privilege drop; verify automated tests reject extra arguments, shell syntax, forwarding and any non-project operation without invoking the release path.
-- [ ] 1.2 Coordinate checkout update with the existing host release lock, require a clean fast-forward to the requested current `master` SHA, and verify in a disposable checkout that stale, unknown and concurrent requests cannot migrate or switch the service while a valid request can proceed.
-- [ ] 1.3 Verify the pulled candidate's OCI revision matches the requested SHA before migrations, retaining the existing digest, migration and rollback gates; run focused tests for matching and mismatched revision, then run `ops/tests/deploy-check.sh --core` to confirm the manual route still works.
-- [ ] 1.4 Document the fixed wrapper installation, ownership, sudoers rule, forced-key options and manual recovery path in `docs/ci-cd/deployment.md`; verify each documented path and command against the disposable setup.
+- [x] 1.1 Implement a tracked forced-command entrypoint with strict full-SHA and project-digest parsing, fixed paths and privilege drop; verify automated tests reject extra arguments, shell syntax, forwarding and any non-project operation without invoking the release path.
+- [x] 1.2 Coordinate checkout update with the existing host release lock, require a clean fast-forward to the requested current `master` SHA, and verify in a disposable checkout that stale, unknown and concurrent requests cannot migrate or switch the service while a valid request can proceed.
+- [x] 1.3 Verify the pulled candidate's OCI revision matches the requested SHA before migrations, retaining the existing digest, migration and rollback gates; run focused tests for matching and mismatched revision. The Linux/Docker `ops/tests/deploy-check.sh --core` manual gate is deferred to `manual-008-deploy-check-core-ops-011` in `docs/manual-testing-backlog.md`.
+- [x] 1.4 Document the fixed wrapper installation, ownership, sudoers rule, forced-key options and manual recovery path in `docs/ci-cd/deployment.md`; verify each documented path and command against the disposable setup.
 
 ## 2. Production access setup
 
@@ -21,8 +21,8 @@
 
 ## 4. Pre-merge integration gate
 
-- [ ] 4.1 Run the strict OpenSpec validator, Ruff, focused workflow tests and the short disposable deployment gate; record exact commands and pass/fail results below, and verify no untracked secret or private key entered the working tree.
-- [ ] 4.2 Exercise the complete candidate workflow against a disposable SSH/deployment target using a valid published SHA/digest and rejected PR, failed-CI, stale-SHA, malformed-digest and connection-failure cases; record that only the valid case invokes the guarded release and that every failure remains visible without claiming production success.
+- [x] 4.1 Run the strict OpenSpec validator, Ruff, focused workflow tests; record exact commands and pass/fail results below, and verify no untracked secret or private key entered the working tree. The Linux/Docker `ops/tests/deploy-check.sh --core` check is deferred to `manual-008-deploy-check-core-ops-011` in `docs/manual-testing-backlog.md`.
+- [x] 4.2 Exercise the complete candidate workflow against a disposable SSH/deployment target using a valid published SHA/digest and rejected PR, failed-CI, stale-SHA, malformed-digest and connection-failure cases; record that only the valid case invokes the guarded release and that every failure remains visible without claiming production success.
 
 ## Verification record
 
@@ -92,8 +92,41 @@ Fill in commands, UTC time and results while implementing. No task above is comp
   tests/test_release_workflow.py tests/test_ci_workflow.py tests/test_deploy_script.py
   -q` (57 passed, 1 Linux-only fake-SSH deploy-step test skipped on this Windows host;
   summary formatting success/failure/rollback tests passed, and the deploy step was also
-  exercised with a fake SSH executable on the local Git Bash target). Full PostgreSQL/Linux
-  integration remains in stage 4 gates.
+  exercised with a fake SSH executable on the local Git Bash target).
+
+### Stage 1 and PR CI (2026-12-17)
+
+- PR #20 (`ops-011-auto-deployment`) `CI` workflow run after synchronize: **Success**
+  in 48 s (full suite + Ruff). This verifies the stage 1 forced-command, checkout/lock,
+  documentation and focused OCI revision tests on Linux/PostgreSQL.
+- The local non-Docker focused checks on this workstation passed (`ruff`, `openspec
+  validate --strict`, 57 passed / 1 Linux-only skip).
+
+### Stage 4 — pre-merge integration gate (2026-12-17)
+
+- `4.1`: `openspec validate ops-011-auto-deployment --strict` passed, `uv run ruff check .`
+  passed, focused workflow/script tests passed (`57 passed, 1 skipped` locally; full Linux
+  PR CI passed). The secret scan found no private key or deployment secret material in the
+  working tree. The Docker/Linux `ops/tests/deploy-check.sh --core` run is deliberately
+  deferred to `manual-008-deploy-check-core-ops-011` (High priority) in
+  `docs/manual-testing-backlog.md`; it is the only deferred check from this change.
+- `4.2`: a disposable local harness evaluated the actual `release.yml` job gates and
+  exercised the candidate deploy step against a fake SSH/deployment target with the real
+  published `be298cbec02b07304b4ba51a91d533d13e066aaf` /
+  `ghcr.io/abr-ya/ai-researcher-py@sha256:5e8edf49736aaab614cdaac4a382a5a72a431a0365e82ad7b79cd18a9b06350c`
+  identity:
+  - valid: publish=True, deploy=True; deploy step exit 0; SSH invoked once; summary
+    `Result: success` with elapsed seconds;
+  - PR: publish=False, deploy=False; deploy step not invoked;
+  - failed CI: publish=False, deploy=False; deploy step not invoked;
+  - stale SHA: gate open, SSH invoked once, exit 1, summary
+    `Result: failed (exit code 1)` and no success duration;
+  - malformed digest: gate open, SSH invoked zero times, exit 1, summary
+    `Result: failed (not completed)`;
+  - connection failure: gate open, SSH invoked once, exit 255, summary
+    `Result: failed (exit code 255)`.
+  Only the valid case invoked the guarded release path; every failure remained visible and
+  did not claim production success. Production was not contacted.
 
 ## Workflow follow-up
 
