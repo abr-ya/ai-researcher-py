@@ -228,7 +228,7 @@ def test_resume_verifies_without_pull_or_migration(fake_release):
 
     assert result.returncode == 0, result.stderr
     history = calls(fake_root)
-    assert " pull " not in history
+    assert "pull " not in history
     assert "alembic " not in history
     assert " up " not in history
     state = json.loads((state_dir / "release-state.json").read_text())
@@ -261,7 +261,7 @@ def test_insufficient_disk_stops_before_pull_or_switch(fake_release):
     assert result.returncode != 0
     assert "preflight demands" in result.stderr
     history = calls(fake_root)
-    assert " pull " not in history
+    assert "pull " not in history
     assert " up " not in history
 
 
@@ -279,7 +279,7 @@ def test_concurrent_release_is_rejected(fake_release):
     assert result.returncode != 0
     assert "another release holds" in result.stderr
     history = calls(fake_root)
-    assert " pull " not in history
+    assert "pull " not in history
     assert " up " not in history
 
 
@@ -311,7 +311,7 @@ def test_idempotent_expected_revision_mismatch_is_rejected(fake_release):
     assert "does not match the requested commit" in second.stderr
     after = calls(fake_root)
     assert after.count(" up -d --no-build") == before.count(" up -d --no-build")
-    assert " pull " not in after[len(before) :]
+    assert "pull " not in after[len(before) :]
 
 
 def test_state_mismatch_refuses_a_second_release(fake_release):
@@ -446,7 +446,7 @@ def test_expected_revision_mismatch_stops_before_migration_and_switch(fake_relea
     assert result.returncode != 0
     assert "does not match the requested commit" in result.stderr
     history = calls(fake_root)
-    assert " pull " in history
+    assert "pull " in history
     assert "alembic" not in history
     assert " up " not in history
     assert (fake_root / "running_id").read_text() == SOURCE_ID
@@ -472,7 +472,7 @@ def test_lock_handoff_without_the_descriptor_is_refused(fake_release):
     assert result.returncode != 0
     assert "DEPLOY_LOCK_HELD" in result.stderr
     history = calls(fake_root)
-    assert " pull " not in history
+    assert "pull " not in history
     assert " up " not in history
 
 
@@ -499,7 +499,7 @@ def test_lock_handoff_requires_the_descriptor_to_already_hold_the_lock(fake_rele
     assert result.returncode != 0
     assert "not held" in result.stderr
     history = calls(fake_root)
-    assert " pull " not in history
+    assert "pull " not in history
     assert " up " not in history
 
 
