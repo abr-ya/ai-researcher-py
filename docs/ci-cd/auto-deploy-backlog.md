@@ -24,7 +24,7 @@ backlog, and the MVP 0.2 plan names `ops-003`…`ops-005`; this plan therefore p
 | ops-011-auto-deployment | Restricted GitHub access and automatic release | 010 | 2–4 h |
 | ops-012-release-verification | Repeated release, recovery checks and operations docs | 011 | 2–3.5 h |
 
-The first three changes are complete. Remaining estimates are provisional and exclude waiting on
+The first four changes are complete. Remaining estimates are provisional and exclude waiting on
 GitHub, a production maintenance window and unexpected VPS or database recovery work. Priority
 P1 for the initiative. Production rollback drills are separate from the first happy-path cutover.
 
@@ -115,16 +115,16 @@ Archive before merge; the first live digest cutover is the opening gate of Chang
 
 ## Change 4 — ops-010-first-live-image-release
 
-- [ ] **4.1 Candidate identity.** Select the image published after `ops-009` merged from a
+- [x] **4.1 Candidate identity.** Select the image published after `ops-009` merged from a
       successful `master` CI run. Match the exact SHA, immutable top-level digest, OCI labels,
       architecture and publish run. Record available build, push and job durations; mark
       inaccessible counters unavailable. The older audited image has migration-on-start and is
       not a cutover candidate.
-- [ ] **4.2 Preflight.** Update the VPS checkout to the selected `master` SHA; record disk space,
+- [x] **4.2 Preflight.** Update the VPS checkout to the selected `master` SHA; record disk space,
       current image ID, release state and Alembic revisions. Preserve the old image and recovery
       route. If a candidate changes schema, require prior proof on Neon `dev` that the old image
       can serve with the new schema and a data recovery plan before touching production.
-- [ ] **4.3 First live release.** Run the existing `ops/deploy.sh` by digest once. Confirm its
+- [x] **4.3 First live release.** Run the existing `ops/deploy.sh` by digest once. Confirm its
       zero exit status, matching running image, readiness and external HTTPS smoke. Record pull
       seconds, cached/downloaded status, completed smoke time and prior/current identities in
       the change and runbook. Do not induce a production failure to test rollback here. An actual
@@ -213,4 +213,4 @@ the OpenSpec archive.
 The `ops-007` design settled GHCR visibility, acceptable downtime, SSH direction, migration
 strategy and environment separation. `ops-008` implements the publisher and its local checks;
 `ops-009` audited the first live publish and visibility. Estimates for
-`ops-010`…`ops-012` remain provisional.
+`ops-011`…`ops-012` remain provisional.
