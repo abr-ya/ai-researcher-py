@@ -2,8 +2,8 @@
 
 ## 1. Verified release candidate
 
-- [ ] 1.1 Identify a successful `master` CI run after `ops-009` merged and its matching successful GHCR publish; verify the full SHA, immutable top-level digest, OCI source/revision labels, `linux/amd64` image and publication link with recorded run URLs or API output.
-- [ ] 1.2 Record the available GitHub build, registry push and publication-job durations for that candidate; verify each number against the run output or job-step timestamps and mark inaccessible counters unavailable.
+- [x] 1.1 Identify a successful `master` CI run after `ops-009` merged and its matching successful GHCR publish; verify the full SHA, immutable top-level digest, OCI source/revision labels, `linux/amd64` image and publication link with recorded run URLs or API output.
+- [x] 1.2 Record the available GitHub build, registry push and publication-job durations for that candidate; verify each number against the run output or job-step timestamps and mark inaccessible counters unavailable.
 
 ## 2. First production cutover
 
@@ -19,3 +19,11 @@
 
 - After all tracked tasks pass, validate and archive this change on its branch under `docs/openspec-workflow.md` and the required commit approvals.
 - Plan restricted GitHub SSH access and the automatic deployment trigger as a separate `ops-011` change. Keep an intentional production rollback drill and the extended disposable failure matrix in later verification work.
+
+## Verification — stage 1 (2026-12-17)
+
+- Candidate commit: `be298cbec02b07304b4ba51a91d533d13e066aaf`, the `master` merge commit for `ops-009` (PR #18). Its parent `c6e9de90b8406454c1721e12246b15d76f30f43d` published the older image; the selected commit contains the no-migration-on-start `docker/entrypoint.sh`.
+- [CI push run 49906812996](https://github.com/abr-ya/ai-researcher-py/actions/runs/49906812996): `master`, exact candidate SHA, completed successfully at `2026-12-16T21:16:38Z`. [Publish image run 49906955102](https://github.com/abr-ya/ai-researcher-py/actions/runs/49906955102): `workflow_run`, same SHA and branch, completed successfully at `2026-12-16T21:17:15Z`. The publisher's `workflow_run` gate requires a successful `master` push CI run and checks out its exact SHA.
+- `docker buildx imagetools inspect ghcr.io/abr-ya/ai-researcher-py:be298cbec02b07304b4ba51a91d533d13e066aaf` returned top-level OCI index digest `sha256:5e8edf49736aaab614cdaac4a382a5a72a431a0365e82ad7b79cd18a9b06350c`. This is the release reference: `ghcr.io/abr-ya/ai-researcher-py@sha256:5e8edf49736aaab614cdaac4a382a5a72a431a0365e82ad7b79cd18a9b06350c`. The index contains a `linux/amd64` child manifest `sha256:6c724c364c6e3f4813438e15aac328398091c67a8fc1a30a81200a3f49085e45` and a separate `unknown/unknown` attestation manifest. Inspection of the child image configuration returned `org.opencontainers.image.revision=be298cbec02b07304b4ba51a91d533d13e066aaf` and `org.opencontainers.image.source=https://github.com/abr-ya/ai-researcher-py`.
+- [Publication job 153809280966](https://github.com/abr-ya/ai-researcher-py/actions/runs/49906955102/job/153809280966) completed successfully. GitHub's public jobs API reports `Build candidate` `21:16:54–21:17:06Z` (**12 s**), `Publish image` `21:17:07–21:17:11Z` (**4 s**), and job `21:16:50–21:17:14Z` (**24 s**). These are second-resolution step/job wall times, not the workflow's internal monotonic counters. The exact build, registry-push and publication-job counters in the run summary/log are unavailable through the unauthenticated public API (job logs returned HTTP 403); the run itself lasted `21:16:42–21:17:15Z` (**33 s**, including scheduling and report completion).
+- Stage 1 is read-only against GitHub and GHCR. Production cutover and VPS preflight remain open tasks.
