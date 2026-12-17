@@ -138,22 +138,24 @@ measurements and recovery state are recorded. No GitHub deployment credential is
 
 ## Change 5 — ops-011-auto-deployment
 
-- [ ] **5.1 SSH security.** Add a dedicated key and account, verified host key and restricted
+- [x] **5.1 SSH security.** Add a dedicated key and account, verified host key and restricted
       command or narrow privileged wrapper. No arbitrary shell, forwarding, shared root key or
       deploy-writable privileged scripts. Test the restriction before storing the key in GitHub.
-- [ ] **5.2 GitHub environment.** Configure a production environment with the deployment key,
+- [x] **5.2 GitHub environment.** Configure a production environment with the deployment key,
       host/user and verified `known_hosts`; keep application secrets on the VPS. Confirm pull
       requests and build jobs receive no SSH secret and logs reveal no keys.
-- [ ] **5.3 Automatic deploy job.** After a successful publish, pass the verified digest and SHA
+- [x] **5.3 Automatic deploy job.** After a successful publish, pass the verified digest and SHA
       to the VPS with bounded timeout and non-cancelling serialization. Check that `master` is
       still current and retain the server lock. Report the deploy result, final smoke time and
       elapsed time from the triggering `master` CI run's `created_at` to verified production.
-- [ ] **5.4 Pre-merge gate.** Test the restricted key, identity/stale-SHA rejection, serialized
+- [x] **5.4 Pre-merge gate.** Test the restricted key, identity/stale-SHA rejection, serialized
       release path and workflow result against a disposable target. Confirm a PR or failed CI
       cannot access the deployment key or start deployment. Record results before archive.
 
 **Gate:** restricted production access and the automatic path are configured and tested before
-archive and merge. The live service remains on its current digest until Change 6.
+archive and merge. The Linux/Docker `ops/tests/deploy-check.sh --core` manual-release regression
+gate is deferred to High-priority `manual-008-deploy-check-core-ops-011` in
+`docs/manual-testing-backlog.md`. The live service remains on its current digest until Change 6.
 
 ## Change 6 — ops-012-first-automatic-release
 
