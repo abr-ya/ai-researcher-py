@@ -339,6 +339,52 @@ git checkout master && git pull --ff-only
 docker compose -p ai-researcher -f docker-compose.yml up -d --build   # emergency route only
 ```
 
+### 8b. First live digest release (2026-12-17)
+
+The first operator-driven cutover succeeded from source-built `ai-researcher:0.1.0` to
+the image published for `master` SHA `be298cbec02b07304b4ba51a91d533d13e066aaf`.
+[CI run 49906812996](https://github.com/abr-ya/ai-researcher-py/actions/runs/49906812996)
+and [publication run 49906955102](https://github.com/abr-ya/ai-researcher-py/actions/runs/49906955102)
+both succeeded for that SHA. The immutable top-level OCI index digest is
+`sha256:5e8edf49736aaab614cdaac4a382a5a72a431a0365e82ad7b79cd18a9b06350c`;
+its `linux/amd64` child and OCI source/revision labels were verified before release.
+
+| Observation | First live result |
+|---|---|
+| GitHub build / registry push / publication job | 12 s / 4 s / 24 s from second-resolution GitHub step/job timestamps; the internal monotonic counters were not publicly accessible |
+| VPS image pull | 8.7 s, `downloaded` (not cached) |
+| Schema | Production and candidate at `20261210_0001`; migration skipped (`already-at-head`) |
+| Previous image | `ai-researcher:0.1.0`, image ID `sha256:df2bb18560526943903959eac8536b2b5fbe4a6d1c0e7beaed4e816a36366358`, retained |
+| Running image | `ghcr.io/abr-ya/ai-researcher-py@sha256:5e8edf49736aaab614cdaac4a382a5a72a431a0365e82ad7b79cd18a9b06350c`, Docker `healthy` |
+| Verification | Release smoke 12 passed, 0 failed; direct external `/health/ready` returned `{"status":"ready","database":"connected"}` |
+| Release record | `success` at `2026-12-17T05:50:27Z`; disk free 3590 → 3592 MiB |
+
+The release console reported readiness in 4.9 s, Docker health in 1.3 s and the
+release smoke in 4.8 s. The first log record's `health_seconds=8.1s` and
+`smoke_seconds=6.8s` were measured at final logging, so they include subsequent
+verification/finalization time; use the console stage times when comparing those
+individual checks. CI was created at `2026-12-16T21:15:59Z`, 8 h 34 min 28 s
+before the release success record. That interval includes operator wait and is **not**
+an automatic deployment latency baseline.
+
+To reproduce the identity and availability checks after a release, use the
+verified top-level digest (never the `linux/amd64` child digest):
+
+```bash
+cd /opt/ai-researcher
+IMAGE_DIGEST='ghcr.io/abr-ya/ai-researcher-py@sha256:5e8edf49736aaab614cdaac4a382a5a72a431a0365e82ad7b79cd18a9b06350c'
+docker inspect --format '{{.Image}} {{.Config.Image}} {{.State.Health.Status}}' ai-researcher-api-1
+docker image inspect --format '{{.Id}} {{json .RepoDigests}}' "$IMAGE_DIGEST"
+cat .deploy/release-state.json
+tail -1 .deploy/deploy-log.jsonl
+curl -fsS https://31.187.73.201.sslip.io/health/ready
+```
+
+The container image ID, local image ID and `release-state.json` current image ID
+matched the top-level digest; `previous` retained the source-built image and
+`in_progress` was null. The release report remains on the VPS at
+`ops/smoke-report-20261217-055020.txt` and is untracked by Git.
+
 ## 9. Database environments
 
 One Neon project, two branches:
