@@ -50,3 +50,5 @@ Thumbs.db
 
 # Release state of ops/deploy.sh (lock, state file, deploy log) stays out of the repository
 .deploy/
+# Smoke reports are written next to ops/smoke-test.sh and must not dirty the checkout
+ops/smoke-report-*.txt

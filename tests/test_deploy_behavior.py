@@ -36,7 +36,11 @@ if args[0] == "ps":
     sys.exit(0)
 if args[0] == "image" and args[1] == "inspect":
     if "--format" in args:
-        print(os.environ["FAKE_TARGET_ID"])
+        fmt = args[args.index("--format") + 1]
+        if "revision" in fmt:
+            print(os.environ.get("FAKE_IMAGE_REVISION", ""))
+        else:
+            print(os.environ["FAKE_TARGET_ID"])
     sys.exit(0)
 if args[0] == "inspect":
     fmt = args[args.index("--format") + 1]
@@ -293,6 +297,23 @@ def test_idempotent_retry_does_not_restart(fake_release):
     assert json.loads(log.read_text().splitlines()[-1])["result"] == "already-current"
 
 
+def test_idempotent_expected_revision_mismatch_is_rejected(fake_release):
+    env, fake_root = fake_release
+    first = run_release(env, DIGEST)
+    assert first.returncode == 0, first.stderr
+    before = calls(fake_root)
+    env["DEPLOY_EXPECTED_SHA"] = COMMIT_SHA
+    env["FAKE_IMAGE_REVISION"] = OTHER_COMMIT_SHA
+
+    second = run_release(env, DIGEST)
+
+    assert second.returncode != 0
+    assert "does not match the requested commit" in second.stderr
+    after = calls(fake_root)
+    assert after.count(" up -d --no-build") == before.count(" up -d --no-build")
+    assert " pull " not in after[len(before) :]
+
+
 def test_state_mismatch_refuses_a_second_release(fake_release):
     env, fake_root = fake_release
     first = run_release(env, DIGEST)
@@ -359,3 +380,111 @@ def test_rollback_failure_is_recorded_separately(fake_release):
     assert record["rollback"] == "failed"
     state = json.loads((Path(env["DEPLOY_STATE_DIR"]) / "release-state.json").read_text())
     assert state["last_failure"]["target"] == DIGEST
+
+
+COMMIT_SHA = "a" * 40
+OTHER_COMMIT_SHA = "b" * 40
+
+
+def test_matching_expected_revision_releases(fake_release):
+    env, fake_root = fake_release
+    env["DEPLOY_EXPECTED_SHA"] = COMMIT_SHA
+    env["FAKE_IMAGE_REVISION"] = COMMIT_SHA
+
+    result = run_release(env, DIGEST)
+
+    assert result.returncode == 0, result.stderr
+    assert (fake_root / "running_id").read_text() == TARGET_ID
+
+
+@pytest.mark.parametrize("revision", [OTHER_COMMIT_SHA, ""])
+def test_expected_revision_mismatch_stops_before_migration_and_switch(fake_release, revision):
+    env, fake_root = fake_release
+    (fake_root / "revision").write_text("older")
+    env["DEPLOY_EXPECTED_SHA"] = COMMIT_SHA
+    env["FAKE_IMAGE_REVISION"] = revision
+
+    result = run_release(env, "--rollback-compatible", DIGEST)
+
+    assert result.returncode != 0
+    assert "does not match the requested commit" in result.stderr
+    history = calls(fake_root)
+    assert " pull " in history
+    assert "alembic" not in history
+    assert " up " not in history
+    assert (fake_root / "running_id").read_text() == SOURCE_ID
+
+
+def test_malformed_expected_revision_is_rejected_before_docker(fake_release):
+    env, fake_root = fake_release
+    env["DEPLOY_EXPECTED_SHA"] = "not-a-sha"
+
+    result = run_release(env, DIGEST)
+
+    assert result.returncode != 0
+    assert "DEPLOY_EXPECTED_SHA" in result.stderr
+    assert not (fake_root / "calls").exists()
+
+
+def test_lock_handoff_without_the_descriptor_is_refused(fake_release):
+    env, fake_root = fake_release
+    env["DEPLOY_LOCK_HELD"] = "1"
+
+    result = run_release(env, DIGEST)
+
+    assert result.returncode != 0
+    assert "DEPLOY_LOCK_HELD" in result.stderr
+    history = calls(fake_root)
+    assert " pull " not in history
+    assert " up " not in history
+
+
+@pytest.mark.skipif(sys.platform != "linux", reason="flock is a Linux host check")
+def test_lock_handoff_requires_the_descriptor_to_already_hold_the_lock(fake_release):
+    env, fake_root = fake_release
+    state_dir = Path(env["DEPLOY_STATE_DIR"])
+    state_dir.mkdir()
+    command = (
+        'exec 9>"$1"; '
+        "export DEPLOY_LOCK_HELD=1; exec bash \"$2\" \"$3\""
+    )
+
+    result = subprocess.run(
+        ["bash", "-c", command, "bash", str(state_dir / "lock"), str(SCRIPT), DIGEST],
+        cwd=ROOT,
+        env=env,
+        text=True,
+        capture_output=True,
+        check=False,
+        timeout=30,
+    )
+
+    assert result.returncode != 0
+    assert "not held" in result.stderr
+    history = calls(fake_root)
+    assert " pull " not in history
+    assert " up " not in history
+
+
+@pytest.mark.skipif(sys.platform != "linux", reason="flock is a Linux host check")
+def test_inherited_lock_handoff_is_accepted_and_serializes_others(fake_release):
+    env, fake_root = fake_release
+    state_dir = Path(env["DEPLOY_STATE_DIR"])
+    state_dir.mkdir()
+    command = (
+        'exec 9>"$1"; flock -n 9 || exit 99; '
+        "export DEPLOY_LOCK_HELD=1; exec bash \"$2\" \"$3\""
+    )
+
+    result = subprocess.run(
+        ["bash", "-c", command, "bash", str(state_dir / "lock"), str(SCRIPT), DIGEST],
+        cwd=ROOT,
+        env=env,
+        text=True,
+        capture_output=True,
+        check=False,
+        timeout=30,
+    )
+
+    assert result.returncode == 0, result.stderr
+    assert " up -d --no-build" in calls(fake_root)

@@ -25,6 +25,8 @@
 #   DEPLOY_HEALTH_WAIT       readiness attempts (each up to ~6 s) after `up`
 #   DEPLOY_SMOKE_TIMEOUT     overall seconds for the release smoke script
 #   DEPLOY_MIN_FREE_MB       free MB the preflight demands (candidate + rollback reserve)
+#   DEPLOY_LOCK_HELD=1       the caller already holds this lock on fd 9 (the automatic trigger)
+#   DEPLOY_EXPECTED_SHA       require the pulled image's OCI revision label to equal this commit
 #   BASE, ENV_FILE, API_KEY   passed through to the release smoke script
 set -euo pipefail
 
@@ -178,6 +180,7 @@ fail_after_up() { # the release failed after the service switched; the rollback 
 
 # ---------------------------------------------------------------- arguments and validation
 TARGET=''
+EXPECTED_SHA="${DEPLOY_EXPECTED_SHA:-}"
 ROLLBACK_COMPATIBLE=0
 while [ $# -gt 0 ]; do
   case "$1" in
@@ -192,6 +195,10 @@ done
 
 # A registry host may carry a port (a local registry in the disposable checks, a mirrored
 # registry later), so the repository pattern allows exactly one optional `:<digits>`.
+if [ -n "$EXPECTED_SHA" ]; then
+  [[ "$EXPECTED_SHA" =~ ^[0-9a-f]{40}$ ]] \
+    || die "DEPLOY_EXPECTED_SHA must be a full 40-character lowercase commit SHA"
+fi
 [[ "$REPO" =~ ^[a-zA-Z0-9._/-]+(:[0-9]+)?(/[a-zA-Z0-9._/-]+)?$ ]] \
   || die "DEPLOY_IMAGE_REPOSITORY is malformed: $REPO"
 SAVED_TARGET="$(state_get in_progress.target)"
@@ -213,8 +220,27 @@ docker info >/dev/null 2>&1 || die "the Docker daemon is unreachable"
 mkdir -p "$STATE_DIR" && chmod 700 "$STATE_DIR"
 
 # ---------------------------------------------------------------- exclusive host lock
-exec 9>"$LOCK_FILE"
-flock -n 9 || die "another release holds $LOCK_FILE; it was left alone and changed nothing"
+# The automatic trigger (ops/release-trigger.sh) acquires this exact lock before it updates
+# the checkout and hands the held descriptor to this script; a manual run still takes the
+# lock itself. With DEPLOY_LOCK_HELD=1 the descriptor must be the lock file and already
+# locked, otherwise the run is refused before anything changes.
+if [ "${DEPLOY_LOCK_HELD:-0}" = 1 ]; then
+  INHERITED_LOCK="$(readlink "/proc/$$/fd/9" 2>/dev/null || true)"
+  [ -n "$INHERITED_LOCK" ] && [ "$(readlink -f "$INHERITED_LOCK")" = "$(readlink -f "$LOCK_FILE")" ] \
+    || die "DEPLOY_LOCK_HELD=1 requires the inherited release lock on fd 9 for $LOCK_FILE; refusing to proceed"
+  # A fresh open descriptor must conflict with the inherited one: that proves fd 9
+  # already holds the lock instead of merely naming the file.
+  exec 8<>"$LOCK_FILE"
+  if flock -n 8; then
+    flock -u 8
+    exec 8>&-
+    die "the inherited release lock on fd 9 is not held; refusing to proceed"
+  fi
+  exec 8>&-
+else
+  exec 9>"$LOCK_FILE"
+  flock -n 9 || die "another release holds $LOCK_FILE; it was left alone and changed nothing"
+fi
 
 # ---------------------------------------------------------------- disk preflight
 AVAILABLE_MB="$(free_mb)" || die "the free disk space could not be established; refusing to change anything"
@@ -291,6 +317,12 @@ fi
 if [ "$RESUME" = 0 ]; then
   # ---------------------------------------------------------------- idempotent retry
   if [ "$CURRENT_KIND" = digest ] && [ "$TARGET" = "$CURRENT_REF" ]; then
+    if [ -n "$EXPECTED_SHA" ]; then
+      IMAGE_REVISION="$(docker image inspect \
+        --format '{{index .Config.Labels "org.opencontainers.image.revision"}}' "$TARGET" 2>/dev/null || true)"
+      [ "$IMAGE_REVISION" = "$EXPECTED_SHA" ] \
+        || die "the current candidate revision '${IMAGE_REVISION:-<missing>}' does not match the requested commit $EXPECTED_SHA; nothing was migrated or switched"
+    fi
     note "$TARGET is already the current release; verifying it without restarting"
     START="$(now_mono)"
     wait_ready "$HEALTH_WAIT" || die "$TARGET is the current digest but is not ready"
@@ -330,6 +362,15 @@ if [ "$RESUME" = 0 ]; then
     || { state_set in_progress 'null'; die "pulling $TARGET failed; the running service was not touched"; }
   PULL_SECONDS="$(elapsed "$PULL_START" "$(now_mono)")"
   note "pull: $PULL_RESULT, ${PULL_SECONDS}"
+
+  if [ -n "$EXPECTED_SHA" ]; then
+    STAGE=identity
+    CANDIDATE_REVISION="$(docker image inspect \
+      --format '{{index .Config.Labels "org.opencontainers.image.revision"}}' "$TARGET" 2>/dev/null || true)"
+    [ "$CANDIDATE_REVISION" = "$EXPECTED_SHA" ] \
+      || { state_set in_progress 'null'; die "the pulled candidate revision '${CANDIDATE_REVISION:-<missing>}' does not match the requested commit $EXPECTED_SHA; nothing was migrated or switched"; }
+    note "candidate revision: matches $EXPECTED_SHA"
+  fi
 
   STAGE=migration
   state_set in_progress.stage '"migration"'
