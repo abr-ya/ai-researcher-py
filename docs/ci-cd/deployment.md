@@ -532,8 +532,38 @@ tail -1 /opt/ai-researcher/.deploy/deploy-log.jsonl
 cat /opt/ai-researcher/.deploy/release-state.json
 ```
 
-The live service remains on its current digest during `ops-011`; the first live automatic
-release and timing baseline belong to `ops-012`.
+**First automatic release and timing baseline (2026-12-18, `ops-012`).** The automatic path is
+now the normal release route: the merge of `ops-011` itself — `master` SHA
+`c5ed814a3588a0a7d80e8dbdcd8a1c750babc415` (PR #20, a documentation-only change) — was released
+end to end with no operator action.
+[CI run 50372380498](https://github.com/abr-ya/ai-researcher-py/actions/runs/50372380498)
+(push, success) triggered [publication run
+50372563826](https://github.com/abr-ya/ai-researcher-py/actions/runs/50372563826), whose
+`deploy` job released the immutable digest
+`ghcr.io/abr-ya/ai-researcher-py@sha256:a9e816e75891b21517a94d9844b698e9baebdebbc45f55379740a76305dcba27`.
+
+| Stage | First automatic result |
+|---|---|
+| CI (push, `c5ed814`) | created `2026-12-18T19:32:21Z`, success in 59 s |
+| GitHub build | 8 s, 0 cached steps (runner-local), uncompressed image 70,853,256 bytes |
+| Registry push | 4 s |
+| VPS image pull | 9.7 s, `downloaded` (not cached) |
+| Schema | `already-at-head` (0.0 s), no migration needed |
+| Readiness and container health | 6.0 s |
+| External HTTPS smoke | 4.8 s, finished `2026-12-18T19:34:46Z`, result `success` |
+| **CI-created-to-verified-production** | **145 s** |
+
+The whole chain — push to verified production — completed in 2 min 25 s with the operator
+uninvolved. The commit carried no application change (documentation only), which explains the
+fast 8 s build; compare later releases against this baseline with the commit's nature in mind
+(`ops-013` does the first repeatability comparison). The per-release record for automatic
+releases is the `deploy` job summary of the run; the state on the VPS is
+`.deploy/release-state.json` and the last line of `.deploy/deploy-log.jsonl`.
+
+Confirmed live after the release (`ops-012`, 2026-12-18T19:55Z): the running container's
+image is the released digest, the checkout's deployed commit is `origin/master` `c5ed814a`,
+and the full maintenance smoke passed 14/0 (`ops/smoke-report-20261218-195501.txt` on the
+VPS).
 
 **Revocation, rotation and recovery:**
 
