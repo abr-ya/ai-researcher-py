@@ -383,7 +383,175 @@ curl -fsS https://31.187.73.201.sslip.io/health/ready
 The container image ID, local image ID and `release-state.json` current image ID
 matched the top-level digest; `previous` retained the source-built image and
 `in_progress` was null. The release report remains on the VPS at
-`ops/smoke-report-20261217-055020.txt` and is untracked by Git.
+`ops/smoke-report-20261217-055020.txt`; smoke reports match a Git-ignore pattern so they
+never dirty the checkout the automatic trigger requires to be clean.
+
+### 8c. Restricted GitHub release trigger (ops-011)
+
+The automatic path is one root-owned wrapper at
+`/usr/local/sbin/ai-researcher-release-trigger`, reached over SSH by a dedicated
+`github-deploy` account whose key allows a single forced command. It accepts exactly one
+request in `SSH_ORIGINAL_COMMAND` — two tokens, a full lowercase 40-hex `master` commit SHA
+and the project digest `ghcr.io/abr-ya/ai-researcher-py@sha256:<64 hex>` — and rejects
+everything else (extra arguments, shell syntax, another repository, a tag, a malformed SHA)
+before changing anything. It runs `ops/deploy.sh` with the digest and the inherited host
+release lock after fast-forwarding the checkout to the current remote `master`, which must
+equal the requested SHA; `ops/deploy.sh` then checks the pulled image's
+`org.opencontainers.image.revision` label equals that SHA before any migration or switch.
+The automatic path never passes `--rollback-compatible`: a schema-changing release stops for
+the operator proof on the Neon `dev` branch and the manual digest route in §8/§9.
+
+Installation (**operator**; the account and key setup is completed before the GitHub
+Environment in `ops-011` task 2.3):
+
+1. Install the tracked wrapper outside the deploy-owned checkout with root ownership:
+
+   ```bash
+   cd /opt/ai-researcher
+   sudo install -o root -g root -m 0755 ops/release-trigger.sh /usr/local/sbin/ai-researcher-release-trigger
+   ls -l /usr/local/sbin/ai-researcher-release-trigger   # root root, -rwxr-xr-x, not writable by deploy
+   ```
+
+   `ops/deploy.sh` updates the checkout, not this installed copy: repeat this step whenever
+   `ops/release-trigger.sh` changes on `master`.
+
+2. Create the dedicated account — no sudo group, no Docker group, no repository write
+   access; the login shell stays a valid shell because sshd executes the forced command
+   through it, while `restrict` prevents interactive sessions:
+
+   ```bash
+   sudo adduser --disabled-password --gecos '' github-deploy
+   id github-deploy    # only its own group; must not list sudo or docker
+   ```
+
+3. Install the trigger's public key for `github-deploy` with a single forced-command
+   entry (directory `700`, file `600`, owner `github-deploy`):
+
+   ```text
+   restrict,command="/usr/bin/sudo -n /usr/local/sbin/ai-researcher-release-trigger" ssh-ed25519 AAAA... github-deploy-release-trigger
+   ```
+
+   `restrict` disables pty, port/agent/X11 forwarding and user-rc; the private key belongs
+   only in the `production` GitHub Environment secret, never in the repository or logs.
+
+4. Install the single sudo rule for that account and validate it:
+
+   ```bash
+   sudo tee /etc/sudoers.d/ai-researcher-release-trigger >/dev/null <<'CONF'
+   Defaults:github-deploy env_keep += "SSH_ORIGINAL_COMMAND"
+   github-deploy ALL=(root) NOPASSWD: /usr/local/sbin/ai-researcher-release-trigger
+   CONF
+   sudo chmod 0440 /etc/sudoers.d/ai-researcher-release-trigger
+   sudo visudo -cf /etc/sudoers.d/ai-researcher-release-trigger
+   ```
+
+   The rule invokes only the root-owned wrapper, and `env_keep` preserves
+   `SSH_ORIGINAL_COMMAND` from sshd while sudo resets everything else. The wrapper takes no
+   process arguments, validates the request text, and drops to `deploy` with a clean
+   environment and the two validated values as separate arguments. Do not add
+   `github-deploy` to the `docker` or `sudo` groups.
+
+5. Verify the trigger without releasing. Record the host-wide SSH policy before and after
+   (`sudo sshd -T`) — it must not change. Check that an arbitrary command and forwarding are
+   refused, and that a syntactically valid request carrying a stale or unknown 40-hex SHA
+   with the real project digest fails with `stale request` before the checkout, image,
+   database or service changes:
+
+   ```bash
+   ssh -i ~/.ssh/ai-researcher-release-trigger github-deploy@31.187.73.201 "id; echo not-allowed"
+   ssh -N -L 9999:127.0.0.1:8000 -i ~/.ssh/ai-researcher-release-trigger github-deploy@31.187.73.201
+   ```
+
+   Confirm afterwards that `git -C /opt/ai-researcher rev-parse HEAD`, the running image digest
+   and `.deploy/release-state.json` are unchanged.
+
+**Manual recovery:** the operator's `deploy` login remains the recovery route. Check the
+state and log in `/opt/ai-researcher/.deploy/` (`release-state.json`, `deploy-log.jsonl`),
+then use the manual digest release in §8 — including `--rollback-compatible` when the Neon
+`dev` branch proved the schema — or fix a dirty/diverged checkout to a clean `master` before
+retrying the trigger. To revoke the automation, remove the `github-deploy` line from its
+`authorized_keys` and delete the `production` Environment secret; the running service and the
+manual release path are untouched by that removal.
+
+### 8d. Automatic release path
+
+The automated path is `.github/workflows/release.yml` (named `Publish image`). It runs only
+on a completed `CI` `workflow_run` for a push to `master` and repeats the verified-master
+gate in both jobs:
+
+- `publish` builds and publishes `ghcr.io/${GITHUB_REPOSITORY,,}:<sha>`, records the
+  immutable digest and build/publication metrics as job outputs, and never receives the
+  deployment credential.
+- `deploy` needs `publish`, runs only when the publication succeeded for that exact
+  `master` push, and declares `environment: production`. It has read-only Actions
+  permission, a 15-minute timeout, and the repository-wide `production` concurrency group
+  with `cancel-in-progress: false`; overlapping runs are serialized and never cancelled.
+  It reads the dedicated key and verified `known_hosts` from Environment secrets
+  `DEPLOY_SSH_KEY` / `DEPLOY_KNOWN_HOSTS` and the target from Environment variables
+  `DEPLOY_HOST` / `DEPLOY_USER`, writes the key and known_hosts with mode `600` into the
+  runner temp directory with cleanup on exit, and invokes `ssh` with
+  `StrictHostKeyChecking=yes`, `UserKnownHostsFile` pointing only at the verified file,
+  `GlobalKnownHostsFile=/dev/null`, `BatchMode=yes`, `IdentitiesOnly=yes`,
+  `UpdateHostKeys=no`, and a bounded `timeout`. The single remote argument is
+  `"<verified sha> <published digest>"`, validated locally as the lowercase 40-hex head SHA
+  and the exact project GHCR digest before connecting.
+
+The wrapper accepts that request, updates the checkout to the current remote `master` under
+the host release lock, and hands the lock to `ops/deploy.sh` (no `--rollback-compatible`).
+The guarded script pulls the digest, checks the candidate's
+`org.opencontainers.image.revision` label, migrates only with compatibility proof, switches,
+verifies bounded readiness and external HTTPS smoke, and rolls back only when compatible.
+The automatic path keeps every existing failure and conditional-rollback rule.
+
+`ops/deploy.sh` appends a JSON record to `.deploy/deploy-log.jsonl` and emits the same record
+on stdout as `HOST_RELEASE_RESULT=<json>` (including digest, result, pull seconds and cache
+status, migration/health/smoke timings, rollback and `smoke_finished_utc` on success). The
+deploy job captures bounded SSH output, validates the structured host result against the
+requested digest, and an `always()` summary step writes the GitHub run summary: SHA, digest,
+UTC timestamps, publish/build times, VPS pull timing and cache status, migration and smoke
+results, and on success the elapsed seconds from the triggering CI run's `created_at` to the
+external HTTPS smoke completion. A failed stage or a successful rollback remains a failed
+job and the summary has no successful end-to-end duration.
+
+**Environment configuration (already configured, see also
+[`release-trigger-github-environment.md`](release-trigger-github-environment.md)):**
+
+- Environment name: `production`;
+- deployment branch restriction: selected branch `master` only;
+- Environment secrets: `DEPLOY_SSH_KEY`, `DEPLOY_KNOWN_HOSTS`;
+- Environment variables: `DEPLOY_HOST`, `DEPLOY_USER=github-deploy`;
+- no repository-level `DEPLOY_*` secrets; CI and `publish` never see the deployment
+  credential.
+
+**Observing an automatic release:** in GitHub open **Actions → Publish image**, select the
+run for the `master` push, and read the `deploy` job summary (`Report deployment`). On the
+VPS, alongside the state and log:
+
+```bash
+tail -1 /opt/ai-researcher/.deploy/deploy-log.jsonl
+cat /opt/ai-researcher/.deploy/release-state.json
+```
+
+The live service remains on its current digest during `ops-011`; the first live automatic
+release and timing baseline belong to `ops-012`.
+
+**Revocation, rotation and recovery:**
+
+- To disable the automatic credential from GitHub, delete `DEPLOY_SSH_KEY` and
+  `DEPLOY_KNOWN_HOSTS` from the `production` Environment (and remove/disable the
+  Environment if desired). The running service and manual §8 route are unchanged.
+- To rotate the server key, generate a new dedicated key locally, replace the single
+  `restrict,command=...` line in `/home/github-deploy/.ssh/authorized_keys` with the new
+  public key (same owner/mode), update the `DEPLOY_SSH_KEY` secret, and verify a stale-SHA
+  rejection before removing the old key. Re-verify `DEPLOY_KNOWN_HOSTS` over the trusted
+  operator connection if the host key changes.
+- If an automatic release fails, use the job summary and `deploy-log.jsonl` to identify the
+  stage and rollback state, then recover manually with the digest route in §8. A checkout
+  that is dirty or diverged must be fixed to a clean `master` before the trigger can retry.
+  If the automatic path stops at the migration compatibility gate, prove the old image
+  serves with the new schema on the Neon `dev` branch and rerun the manual release with
+  `--rollback-compatible`; automation never manufactures that proof. A failed rollback is
+  recovered manually from the recorded state and log.
 
 ## 9. Database environments
 

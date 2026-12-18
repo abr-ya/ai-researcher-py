@@ -16,6 +16,12 @@ jobs:
       image: ${{ steps.image.outputs.name }}
       sha: ${{ github.event.workflow_run.head_sha }}
       digest: ${{ steps.publish.outputs.digest }}
+      started_utc: ${{ steps.start.outputs.utc }}
+      finished_utc: ${{ steps.report.outputs.finished_utc }}
+      build_seconds: ${{ steps.build.outputs.seconds }}
+      publish_seconds: ${{ steps.publish.outputs.seconds }}
+      cached_steps: ${{ steps.build.outputs.cached_steps }}
+      image_bytes: ${{ steps.build.outputs.bytes }}
     timeout-minutes: 30
     permissions:
       contents: read
@@ -113,6 +119,7 @@ jobs:
           echo "digest=$digest" >> "$GITHUB_OUTPUT"
 
       - name: Report publication
+        id: report
         if: always()
         env:
           IMAGE: ${{ steps.image.outputs.name }}
@@ -126,12 +133,14 @@ jobs:
           PUBLISH_OUTCOME: ${{ steps.publish.outcome }}
         run: |
           ended=$(python3 -c 'import time; print(time.monotonic_ns())')
+          finished_utc=$(date -u +%Y-%m-%dT%H:%M:%SZ)
+          echo "finished_utc=$finished_utc" >> "$GITHUB_OUTPUT"
           {
             echo '## Container publication'
             echo "- Commit: \`$SHA\`"
             echo "- Image: \`$IMAGE\`"
             echo "- Started (UTC): $START_UTC"
-            echo "- Finished (UTC): $(date -u +%Y-%m-%dT%H:%M:%SZ)"
+            echo "- Finished (UTC): $finished_utc"
             if [ -n "$START_MONO" ]; then
               echo "- Publishing job elapsed: $(( (ended - START_MONO) / 1000000000 )) s"
             fi
@@ -147,3 +156,241 @@ jobs:
             fi
             echo "- Build cache: $CACHED_STEPS cached steps (runner-local; no persisted cache configured)"
           } >> "$GITHUB_STEP_SUMMARY"
+
+  deploy:
+    needs: publish
+    if: ${{ github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push' && github.event.workflow_run.head_branch == 'master' && github.event.workflow_run.head_repository.full_name == github.repository && needs.publish.result == 'success' && needs.publish.outputs.digest != '' }}
+    runs-on: ubuntu-latest
+    environment: production
+    timeout-minutes: 15
+    permissions:
+      actions: read
+    concurrency:
+      group: production
+      cancel-in-progress: false
+    steps:
+      - name: Deploy to production
+        id: deploy
+        env:
+          SHA: ${{ github.event.workflow_run.head_sha }}
+          PUBLISHED_SHA: ${{ needs.publish.outputs.sha }}
+          DIGEST: ${{ needs.publish.outputs.digest }}
+          DEPLOY_SSH_KEY: ${{ secrets.DEPLOY_SSH_KEY }}
+          DEPLOY_KNOWN_HOSTS: ${{ secrets.DEPLOY_KNOWN_HOSTS }}
+          DEPLOY_HOST: ${{ vars.DEPLOY_HOST }}
+          DEPLOY_USER: ${{ vars.DEPLOY_USER }}
+        run: |
+          set -euo pipefail
+          umask 077
+          [ "$SHA" = "$PUBLISHED_SHA" ] || { echo 'The published SHA differs from the verified CI head.' >&2; exit 1; }
+          [[ "$SHA" =~ ^[0-9a-f]{40}$ ]] || { echo 'The verified SHA is malformed.' >&2; exit 1; }
+          expected_repo="ghcr.io/${GITHUB_REPOSITORY,,}"
+          [[ "$DIGEST" == "$expected_repo"@sha256:* ]] || { echo 'The published digest is malformed or belongs to another repository.' >&2; exit 1; }
+          [[ "${DIGEST#"$expected_repo"@sha256:}" =~ ^[0-9a-f]{64}$ ]] || { echo 'The published digest is malformed.' >&2; exit 1; }
+          [ -n "$DEPLOY_SSH_KEY" ] && [ -n "$DEPLOY_KNOWN_HOSTS" ] || { echo 'The production SSH secrets are missing.' >&2; exit 1; }
+          [ -n "$DEPLOY_HOST" ] && [ -n "$DEPLOY_USER" ] || { echo 'The production SSH variables are missing.' >&2; exit 1; }
+          [[ "$DEPLOY_HOST" =~ ^[A-Za-z0-9._:-]+$ ]] || { echo 'The deployment host variable is malformed.' >&2; exit 1; }
+          [[ "$DEPLOY_USER" =~ ^[a-z_][a-z0-9._-]*$ ]] || { echo 'The deployment user variable is malformed.' >&2; exit 1; }
+
+          ssh_dir="$RUNNER_TEMP/deploy-ssh"
+          cleanup() { rm -rf "$ssh_dir"; }
+          trap cleanup EXIT
+          install -d -m 700 "$ssh_dir"
+          printf '%s\n' "$DEPLOY_SSH_KEY" > "$ssh_dir/id_ed25519"
+          printf '%s\n' "$DEPLOY_KNOWN_HOSTS" > "$ssh_dir/known_hosts"
+          chmod 600 "$ssh_dir/id_ed25519" "$ssh_dir/known_hosts"
+
+          started_utc="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+          echo "started_utc=$started_utc" >> "$GITHUB_OUTPUT"
+          rc=0
+          timeout --signal=TERM --kill-after=20s 600 \
+            ssh -i "$ssh_dir/id_ed25519" \
+              -o IdentitiesOnly=yes \
+              -o BatchMode=yes \
+              -o PasswordAuthentication=no \
+              -o KbdInteractiveAuthentication=no \
+              -o StrictHostKeyChecking=yes \
+              -o UserKnownHostsFile="$ssh_dir/known_hosts" \
+              -o GlobalKnownHostsFile=/dev/null \
+              -o UpdateHostKeys=no \
+              -o ConnectTimeout=15 \
+              -o ServerAliveInterval=15 \
+              -o ServerAliveCountMax=4 \
+              "$DEPLOY_USER@$DEPLOY_HOST" "$SHA $DIGEST" \
+              > "$RUNNER_TEMP/deploy.log" 2>&1 || rc=$?
+          finished_utc="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+          echo "finished_utc=$finished_utc" >> "$GITHUB_OUTPUT"
+          echo "exit_code=$rc" >> "$GITHUB_OUTPUT"
+
+          if [ -s "$RUNNER_TEMP/deploy.log" ]; then
+            tail -n 200 "$RUNNER_TEMP/deploy.log" | cut -c1-500
+          fi
+
+          if [ "$rc" -ne 0 ]; then
+            echo "Release trigger failed with exit code $rc." >&2
+            exit "$rc"
+          fi
+
+          python3 - "$RUNNER_TEMP/deploy.log" "$DIGEST" <<'PY'
+          import json
+          import sys
+          from pathlib import Path
+
+          log, expected_digest = sys.argv[1], sys.argv[2]
+          path = Path(log)
+          lines = [
+              line.split("=", 1)[1]
+              for line in (
+                  path.read_text(encoding="utf-8", errors="replace").splitlines()
+                  if path.exists()
+                  else []
+              )
+              if line.startswith("HOST_RELEASE_RESULT=")
+          ]
+          if not lines:
+              raise SystemExit("The host returned no structured release result.")
+          try:
+              record = json.loads(lines[-1])
+          except json.JSONDecodeError as exc:
+              raise SystemExit(f"The host release result is not valid JSON: {exc}")
+          if record.get("digest") != expected_digest:
+              raise SystemExit("The host release result digest does not match the requested digest.")
+          result = record.get("result")
+          if result not in ("success", "already-current"):
+              raise SystemExit(f"The host release did not succeed: {result or 'unknown'}")
+          if result == "success":
+              smoke = record.get("smoke_finished_utc", "")
+              if not isinstance(smoke, str) or not smoke.endswith("Z"):
+                  raise SystemExit("The successful release has no external HTTPS smoke completion time.")
+          PY
+
+      - name: Report deployment
+        if: always()
+        env:
+          SHA: ${{ github.event.workflow_run.head_sha }}
+          DIGEST: ${{ needs.publish.outputs.digest }}
+          CI_CREATED_AT: ${{ github.event.workflow_run.created_at }}
+          PUBLISH_RESULT: ${{ needs.publish.result }}
+          PUBLISH_STARTED_UTC: ${{ needs.publish.outputs.started_utc }}
+          PUBLISH_FINISHED_UTC: ${{ needs.publish.outputs.finished_utc }}
+          BUILD_SECONDS: ${{ needs.publish.outputs.build_seconds }}
+          PUBLISH_SECONDS: ${{ needs.publish.outputs.publish_seconds }}
+          CACHED_STEPS: ${{ needs.publish.outputs.cached_steps }}
+          IMAGE_BYTES: ${{ needs.publish.outputs.image_bytes }}
+          DEPLOY_OUTCOME: ${{ steps.deploy.outcome }}
+          DEPLOY_EXIT_CODE: ${{ steps.deploy.outputs.exit_code }}
+          DEPLOY_STARTED_UTC: ${{ steps.deploy.outputs.started_utc }}
+          DEPLOY_FINISHED_UTC: ${{ steps.deploy.outputs.finished_utc }}
+          DEPLOY_LOG: ${{ runner.temp }}/deploy.log
+        run: |
+          python3 - <<'PY'
+          import json
+          import os
+          from datetime import datetime, timezone
+          from pathlib import Path
+
+          def env(name):
+              return os.environ.get(name, "").strip()
+
+          def parse_utc(value):
+              if not value:
+                  return None
+              try:
+                  return datetime.strptime(value, "%Y-%m-%dT%H:%M:%SZ").replace(tzinfo=timezone.utc)
+              except ValueError:
+                  return None
+
+          sha = env("SHA")
+          digest = env("DIGEST")
+          deploy_outcome = env("DEPLOY_OUTCOME")
+          exit_code = env("DEPLOY_EXIT_CODE")
+          log_path = env("DEPLOY_LOG")
+          record = {}
+          if log_path and Path(log_path).is_file():
+              for line in Path(log_path).read_text(encoding="utf-8", errors="replace").splitlines():
+                  if line.startswith("HOST_RELEASE_RESULT="):
+                      try:
+                          record = json.loads(line.split("=", 1)[1])
+                      except json.JSONDecodeError:
+                          record = {}
+          host_result = str(record.get("result", "")) if record else ""
+          host_digest = str(record.get("digest", "")) if record else ""
+          rollback = str(record.get("rollback", "") or "")
+          succeeded = (
+              deploy_outcome == "success"
+              and exit_code == "0"
+              and host_result in ("success", "already-current")
+              and host_digest == digest
+          )
+          lines = ["## Production deployment", ""]
+          lines.append(f"- Commit: `{sha}`")
+          lines.append(f"- Digest: `{digest}`" if digest else "- Digest: unavailable")
+          lines.append(f"- CI run created (UTC): {env('CI_CREATED_AT') or 'unknown'}")
+          lines.append(f"- Publish job: {env('PUBLISH_RESULT') or 'unknown'}")
+          lines.append(f"- Publish started (UTC): {env('PUBLISH_STARTED_UTC') or 'unknown'}")
+          lines.append(f"- Publish finished (UTC): {env('PUBLISH_FINISHED_UTC') or 'unknown'}")
+          if env("BUILD_SECONDS"):
+              lines.append(f"- Build: {env('BUILD_SECONDS')} s")
+          if env("CACHED_STEPS"):
+              lines.append(f"- Build cache: {env('CACHED_STEPS')} cached steps (runner-local)")
+          if env("IMAGE_BYTES"):
+              lines.append(f"- Uncompressed image: {env('IMAGE_BYTES')} bytes")
+          if env("PUBLISH_SECONDS"):
+              lines.append(f"- Registry push: {env('PUBLISH_SECONDS')} s")
+          lines.append(f"- Deploy started (UTC): {env('DEPLOY_STARTED_UTC') or 'not started'}")
+          lines.append(f"- Deploy finished (UTC): {env('DEPLOY_FINISHED_UTC') or 'not finished'}")
+          if record:
+              pull_result = str(record.get("pull_result", "") or "")
+              pull_seconds = str(record.get("pull_seconds", "") or "")
+              if pull_result or pull_seconds:
+                  detail = f" ({pull_result})" if pull_result else ""
+                  lines.append(f"- VPS pull: {pull_seconds or 'unknown'}{detail}")
+              if record.get("migration_result"):
+                  seconds = record.get("migration_seconds", "")
+                  suffix = f" ({seconds})" if seconds else ""
+                  lines.append(f"- Migration: {record['migration_result']}{suffix}")
+              if record.get("health_seconds"):
+                  lines.append(f"- Readiness and container health: {record['health_seconds']}")
+              if record.get("stage"):
+                  lines.append(f"- Failed stage: {record['stage']}")
+              if rollback:
+                  lines.append(f"- Rollback: {rollback}")
+              if record.get("smoke_seconds"):
+                  lines.append(f"- External HTTPS smoke: {record['smoke_seconds']}")
+              if record.get("smoke_finished_utc"):
+                  lines.append(f"- Smoke finished (UTC): {record['smoke_finished_utc']}")
+          else:
+              lines.append("- Host release result: unavailable")
+          if succeeded:
+              if host_result == "already-current":
+                  lines.append("- Result: success (already current; no restart)")
+              else:
+                  lines.append("- Result: success")
+                  smoke_at = parse_utc(str(record.get("smoke_finished_utc", "")))
+                  created_at = parse_utc(env("CI_CREATED_AT"))
+                  if smoke_at and created_at:
+                      elapsed = int((smoke_at - created_at).total_seconds())
+                      lines.append(f"- CI-created-to-verified-production: {elapsed} s")
+          else:
+              if host_result:
+                  if rollback:
+                      reason = (
+                          f"rollback: {rollback}"
+                          if host_result == "failed"
+                          else f"{host_result}; rollback: {rollback}"
+                      )
+                  else:
+                      reason = host_result
+              elif exit_code and exit_code != "0":
+                  reason = f"exit code {exit_code}"
+              elif deploy_outcome == "success":
+                  reason = "invalid host release result"
+              else:
+                  reason = "not completed"
+              lines.append(f"- Result: failed ({reason})")
+          summary_path = os.environ.get("GITHUB_STEP_SUMMARY")
+          if summary_path:
+              with open(summary_path, "a", encoding="utf-8") as stream:
+                  stream.write("\n".join(lines) + "\n")
+          print("\n".join(lines))
+          PY
