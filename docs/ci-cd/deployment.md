@@ -565,6 +565,37 @@ image is the released digest, the checkout's deployed commit is `origin/master` 
 and the full maintenance smoke passed 14/0 (`ops/smoke-report-20261218-195501.txt` on the
 VPS).
 
+**Second automatic release (`ops-013` repeatability check, 2026-12-18).** The merge of
+`ops-012` reached `master` as SHA `946ccb08063aae5339c97fcb7880512c098edc70`.
+[CI run 50377778413](https://github.com/abr-ya/ai-researcher-py/actions/runs/50377778413)
+(push, success) was followed by [Publish image run
+50377956841](https://github.com/abr-ya/ai-researcher-py/actions/runs/50377956841)
+(`workflow_run`, publish and deploy jobs both successful) for that exact SHA. The public GHCR
+SHA tag resolves to the top-level digest
+`ghcr.io/abr-ya/ai-researcher-py@sha256:08402a7f5450805079551b8f65174b3d602fa723bed76d40eb7078c931460b40`.
+The VPS deploy log records that same digest and a successful external HTTPS smoke at
+`2026-12-18T20:05:47Z`. The container was still running that digest and healthy when checked
+on 2026-12-19; its OCI revision label matched the full SHA, and the release state kept the
+first automatic digest as `previous` with no release in progress. A fresh maintenance smoke
+on 2026-12-19T10:48:57Z passed **14/0** (report
+`/opt/ai-researcher/ops/smoke-report-20261219-104857.txt`).
+
+| Stage | First automatic (`ops-012`) | Second automatic | Difference |
+|---|---:|---:|---:|
+| GitHub build | 8 s | about 14 s | about +6 s |
+| Registry push | 4 s | about 4 s | about 0 s |
+| VPS image pull | 9.7 s, downloaded | 8.6 s, downloaded | -1.1 s |
+| Readiness and container health | 6.0 s | 5.8 s | -0.2 s |
+| External HTTPS smoke | 4.8 s | 4.5 s | -0.3 s |
+| CI-created-to-verified-production | 145 s | 139 s | -6 s |
+
+The second CI run was created at `20:03:28Z`; its publish job ran `20:04:39–20:05:01Z`
+and deploy job `20:05:09–20:05:50Z`. The second build and registry values are approximate
+durations from public GitHub job-step timestamps; the first release used the authenticated
+run summary. VPS timings come from `.deploy/deploy-log.jsonl`. Both releases carried
+documentation-only commits, but their build cache state was not compared; two samples do
+not establish a performance trend or an alert threshold.
+
 **Revocation, rotation and recovery:**
 
 - To disable the automatic credential from GitHub, delete `DEPLOY_SSH_KEY` and
