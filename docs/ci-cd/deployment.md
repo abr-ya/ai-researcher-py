@@ -306,10 +306,14 @@ IMAGE_DIGEST='ghcr.io/abr-ya/ai-researcher-py@sha256:<digest>' \
 docker compose -p ai-researcher -f docker-compose.yml up -d --no-build
 ```
 
-— then `sudo env BASE=https://31.187.73.201.sslip.io ops/smoke-test.sh` and a follow-up
-release once the cause is fixed. `docker compose … -f compose.prod.yml down` also needs
-`IMAGE_DIGEST` in the environment (the file interpolates it for every command); a placeholder
-value is enough for inspection and teardown.
+— then `sudo env BASE=https://31.187.73.201.sslip.io ops/smoke-test.sh`. A direct Compose
+switch is an interim recovery action: compare the actual image with `current` and
+`in_progress` in `.deploy/release-state.json` before the next `ops/deploy.sh`. If they
+disagree, stop and reconcile the state under operator review; the script intentionally
+refuses a mismatched state. Do not retry automation until the checkout is clean and the
+cause is fixed. `docker compose … -f compose.prod.yml down` also needs `IMAGE_DIGEST` in
+the environment (the file interpolates it for every command); a placeholder value is
+enough for inspection and teardown.
 
 The environment for a release comes from the checkout's `.env` (loaded by Compose for
 `DATABASE_URL` and `API_KEY`); the script itself takes no secrets as arguments and writes
@@ -565,16 +569,63 @@ image is the released digest, the checkout's deployed commit is `origin/master` 
 and the full maintenance smoke passed 14/0 (`ops/smoke-report-20261218-195501.txt` on the
 VPS).
 
+**Second automatic release (`ops-013` repeatability check, 2026-12-18).** The merge of
+`ops-012` reached `master` as SHA `946ccb08063aae5339c97fcb7880512c098edc70`.
+[CI run 50377778413](https://github.com/abr-ya/ai-researcher-py/actions/runs/50377778413)
+(push, success) was followed by [Publish image run
+50377956841](https://github.com/abr-ya/ai-researcher-py/actions/runs/50377956841)
+(`workflow_run`, publish and deploy jobs both successful) for that exact SHA. The public GHCR
+SHA tag resolves to the top-level digest
+`ghcr.io/abr-ya/ai-researcher-py@sha256:08402a7f5450805079551b8f65174b3d602fa723bed76d40eb7078c931460b40`.
+The VPS deploy log records that same digest and a successful external HTTPS smoke at
+`2026-12-18T20:05:47Z`. The container was still running that digest and healthy when checked
+on 2026-12-19; its OCI revision label matched the full SHA, and the release state kept the
+first automatic digest as `previous` with no release in progress. A fresh maintenance smoke
+on 2026-12-19T10:48:57Z passed **14/0** (report
+`/opt/ai-researcher/ops/smoke-report-20261219-104857.txt`).
+
+| Stage | First automatic (`ops-012`) | Second automatic | Difference |
+|---|---:|---:|---:|
+| GitHub build | 8 s | about 14 s | about +6 s |
+| Registry push | 4 s | about 4 s | about 0 s |
+| VPS image pull | 9.7 s, downloaded | 8.6 s, downloaded | -1.1 s |
+| Readiness and container health | 6.0 s | 5.8 s | -0.2 s |
+| External HTTPS smoke | 4.8 s | 4.5 s | -0.3 s |
+| CI-created-to-verified-production | 145 s | 139 s | -6 s |
+
+The second CI run was created at `20:03:28Z`; its publish job ran `20:04:39–20:05:01Z`
+and deploy job `20:05:09–20:05:50Z`. The second build and registry values are approximate
+durations from public GitHub job-step timestamps; the first release used the authenticated
+run summary. VPS timings come from `.deploy/deploy-log.jsonl`. Both releases carried
+documentation-only commits, but their build cache state was not compared; two samples do
+not establish a performance trend or an alert threshold.
+
 **Revocation, rotation and recovery:**
 
 - To disable the automatic credential from GitHub, delete `DEPLOY_SSH_KEY` and
   `DEPLOY_KNOWN_HOSTS` from the `production` Environment (and remove/disable the
   Environment if desired). The running service and manual §8 route are unchanged.
-- To rotate the server key, generate a new dedicated key locally, replace the single
-  `restrict,command=...` line in `/home/github-deploy/.ssh/authorized_keys` with the new
-  public key (same owner/mode), update the `DEPLOY_SSH_KEY` secret, and verify a stale-SHA
-  rejection before removing the old key. Re-verify `DEPLOY_KNOWN_HOSTS` over the trusted
-  operator connection if the host key changes.
+- To rotate the deployment authentication key, generate a new dedicated Ed25519 key
+  as the operator. Add its public key as a *second, temporary* line in
+  `/home/github-deploy/.ssh/authorized_keys`, with the exact same
+  `restrict,command="/usr/bin/sudo -n /usr/local/sbin/ai-researcher-release-trigger"`
+  prefix shown in §8c. Keep the directory owned by `github-deploy` at mode `700` and the
+  file at mode `600`. From the operator workstation, use the new private key to send a
+  valid request with a known stale 40-hex `master` SHA and a real project digest;
+  for example, set `STALE_SHA` to a previous full `master` SHA and `DIGEST` to the
+  latest verified `ghcr.io/abr-ya/ai-researcher-py@sha256:<64-hex>` reference, then run:
+
+  ```bash
+  ssh -o IdentitiesOnly=yes -i ~/.ssh/ai-researcher-release-trigger-new \
+    github-deploy@31.187.73.201 "$STALE_SHA $DIGEST"
+  ```
+
+  Expect `stale request`, then confirm the checkout, running digest and release state did
+  not change (the §8c non-release check). Update the `production` Environment's
+  `DEPLOY_SSH_KEY` only after that check, then remove the old public-key line. A new
+  GitHub run proves the Environment secret end to end; until then the operator's manual
+  digest route remains the fallback. If the SSH *host* key changes, re-verify its
+  fingerprint over a trusted operator connection before updating `DEPLOY_KNOWN_HOSTS`.
 - If an automatic release fails, use the job summary and `deploy-log.jsonl` to identify the
   stage and rollback state, then recover manually with the digest route in §8. A checkout
   that is dirty or diverged must be fixed to a clean `master` before the trigger can retry.

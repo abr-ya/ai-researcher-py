@@ -319,8 +319,10 @@ eq 'the running release survived the failed pull' "$DIGEST_D" "$(running_ref)"
 eq 'the failed pull cleared in_progress' '' "$(state_json in_progress.target)"
 
 # ---------------------------------------------------------------- 4.1/4.2 failure paths
+# DEPLOY_HEALTH_WAIT also bounds verification after rollback. Give the healthy
+# rollback image enough time to pass its Docker health check on a cold host.
 say '4.1 a readiness timeout fails the release; 4.2 rollback restores and keeps the failure'
-eq 'the broken release fails' 1 "$(DEPLOY_HEALTH_WAIT=3 deploy -- "$DIGEST_BROKEN")"
+eq 'the broken release fails' 1 "$(DEPLOY_HEALTH_WAIT=15 deploy -- "$DIGEST_BROKEN")"
 eq 'the previous release was restored' "$DIGEST_D" "$(running_ref)"
 eq 'the rollback is recorded' 'restored' "$(log_field rollback)"
 eq 'the failure stands in the log' 'failed' "$(log_field result)"
@@ -361,7 +363,7 @@ eq 'a schema change without the proof flag is refused' 1 "$(deploy -- "$DIGEST_F
 eq 'the refusal left the database alone' '20261210_0001' "$(db_revision)"
 eq 'the refusal left the service alone' "$DIGEST_D" "$(running_ref)"
 eq 'a schema change with the proof flag proceeds and fails at readiness' \
-  1 "$(DEPLOY_HEALTH_WAIT=3 deploy -c -- "$DIGEST_FAKEBROKEN")"
+  1 "$(DEPLOY_HEALTH_WAIT=15 deploy -c -- "$DIGEST_FAKEBROKEN")"
 eq 'the compatible rollback restored the service' "$DIGEST_D" "$(running_ref)"
 eq 'the compatible rollback is recorded' 'restored' "$(log_field rollback)"
 eq 'the database was not downgraded by the rollback' '9999_fake_probe' "$(db_revision)"
