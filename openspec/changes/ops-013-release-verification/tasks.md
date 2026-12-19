@@ -7,9 +7,9 @@
 
 ## 2. Verify recovery away from production
 
-- [ ] 2.1 Preflight the non-production Docker host, required ports and named Compose projects, then run `ops/tests/deploy-check.sh --core`. Record its PASS/FAIL summary and update `manual-008` in `docs/manual-testing-backlog.md` only if the gate passes. Verify the command exits zero with no FAIL lines and that disposable containers are removed.
-- [ ] 2.2 Run the full `ops/tests/deploy-check.sh` matrix and record results for safe rerun, pull failure, migration gate, readiness/HTTPS failure, interruption, rollback failure, state reconciliation and retention. Verify the script exits zero with no FAIL lines; if a bounded defect is found, fix it with a focused regression check and rerun the affected gate.
-- [ ] 2.3 Run the focused release-trigger and workflow tests on Linux against the disposable test PostgreSQL, including stale SHA, remote/SSH unavailability and failure reporting. Verify the named tests pass; record the exact command and result in this file's verification notes.
+- [x] 2.1 Preflight the non-production Docker host, required ports and named Compose projects, then run `ops/tests/deploy-check.sh --core`. Record its PASS/FAIL summary and update `manual-008` in `docs/manual-testing-backlog.md` only if the gate passes. Verify the command exits zero with no FAIL lines and that disposable containers are removed.
+- [x] 2.2 Run the full `ops/tests/deploy-check.sh` matrix and record results for safe rerun, pull failure, migration gate, readiness/HTTPS failure, interruption, rollback failure, state reconciliation and retention. Verify the script exits zero with no FAIL lines; if a bounded defect is found, fix it with a focused regression check and rerun the affected gate.
+- [x] 2.3 Run the focused release-trigger and workflow tests on Linux against the disposable test PostgreSQL, including stale SHA, remote/SSH unavailability and failure reporting. Verify the named tests pass; record the exact command and result in this file's verification notes.
 
 ## 3. Close operations evidence
 
@@ -29,6 +29,20 @@
 - Read-only SSH inspection: `docker inspect ai-researcher-api-1` returned the second release's exact digest as `.Config.Image`, health `healthy`, OCI revision label `946ccb08063aae5339c97fcb7880512c098edc70` and the expected source repository. `.deploy/release-state.json` had that digest as `current`, the `ops-012` digest as `previous` and `in_progress: null`. The latest `.deploy/deploy-log.jsonl` record matched the GitHub release digest and succeeded at `2026-12-18T20:05:48Z` after smoke finished at `20:05:47Z`.
 - Public HTTPS `GET /health` returned `{"status":"ok"}` and `GET /health/ready` returned `{"status":"ready","database":"connected"}`. The full maintenance smoke, `sudo env BASE=https://31.187.73.201.sslip.io /opt/ai-researcher/ops/smoke-test.sh`, exited `0` with **passed=14 failed=0** at `2026-12-19T10:48:57Z`; report: `/opt/ai-researcher/ops/smoke-report-20261219-104857.txt`. The checks included auth, CRUD, redirect, TLS, deployed commit, proxy-log redaction and container health.
 - `docs/ci-cd/deployment.md` §8d now compares the second release with the `ops-012` baseline: build about +6 s, registry push about 0 s, VPS pull -1.1 s, health -0.2 s, smoke -0.3 s and CI-created-to-verified-production -6 s. The second build/push counters are only public job-step timestamp estimates because the authenticated run summary was unavailable; the host's structured pull/smoke record and public job result provide the exact remaining evidence.
+
+### Task 2.1 — short disposable release gate (2026-12-19)
+
+- Host `user-SER4` is Linux, Docker 29.1.3 and Compose 2.40.3; Docker context `default` uses the local daemon. No containers or listeners occupied the harness names or ports 8000, 5433 and 55000; `docker0` had IPv4 `172.17.0.1`. The host is separate from the shared production VPS.
+- `bash ops/tests/deploy-check.sh --core` exited `0` with `SUMMARY: passed=20 failed=0`. The gate covered same-schema release, failing migration with the old service still running, compatible rollback after readiness failure, and retention of current, previous and unrelated images. A post-run `docker ps` found no `ops009-deploy` containers. `docs/manual-testing-backlog.md` now marks `manual-008` Passed.
+
+### Task 2.2 — extended disposable release matrix (2026-12-19)
+
+- The first `bash ops/tests/deploy-check.sh` run exited `1`: `passed=59 failed=2`. In two readiness-failure cases, the old image was restored but the harness set `DEPLOY_HEALTH_WAIT=3` for both the broken candidate and its healthy rollback. The latter could not finish its Docker health check before the three-attempt bound, so the rollback record said `failed`. The rest of the matrix passed, including an intentional rollback-failure case.
+- Updated only those two harness calls to `DEPLOY_HEALTH_WAIT=15`, matching the short core gate's proven bound, and documented why the rollback needs the same wait. `bash -n ops/tests/deploy-check.sh` passed. The full rerun exited `0` with `SUMMARY: passed=61 failed=0`, with no `FAIL` lines. Safe rerun, stale state, failed pull, migration gate, readiness and external HTTPS failures, interruption, successful and failed rollback, and image retention all passed. A post-run `docker ps` found no `ops009-deploy` containers. No production service or database was changed by these injected failures.
+
+### Task 2.3 — Linux release trigger and workflow tests (2026-12-19)
+
+- Started the disposable database with `docker compose -f docker/compose.test.yml up -d --wait`, then ran `env TEST_DATABASE_URL='postgresql+psycopg://research:research@127.0.0.1:5433/research_test' uv run pytest tests/test_release_trigger.py tests/test_release_workflow.py tests/test_ci_workflow.py -q`: **85 passed** (one Starlette/httpx deprecation warning), exit `0`. The selected files cover stale SHA, unreachable remote, fake-SSH success/failure, deployment result reporting and the CI eligibility gate. `docker compose -f docker/compose.test.yml down` removed the test container and network; no production database was used.
 
 ## Workflow follow-up
 

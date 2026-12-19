@@ -18,7 +18,7 @@ been performed and keep the row instead of deleting it.
 | `manual-005-vps-certificate-and-renewal` | `ops-001-vps-deployment` | After the VPS deployment: `openssl s_client -connect 31.187.73.201.sslip.io:443 -servername 31.187.73.201.sslip.io </dev/null \| openssl x509 -noout -issuer -subject -dates`, then `sudo certbot renew --dry-run` on the server | The issuer is Let's Encrypt, the subject carries the sslip.io name, both dates are in the future, and the dry run succeeds with the stop/start hooks | `Passed` on 2026-12-13 — issuer `O = Let's Encrypt, CN = YE2`, subject `CN = 31.187.73.201.sslip.io`, valid 2026-12-13 to 2027-03-13, and `certbot renew --dry-run` succeeded with the stop/start hooks |
 | `manual-006-tracked-nginx-config` | `ops-001-vps-deployment` | On the deployed host, once the certificate exists: `sudo nginx -t` with the tracked file installed in `sites-available`, and `cmp` against the checkout | Nginx accepts the configuration and the file on the server is byte-identical to `ops/nginx/ai-researcher.conf` | `Passed` on 2026-12-13 — nginx restarted with the tracked file (`nginx -t` clean), `cmp` reported no difference, and the proxy answers on 80 and 443 |
 | `manual-007-bounded-statement-on-production` | `debt-001-bounded-database-calls` | On the deployed service, from the container: open a transaction through the request engine (`docker compose exec api python -c "..."`), run `SELECT pg_sleep(6)` and time it; then call `GET /api/v1/research` | The slow statement is cancelled by the server within the 5 s statement bound and fails with `OperationalError` (SQLSTATE `57014`); no request hangs beyond the bound, and the next API request answers `200` | `Pending` |
-| `manual-008-deploy-check-core-ops-011` | `ops-011-auto-deployment` | **High priority.** On a Linux machine with Docker (not the shared production VPS), from the checkout run `ops/tests/deploy-check.sh --core` and capture its final PASS/FAIL summary | The short disposable matrix exits 0 with no FAIL lines, confirming the manual `ops/deploy.sh` digest release path, lock, migration compatibility, smoke and rollback behavior still work after the automatic-path changes | `Pending` — High priority |
+| `manual-008-deploy-check-core-ops-011` | `ops-011-auto-deployment` | **High priority.** On a Linux machine with Docker (not the shared production VPS), from the checkout run `ops/tests/deploy-check.sh --core` and capture its final PASS/FAIL summary | The short disposable matrix exits 0 with no FAIL lines, confirming the manual `ops/deploy.sh` digest release path, lock, migration compatibility, smoke and rollback behavior still work after the automatic-path changes | `Passed` on 2026-12-19 during `ops-013` — Linux Docker 29.1.3, Compose 2.40.3; exit 0, `passed=20 failed=0`; disposable containers removed |
 
 ## Notes
 
@@ -28,8 +28,6 @@ been performed and keep the row instead of deleting it.
 - The readiness endpoint answers `503` with `{"status":"not_ready","database":"unavailable"}`
   when the database cannot be reached and `{"status":"not_ready","database":"not_configured"}`
   when no connection string is set. Both paths are covered by the automated suite.
-- `manual-008` is deliberately deferred from `ops-011-auto-deployment` because the
-  implementation workstation has no Linux/Docker runtime; it stays **High priority** because
-  it confirms the existing manual `ops/deploy.sh` release path still works after the
-  automatic-trigger changes and must be run on a Linux host before relying on the automatic
-  path in production. Do not run it on the shared production VPS.
+- `manual-008` was deferred from `ops-011-auto-deployment` because the implementation
+  workstation had no Linux/Docker runtime. It passed on a non-production Linux host during
+  `ops-013`; the core gate is not run on the shared production VPS.
