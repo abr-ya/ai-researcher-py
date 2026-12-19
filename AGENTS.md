@@ -11,8 +11,10 @@ This file is the single source of truth for how agents and developers work in th
   external client (Next.js, NestJS, CLI, other services).
 - The service is deliberately decoupled from a specific LLM, a specific search provider and a
   specific interface. The Research Agent is the reusable core; the transport is REST.
-- **Current state: MVP 0.1 is complete and deployed.** The service runs locally and in a
-  container, and it answers publicly at `https://31.187.73.201.sslip.io`: the app factory,
+- **Current state: Platform MVP 0.1 is complete and deployed.** Platform MVP 0.2 is the
+  current planned stage. Movie Research CAP-001 v0.1 is the approved first Product Track MVP;
+  English Tutor MVP 0.1 follows it. The tracks have independent numbering. The service runs
+  locally and in a container, and it answers publicly at `https://31.187.73.201.sslip.io`: the app factory,
   settings, health endpoints, the database layer with Alembic migrations, the research CRUD API,
   API key authorization, the error contract, the test suite, the Docker image, the GitHub Actions
   pipeline and the VPS deployment are all in place.
@@ -37,7 +39,9 @@ next to an unrelated Node.js/Express service; its files are gone, and nothing fr
 | How does the system behave today? | `openspec/specs/` |
 | What is being built right now? | `openspec/changes/` (also `openspec list`) |
 | What is queued but not started? | `openspec/backlog.md` |
-| What is planned for the next stage (MVP 0.2)? | `docs/MVP_0.2_BACKLOG.md` |
+| What is planned for Platform MVP 0.2? | `docs/MVP_0.2_BACKLOG.md` |
+| What is planned for Product CAP-001 Movie Research v0.1? | `docs/capabilities/cap-001-movie-research-v0.1-backlog.md` |
+| What informs CAP-001 integration? | `docs/architecture/architecture-audit-backlog.md`, `docs/architecture/parallel-development-plan.md` |
 | How was automatic deployment built and verified? | `docs/reports/automatic-deployment-completion-2026-12-19.md`, `docs/ci-cd/auto-deploy-roadmap.md`, `docs/ci-cd/auto-deploy-backlog.md` |
 | How do agents and developers work here? | this file |
 | What does a client receive from the API? | `docs/api-contract.md` (published bodies); `openspec/specs/` (behavior) |
@@ -65,7 +69,9 @@ When two of these disagree, the OpenSpec data wins and the other document is cor
 | CI | GitHub Actions |
 | Change management | OpenSpec (`openspec/` workspace) |
 
-AI provider: DeepSeek API starting at MVP 0.2. Search provider: not chosen yet (MVP 0.3).
+LLM path for Platform MVP 0.2: polza.ai gateway via the OpenAI SDK, with
+`deepseek/deepseek-v4.1-flash-1214` as the primary model per `docs/adr/0001-llm-provider-polza-openai-sdk.md`.
+Search provider: not chosen yet (MVP 0.3).
 Background tasks: Redis + worker starting at MVP 0.4.
 
 **Do not add an async database stack, an ORM abstraction layer, or an agent framework
@@ -313,7 +319,8 @@ pagination bounds by `research-api`.
 - Update the backlog row to `In Progress` only when the change directory exists, and to `Done`
   only after archiving. `openspec list` is authoritative for what is active; fix the backlog if
   they disagree.
-- Keep at most one `In Progress` backlog row at a time.
+- Keep at most one `In Progress` backlog row at a time. Platform and Product have independent
+  stage numbering, but this workflow rule still applies to OpenSpec changes.
 - Do not duplicate README / AGENTS / spec content in the backlog. Requirements, design and
   tasks belong in the OpenSpec change artifacts.
 - MVP 0.1 is decomposed into the backlog rows `feature-001` … `feature-009`, `ops-001` and

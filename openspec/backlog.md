@@ -133,7 +133,7 @@ Row template:
 | ID | Status | Scope | Design reference |
 |---|---|---|---|
 | `research-001-search-provider-evaluation` | Proposed | Compare search providers and recommend one for the MVP 0.3 Research Engine stage; no code | `docs/ROADMAP.md` §3 (MVP 0.3) |
-| `research-002-llm-provider-evaluation` | Done | Qualify the single chosen path for MVP 0.2 — the DeepSeek direct API via the OpenAI SDK, primary model `deepseek-chat` — with small scripts under `experiments/llm` (never a production dependency): system/user messages, JSON mode, usage extraction, timeouts, error behavior, Russian/English; deliverable: `docs/research/llm-provider-evaluation.md` and the provider/SDK/model ADR; httpx-direct, LiteLLM and Ollama recorded as considered and deferred | `openspec/changes/archive/2026-12-14-research-002-llm-provider-evaluation/`, `docs/adr/0001-llm-provider-polza-openai-sdk.md` |
+| `research-002-llm-provider-evaluation` | Done | Qualified the chosen MVP 0.2 path — polza.ai gateway via the OpenAI SDK, primary model `deepseek/deepseek-v4.1-flash-1214` — with isolated scripts under `experiments/llm` (never a production dependency): system/user messages, JSON mode, usage extraction, timeouts, error behavior, Russian/English; deliverable: `docs/research/llm-provider-evaluation.md` and the provider/SDK/model ADR; httpx-direct, LiteLLM and Ollama recorded as considered and deferred | `openspec/changes/archive/2026-12-14-research-002-llm-provider-evaluation/`, `docs/adr/0001-llm-provider-polza-openai-sdk.md` |
 
 Row template:
 
@@ -176,6 +176,13 @@ the order of work; the rows enter this backlog one at a time, as each change is 
 so the backlog always describes work that is close enough to schedule. MVP 0.3 through
 MVP 0.5 are described in `docs/ROADMAP.md` but are **not** broken down into changes yet.
 Do not pre-create rows for later stages.
+
+The approved first Product Track MVP is CAP-001 Movie Research v0.1; its
+[stage backlog](../docs/capabilities/cap-001-movie-research-v0.1-backlog.md) and
+[integration audit plan](../docs/architecture/architecture-audit-backlog.md) are planning
+documents. Add change-sized rows here only when their scope and order are ready for
+promotion. The Product Track can start before Platform MVP 0.3 finishes, subject to
+its specific dependencies and the one-active-change rule.
 
 ## Promotion checklist
 

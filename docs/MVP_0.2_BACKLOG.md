@@ -13,29 +13,24 @@ authoritative for active work. The stage boundaries themselves follow
 
 ## Goal and boundaries
 
+This is the Platform Track stage plan. The approved Product Track CAP-001 Movie Research v0.1 has [its own backlog](capabilities/cap-001-movie-research-v0.1-backlog.md) and may proceed before all of Platform MVP 0.3 is complete. Any shared platform work it needs must be identified and specified; CAP-001 does not silently expand this stage or its API contracts.
+
 A working HTTPS API calls an LLM, persists the history of runs and their results in Neon,
 and keeps the costs under control. API 0.1 compatibility is preserved. No web search, no
 RAG, no LangGraph, no Redis, no worker. The model's output is not verified research. Every
 decision below is provisional; cross-check the IDs against the current OpenSpec backlog.
 
-## Provider integration options
+## Provider decision
 
-| Option | Implementation | Advantages | Limitations |
-|---|---|---|---|
-| A | Direct DeepSeek API via httpx or the OpenAI SDK | Fewest intermediaries, a close look at the HTTP layer | Lock-in to one provider |
-| B | OpenRouter via the OpenAI SDK | One API, a choice of models | An intermediary; models differ in capability |
-| C | LiteLLM SDK | Unifies several APIs | Extra dependencies and complexity |
-| D | Ollama on a local PC | Experiments without paying for cloud tokens | Performance; the PC must be available; never run it on the 1 GB VPS |
-
-A/B are the recommended production candidates. C — only if unification is genuinely
-needed. D — a separate local experiment. SDK and provider are independent decisions. A
-coder-plan subscription is not permission to use the programmatic API. Check the official
-terms, prices, limits and data handling before committing. Never publish keys. Pick one
-adapter after the experiments; do not implement all of them at once.
-
-Settled at planning (2026-12-14): qualify **option A** first — the DeepSeek direct API
-via the OpenAI SDK, primary model `deepseek-chat`; options B–D stay deferred until a real
-need.
+[ADR 0001](adr/0001-llm-provider-polza-openai-sdk.md), accepted after
+`research-002`, selects the polza.ai OpenAI-compatible gateway, the official OpenAI
+Python SDK, and `deepseek/deepseek-v4.1-flash-1214` as the primary model. The
+[provider evaluation](research/llm-provider-evaluation.md) records the evidence.
+The direct DeepSeek endpoint, `deepseek/deepseek-chat`, OpenRouter, LiteLLM and
+Ollama remain alternatives or deferred experiments, not the selected path.
+Before `feature-011`, re-check model availability, gateway errors, prices and
+request timeouts as the ADR requires. An API subscription for a coding tool is not
+a production provider credential; never publish keys.
 
 ## Backlog
 
@@ -45,10 +40,11 @@ delta specs, tasks, implementation, tests, review, archive.
 ### 0.2.1 — Preparation
 
 - **research-002 — LLM Provider Evaluation (P0).** Qualify the single chosen path — the
-  DeepSeek direct API via the OpenAI SDK, primary model `deepseek-chat` — with small
-  scripts under `experiments/llm`: system/user messages, JSON mode, usage extraction,
-  timeouts, error behavior, limits, Russian/English tasks. Record the model's price from
-  the public price list (no experiment spend). Deliverable:
+  polza.ai gateway via the OpenAI SDK, primary model
+  `deepseek/deepseek-v4.1-flash-1214` — with small scripts under `experiments/llm`:
+  system/user messages, JSON mode, usage extraction, timeouts, error behavior, limits,
+  Russian/English tasks, and observed price and cost. Completed in the accepted ADR.
+  Deliverable:
   `docs/research/llm-provider-evaluation.md` and an ADR fixing the provider, the SDK and
   the primary model. httpx-direct, LiteLLM and Ollama are recorded as considered and
   deferred, not tested. Do not add experimental dependencies to production without a
@@ -94,8 +90,7 @@ closed.
 - **feature-013 — Research Run Persistence (P0).** An Alembic migration, repository,
   schemas. Table `research_runs`: UUID `id`, `research_id` FK, status
   `running`/`completed`/`failed`, `provider`, `model`, `prompt_version`, `task_snapshot`,
-  `result_text`, nullable `input`/`output`/`total_tokens`, nullable `estimated_cost_usd`
-  (Decimal), `duration_ms`, `error_code`, `started_at`/`finished_at` UTC. Indexes on
+  `result_text`, nullable `input`/`output`/`total_tokens`, nullable `estimated_cost` (Decimal) and `cost_currency`, `duration_ms`, `error_code`, `started_at`/`finished_at` UTC. Indexes on
   `research_id` and time. **Paid history is never destroyed.** The FK stays plain (no
   cascade, no `SET NULL`): `DELETE /research/{id}` answers the same `204` as in 0.1, but
   when the research has runs it is archived instead of removed — `research.archived_at`
@@ -131,9 +126,10 @@ closed.
   Never leak the upstream body or a secret. Bounded retries; no indefinite automatic
   retries of a paid call.
 - **feature-017 — Usage & Cost Control (P0).** Atomic limits in PostgreSQL, no Redis.
-  The values are agreed at planning (2026-12-14): **1 concurrent, 3/min, 30/day,
-  10000 chars of task, 2000 output tokens, $0.50/day, $5/month**; refine only in the
-  proposal. Reserve an upper cost estimate before the call, account for unfinished
+  The numeric limits were agreed at planning (2026-12-14): **1 concurrent, 3/min,
+  30/day, 10000 chars of task, 2000 output tokens, $0.50/day, $5/month**. The
+  accepted provider bills in RUB, so the `feature-017` proposal must settle the
+  currency and conversion policy before enforcing the monetary limits. Reserve an upper cost estimate before the call, account for unfinished
   requests and unknown usage, never treat an unknown cost as zero. A provider-side limit
   where available; a local estimate does not guarantee an exact bill. Test concurrent
   requests and UTC boundaries. Do not open the AI API before this is ready.
@@ -201,24 +197,24 @@ change; `feature-020` verifies the end-to-end scenarios.
 - Development and production are separated; tests never touch production.
 - A live smoke is confirmed, the documentation is updated, the release is reproducible.
 
-## Decisions to settle
+## Decisions and remaining validation
 
-Still open: confirmation of the chosen path by `research-002` — the ADR records the
-provider, the SDK and the primary model; a broader model/price comparison is deferred
-(`research-003`, optional).
+The provider path is settled by [ADR 0001](adr/0001-llm-provider-polza-openai-sdk.md):
+polza.ai gateway, OpenAI SDK, and `deepseek/deepseek-v4.1-flash-1214` as the primary
+model. `research-002`, `debt-001`, and `ops-003` are complete; the broader model
+comparison (`research-003`) remains optional. Re-verify the provider before
+`feature-011` as the ADR requires.
 
-Settled during planning (2026-12-14): the narrowed provider research — **one path
-qualified, DeepSeek direct via the OpenAI SDK with `deepseek-chat` as the primary
-candidate, the multi-model comparison deferred** (`research-003` → optional); the
-experiment budget — **$5 total** for `research-002` + `research-003`; the synchronous
-`POST /run` contract with the
-**60/90/100 s** timeout chain (worker stays in MVP 0.4); run-history preservation —
-**archive behind the unchanged `204`** (`feature-013`), with the archive interface
-deferred to MVP 0.5; the `feature-017` quota values — **1 concurrent, 3/min,
-30/day, 10000 chars, 2000 output tokens, $0.50/day, $5/month**; the retry policy —
-**no idempotency key**: `409` for an in-flight duplicate, a lost response retried is a
-new paid run, bounded by the quotas; and the response format — **Markdown/text only**,
-with structured JSON moved to MVP 0.3 (`feature-018`, ROADMAP updated accordingly).
+The synchronous `POST /run` plan has a proposed **60/90/100 s** timeout chain
+(worker stays in MVP 0.4). Run history survives DELETE through archive behind
+the unchanged `204` (`feature-013`); the archive interface is deferred to MVP 0.5.
+The proposed `feature-017` limits are **1 concurrent, 3/min, 30/day, 10000 task
+characters, 2000 output tokens, and $0.50/day / $5/month**. Because the selected
+gateway bills in RUB, currency storage and monetary-limit conversion still need
+an explicit design decision before implementation. There is no idempotency key
+in MVP 0.2: an in-flight duplicate receives `409`, while retrying a lost response
+may create a new paid run. The result remains Markdown/text; structured JSON
+moves to MVP 0.3.
 
 The proposed IDs, parameters and HTTP status codes are not approved. This backlog is
 based on the v0.1.0 completion report — especially its §8–9 — not on an independent audit
