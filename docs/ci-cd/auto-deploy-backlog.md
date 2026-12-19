@@ -25,8 +25,8 @@ backlog, and the MVP 0.2 plan names `ops-003`…`ops-005`; this plan therefore p
 | ops-012-first-automatic-release | First merged-workflow production release and automatic timing baseline | 011 | 1–2 h plus operator window |
 | ops-013-release-verification | Repeated release, recovery checks and operations docs | 012 | 2–3.5 h |
 
-The first four changes are complete. The original Change 5 combined implementation before merge
-with a first automatic release that can only happen after merge. The latter is now Change 6; the
+The first six changes are complete; Change 7 is in progress. The original Change 5
+combined implementation before merge with a first automatic release that can only happen after merge. The latter is now Change 6; the
 extended checks are Change 7. Remaining estimates are provisional and exclude waiting on GitHub,
 a production maintenance window and unexpected VPS or database recovery work. Priority P1 for the
 initiative. Production rollback drills are separate from the first happy-path cutover.
@@ -159,11 +159,11 @@ gate is deferred to High-priority `manual-008-deploy-check-core-ops-011` in
 
 ## Change 6 — ops-012-first-automatic-release
 
-- [ ] **6.1 First automatic release.** After `ops-011` merges, verify the successful `master`
+- [x] **6.1 First automatic release.** After `ops-011` merges, verify the successful `master`
       CI run publishes and automatically deploys the same SHA/digest. Confirm the running image,
       readiness and external HTTPS smoke; record the deploy result, VPS pull and final smoke time.
       If the run fails, diagnose and recover before completing this change.
-- [ ] **6.2 Baseline and exclusions.** Record build, registry push, VPS pull and
+- [x] **6.2 Baseline and exclusions.** Record build, registry push, VPS pull and
       CI-created-to-verified-production durations for the first successful automatic release.
       Confirm PR and failed-CI runs deploy nothing using workflow evidence and contract checks.
 
@@ -172,9 +172,9 @@ its timing baseline is recorded. Archive before merge; the next master push ente
 
 ## Change 7 — ops-013-release-verification
 
-- [ ] **7.1 Repeatability.** Verify another release and a safe rerun, comparing build, registry
+- [x] **7.1 Repeatability.** Verify another release and a safe rerun, comparing build, registry
       push, VPS pull and CI-created-to-smoke durations with the first automatic baseline.
-- [ ] **7.2 Recovery checks.** Exercise rollback and failure paths in a disposable or staging
+- [x] **7.2 Recovery checks.** Exercise rollback and failure paths in a disposable or staging
       environment, including stale SHA, unavailable pull/SSH, migration or smoke failure,
       interruption and rollback failure. Do not induce a production outage for a drill. Record
       a result matrix and any remaining limits; the rare extended multi-image matrix can be
@@ -184,17 +184,21 @@ its timing baseline is recorded. Archive before merge; the next master push ente
       A GitHub manual dispatch interface is optional follow-up work; `ops/deploy.sh` remains the
       emergency manual path.
 
+The second release and local recovery results are recorded in `docs/ci-cd/deployment.md`
+§8d and `openspec/changes/ops-013-release-verification/tasks.md`. Item 7.3 stays open
+until the separately approved archive step.
+
 ## Definition of Done
 
-- [ ] After a successful CI run on `master`, the exact verified image is published and deployed
+- [x] After a successful CI run on `master`, the exact verified image is published and deployed
       automatically; pull requests and failed CI runs deploy nothing.
-- [ ] The VPS does not build the application; production secrets never reach GHCR or GitHub logs.
-- [ ] Smoke confirms readiness and the external API; a release failure is visible in Actions.
-- [ ] Application rollback, the migration policy, reruns and recovery after an interruption are
+- [x] The VPS does not build the application; production secrets never reach GHCR or GitHub logs.
+- [x] Smoke confirms readiness and the external API; a release failure is visible in Actions.
+- [x] Application rollback, the migration policy, reruns and recovery after an interruption are
       verified.
-- [ ] Serialisation, SSH restrictions, host key and retention are verified.
-- [ ] The runbook is current; manual emergency recovery is available.
-- [ ] Every successful release reports build, publication, VPS pull and push-to-verified-prod
+- [x] Serialisation, SSH restrictions, host key and retention are verified.
+- [x] The runbook is current; manual emergency recovery is available.
+- [x] Every successful release reports build, publication, VPS pull and push-to-verified-prod
       durations with SHA and digest; failures report completed stage timings and their cause.
 
 ## Release timing convention
@@ -231,5 +235,6 @@ the OpenSpec archive.
 
 The `ops-007` design settled GHCR visibility, acceptable downtime, SSH direction, migration
 strategy and environment separation. `ops-008` implements the publisher and its local checks;
-`ops-009` audited the first live publish and visibility. Estimates for
-`ops-011`…`ops-013` remain provisional.
+`ops-009` audited the first live publish and visibility. The completed changes have
+recorded their actual verification evidence; the Change 7 estimate remains provisional
+until archive.

@@ -343,7 +343,8 @@ What the deployment consists of (`docs/MVP_0.1.md` §12):
   a schema-compatibility gate (`--rollback-compatible` requires a dev-branch proof),
   `compose up --no-build`, bounded readiness/health/release-smoke verification, conditional
   rollback that never hides a failed release, and retention limited to this project's unused
-  GHCR images. The short pre-merge gate is `ops/tests/deploy-check.sh --core`; its extended matrix belongs to `ops-013`.
+  GHCR images. The short `ops/tests/deploy-check.sh --core` gate passed 20/20 and the
+  extended `ops-013` matrix passed 61/61 on a separate Linux Docker host (2026-12-19).
 - `ops/nginx/ai-researcher.conf` — the tracked site file: port 80 redirects to HTTPS, port 443
   proxies to the container. Certbot issues and renews the certificate outside it
   (`certonly --standalone` with stop/start hooks), so the file in the repository and the file on
@@ -352,9 +353,11 @@ What the deployment consists of (`docs/MVP_0.1.md` §12):
   never in the repository.
 - PostgreSQL stays in Neon and is never containerized.
 
-A release is manual: `git pull --ff-only` on the server, then
+A successful `master` CI run triggers `.github/workflows/release.yml`, which publishes the
+verified digest and invokes the restricted VPS trigger. The manual fallback is
+`git pull --ff-only` on the server, then
 `ops/deploy.sh 'ghcr.io/abr-ya/ai-researcher-py@sha256:<digest from the publish job>'` — the
-guarded path that migrates, switches, verifies, rolls back on failure and records everything
+same guarded path that migrates, switches, verifies, rolls back on failure and records everything
 in `.deploy/`. The full procedure, recovery steps and the source-built emergency route are
 `docs/ci-cd/deployment.md` §8; `ops/smoke-test.sh --release` is the bounded release gate and
 `sudo env BASE=https://31.187.73.201.sslip.io ops/smoke-test.sh` remains the runbook

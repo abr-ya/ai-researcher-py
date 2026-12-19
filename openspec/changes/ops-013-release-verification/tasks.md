@@ -13,8 +13,8 @@
 
 ## 3. Close operations evidence
 
-- [ ] 3.1 Review the runbook's key rotation, manual digest release and emergency recovery instructions against the observed test results. Correct any gap and verify each command or state transition against the tracked scripts and the disposable results; document limits that could not be exercised.
-- [ ] 3.2 Record the final release and recovery result matrix, commands and remaining limits in this file, update `docs/ci-cd/auto-deploy-backlog.md` and any affected `AGENTS.md` release notes, then run `openspec validate ops-013-release-verification --strict`. Verify every checkbox has matching evidence and validation passes.
+- [x] 3.1 Review the runbook's key rotation, manual digest release and emergency recovery instructions against the observed test results. Correct any gap and verify each command or state transition against the tracked scripts and the disposable results; document limits that could not be exercised.
+- [x] 3.2 Record the final release and recovery result matrix, commands and remaining limits in this file, update `docs/ci-cd/auto-deploy-backlog.md` and any affected `AGENTS.md` release notes, then run `openspec validate ops-013-release-verification --strict`. Verify every checkbox has matching evidence and validation passes.
 
 ## Verification
 
@@ -43,6 +43,27 @@
 ### Task 2.3 — Linux release trigger and workflow tests (2026-12-19)
 
 - Started the disposable database with `docker compose -f docker/compose.test.yml up -d --wait`, then ran `env TEST_DATABASE_URL='postgresql+psycopg://research:research@127.0.0.1:5433/research_test' uv run pytest tests/test_release_trigger.py tests/test_release_workflow.py tests/test_ci_workflow.py -q`: **85 passed** (one Starlette/httpx deprecation warning), exit `0`. The selected files cover stale SHA, unreachable remote, fake-SSH success/failure, deployment result reporting and the CI eligibility gate. `docker compose -f docker/compose.test.yml down` removed the test container and network; no production database was used.
+
+### Task 3.1 — operations review (2026-12-19)
+
+- Checked the §8 manual digest command against `ops/deploy.sh`: it accepts the project GHCR digest, reconciles `.deploy/release-state.json` with the running container, and refuses a mismatch. The same script's disposable matrix passed the `already-current` rerun, failed pull, migration gate, restored rollback, failed rollback and interrupted-release cases. The §8 direct Compose recovery now explicitly requires state reconciliation before another guarded release; a direct switch cannot silently become the recorded `current` release.
+- Checked the §8c/§8d key instructions against the installed forced-command shape and `ops/release-trigger.sh`: `SSH_ORIGINAL_COMMAND` must contain exactly a lowercase full SHA and project digest, and a stale SHA is rejected before checkout or deployment. The rotation order now temporarily retains both restricted public keys, proves the new key with a non-release stale request, updates the Environment secret and then removes the old line. The focused Linux trigger tests passed 85/85 across three test files; the key rotation itself was **not** performed on the production VPS.
+- The manual digest path and source-built emergency route were reviewed against the tracked Compose files and the disposable results; neither was invoked on production during this change. A manual source build and a real GitHub Environment secret rotation remain unexercised. No production outage or database migration was induced for a drill.
+
+### Final release and recovery matrix
+
+| Check | Evidence | Result / limit |
+|---|---|---|
+| Second automatic release | CI 50377778413, Publish image 50377956841, host digest/log and full HTTPS smoke above | Pass; 139 s versus 145 s baseline; second build/push times approximate |
+| Short disposable digest gate | `bash ops/tests/deploy-check.sh --core` | Pass, 20/20; `manual-008` closed |
+| Full disposable failure and recovery matrix | `bash ops/tests/deploy-check.sh` after two harness wait bounds corrected | Pass, 61/61; safe rerun, pull, migration, readiness/HTTPS, interruption, rollback and retention |
+| Restricted trigger and workflow | `env TEST_DATABASE_URL='postgresql+psycopg://research:research@127.0.0.1:5433/research_test' uv run pytest tests/test_release_trigger.py tests/test_release_workflow.py tests/test_ci_workflow.py -q` | Pass, 85 tests; fake SSH and local trigger, not a live key rotation |
+| Runbook recovery and rotation | §8, §8a, §8c and §8d checked against `ops/deploy.sh`, `ops/release-trigger.sh` and Compose | Instructions corrected; real production failure and key rotation intentionally unexercised |
+
+### Task 3.2 — closure checks (2026-12-19)
+
+- Updated `docs/ci-cd/auto-deploy-backlog.md` for completed changes and the release initiative's acceptance checks; 7.3 remains open for the separately approved archive step. Updated `AGENTS.md` to reflect the active automatic path and the completed Docker gates.
+- `openspec validate ops-013-release-verification --strict`, `git diff --check` and `bash -n ops/deploy.sh ops/release-trigger.sh ops/tests/deploy-check.sh` all exited `0`. Tasks 1.1–3.2 each have evidence above; no application migration or API change was made.
 
 ## Workflow follow-up
 
