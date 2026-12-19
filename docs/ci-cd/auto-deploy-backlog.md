@@ -25,7 +25,7 @@ backlog, and the MVP 0.2 plan names `ops-003`…`ops-005`; this plan therefore p
 | ops-012-first-automatic-release | First merged-workflow production release and automatic timing baseline | 011 | 1–2 h plus operator window |
 | ops-013-release-verification | Repeated release, recovery checks and operations docs | 012 | 2–3.5 h |
 
-The first six changes are complete; Change 7 is in progress. The original Change 5
+All seven changes are complete. The original Change 5
 combined implementation before merge with a first automatic release that can only happen after merge. The latter is now Change 6; the
 extended checks are Change 7. Remaining estimates are provisional and exclude waiting on GitHub,
 a production maintenance window and unexpected VPS or database recovery work. Priority P1 for the
@@ -179,14 +179,14 @@ its timing baseline is recorded. Archive before merge; the next master push ente
       interruption and rollback failure. Do not induce a production outage for a drill. Record
       a result matrix and any remaining limits; the rare extended multi-image matrix can be
       tracked separately if it would delay the primary release gate.
-- [ ] **7.3 Operations closure.** Document key rotation, manual release and emergency recovery,
+- [x] **7.3 Operations closure.** Document key rotation, manual release and emergency recovery,
       update `AGENTS.md` and the runbook, validate specs and archive the change after checks pass.
       A GitHub manual dispatch interface is optional follow-up work; `ops/deploy.sh` remains the
       emergency manual path.
 
 The second release and local recovery results are recorded in `docs/ci-cd/deployment.md`
-§8d and `openspec/changes/ops-013-release-verification/tasks.md`. Item 7.3 stays open
-until the separately approved archive step.
+§8d and `openspec/changes/archive/2026-12-19-ops-013-release-verification/tasks.md`.
+The change is archived, and its new reliability requirement is synced into the main spec.
 
 ## Definition of Done
 
@@ -235,6 +235,4 @@ the OpenSpec archive.
 
 The `ops-007` design settled GHCR visibility, acceptable downtime, SSH direction, migration
 strategy and environment separation. `ops-008` implements the publisher and its local checks;
-`ops-009` audited the first live publish and visibility. The completed changes have
-recorded their actual verification evidence; the Change 7 estimate remains provisional
-until archive.
+`ops-009` audited the first live publish and visibility. All seven changes recorded verification evidence in their OpenSpec archives.
