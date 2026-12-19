@@ -160,7 +160,7 @@ recorded (in a spec, ADR, issue, or follow-up change) — not that code was ship
 | `ops-012-first-automatic-release` | Done | Verify the first automatic production release after `ops-011` merges and record its timing baseline | `openspec/changes/archive/2026-12-18-ops-012-first-automatic-release/`, `docs/ci-cd/deployment.md` §8d |
 | `ops-013-release-verification` | Done | Verified the second automatic release, disposable recovery matrix and operations runbook | `openspec/changes/archive/2026-12-19-ops-013-release-verification/`, `docs/ci-cd/auto-deploy-backlog.md` Change 7 |
 | `ops-014-local-docker-wsl-tooling` | Proposed | Install and verify WSL2 + Docker Desktop on the Windows 11 workstation so the full test suite (`docker/compose.test.yml` + `uv run pytest`, including the `flock`-dependent host tests) runs locally before commits, as AGENTS.md §8 prescribes; also the prerequisite for eventually running `ops/tests/deploy-check.sh --core` (`manual-008`) locally | `AGENTS.md` §8, `docs/manual-testing-backlog.md` |
-| `ops-015-automatic-deployment-closure-report` | In Progress | Align current automatic-deployment documentation and publish the completed initiative report | `openspec/changes/ops-015-automatic-deployment-closure-report/`, `docs/reports/automatic-deployment-completion-2026-12-19.md` |
+| `ops-015-automatic-deployment-closure-report` | Done | Aligned current automatic-deployment documentation and published the completed initiative report | `openspec/changes/archive/2026-12-19-ops-015-automatic-deployment-closure-report/`, `docs/reports/automatic-deployment-completion-2026-12-19.md` |
 
 Row template:
 
