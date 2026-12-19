@@ -227,10 +227,11 @@ curl -s -o /dev/null -w '%{http_code}\n' -H "X-API-Key: <production key>" https:
 ## 8. Release procedure
 
 A release deploys a verified, immutable GHCR image — never a mutable tag, never another
-repository, never a build on the server. CI publishes the image for a `master` SHA; the
-digest to deploy is the one the publish job reports for a **successful** run.
+repository, never a build on the server. The normal route is the automatic `master` path in
+§8d: successful CI leads to publication and deployment of the verified digest. The following
+operator procedure is the manual fallback and uses the same guarded script.
 
-Update the checkout first, then release:
+For a manual release, update the checkout first, then release:
 
 ```bash
 cd /opt/ai-researcher

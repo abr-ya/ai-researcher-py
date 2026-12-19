@@ -1,14 +1,15 @@
 # AI Researcher — Automatic Deployment Backlog
 
-Version 0.2 · 2026-12-16 · P1 · proposal for implementation · language: English (per `AGENTS.md` §10)
+Version 0.2 · planned 2026-12-16 · completed 2026-12-19 · language: English (per `AGENTS.md` §10)
 
 Goal: merge/push to `master` → successful CI → Docker build on GitHub → GHCR → SSH → VPS pull →
 Compose → smoke → release confirmed or safe rollback.
 
 Basis: the options review of 2026-12-15 (options A/B/C) and the selected combination **A+C**
-(option D). The existing secret-free CI, manual release and smoke script stay until the
-replacement is verified. Change IDs are provisional: check the taken IDs and naming rules in
-`AGENTS.md` and `openspec/backlog.md` before creating each one. Do not create all changes upfront.
+(option D). This document retains the original work plan and its completed checkboxes.
+The secret-free CI remains separate from the release workflow, and the guarded manual digest
+route remains available for recovery. The outcome and verification evidence are summarized in
+[`../reports/automatic-deployment-completion-2026-12-19.md`](../reports/automatic-deployment-completion-2026-12-19.md).
 Note (2026-12-15): `ops-001`, `ops-002` and `ops-006-custom-domain-https` are already taken in the
 backlog, and the MVP 0.2 plan names `ops-003`…`ops-005`; this plan therefore proposes
 `ops-007`…`ops-013`.
@@ -25,11 +26,10 @@ backlog, and the MVP 0.2 plan names `ops-003`…`ops-005`; this plan therefore p
 | ops-012-first-automatic-release | First merged-workflow production release and automatic timing baseline | 011 | 1–2 h plus operator window |
 | ops-013-release-verification | Repeated release, recovery checks and operations docs | 012 | 2–3.5 h |
 
-All seven changes are complete. The original Change 5
-combined implementation before merge with a first automatic release that can only happen after merge. The latter is now Change 6; the
-extended checks are Change 7. Remaining estimates are provisional and exclude waiting on GitHub,
-a production maintenance window and unexpected VPS or database recovery work. Priority P1 for the
-initiative. Production rollback drills are separate from the first happy-path cutover.
+All seven changes are complete. The original Change 5 combined implementation before merge
+with the first automatic release after merge; the latter became Change 6 and extended checks
+became Change 7. Estimates below are the original planning values, not actual hours. No
+intentional production rollback drill was needed for completion.
 
 ## Change 1 — ops-007-release-preparation
 

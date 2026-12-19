@@ -21,8 +21,9 @@ This file is the single source of truth for how agents and developers work in th
   Start every change from an up-to-date `master`; `git pull --ff-only` is allowed at that
   point. `git push`, pull requests and merges happen only on explicit request.
 - CI runs since `feature-009` on every push to `master` and every pull request against it.
-  The deployment is manual and documented in `docs/ci-cd/deployment.md`; the test suite exists since
-  `feature-007` and runs against a disposable PostgreSQL.
+  After a successful CI run for a `master` push, the separate release workflow publishes the
+  verified image to GHCR and deploys its digest automatically. The manual fallback and recovery
+  procedure are in `docs/ci-cd/deployment.md`; the test suite runs against disposable PostgreSQL.
 
 Do not assume anything about the codebase from another project. This repository used to sit
 next to an unrelated Node.js/Express service; its files are gone, and nothing from it applies here.
@@ -37,7 +38,7 @@ next to an unrelated Node.js/Express service; its files are gone, and nothing fr
 | What is being built right now? | `openspec/changes/` (also `openspec list`) |
 | What is queued but not started? | `openspec/backlog.md` |
 | What is planned for the next stage (MVP 0.2)? | `docs/MVP_0.2_BACKLOG.md` |
-| What is planned for automated deployment? | `docs/ci-cd/auto-deploy-roadmap.md`, change plan in `docs/ci-cd/auto-deploy-backlog.md` |
+| How was automatic deployment built and verified? | `docs/reports/automatic-deployment-completion-2026-12-19.md`, `docs/ci-cd/auto-deploy-roadmap.md`, `docs/ci-cd/auto-deploy-backlog.md` |
 | How do agents and developers work here? | this file |
 | What does a client receive from the API? | `docs/api-contract.md` (published bodies); `openspec/specs/` (behavior) |
 | How is one change driven end to end? | `docs/openspec-workflow.md` |
@@ -260,11 +261,12 @@ request against it: `uv sync --locked`, `uv run ruff check .`, `uv run pytest` a
 `postgres:17-alpine` service container. This check pipeline stays secret-free, read-only and
 non-deploying: it cannot reach Neon. `tests/test_ci_workflow.py` asserts that contract. The exact
 action versions are pinned (`actions/checkout@v7.0.1`, `astral-sh/setup-uv@v10.4.2`) and move
-only on purpose. The release is currently manual (`docs/ci-cd/deployment.md`). A separate future
-release workflow may deploy only the head SHA of a successful CI run for a push to `master`,
-never a pull request. Its deploy credential must be scoped to a GitHub Environment and it must
-receive no application secrets (`DATABASE_URL`, `API_KEY`); those stay on the VPS. The automation
-plan is in `docs/ci-cd/auto-deploy-roadmap.md` and `docs/ci-cd/auto-deploy-backlog.md`.
+only on purpose. The separate `.github/workflows/release.yml` publishes and deploys only the
+head SHA of a successful CI run for a push to `master`, never a pull request. Its deploy
+credential is scoped to the `production` GitHub Environment; application secrets
+(`DATABASE_URL`, `API_KEY`) stay on the VPS. The manual digest release remains available in
+`docs/ci-cd/deployment.md` §8. The completed initiative is recorded in
+`docs/reports/automatic-deployment-completion-2026-12-19.md`.
 
 ## 9. Change rules
 

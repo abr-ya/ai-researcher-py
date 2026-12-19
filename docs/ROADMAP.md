@@ -256,6 +256,7 @@ Current task: planning MVP 0.2 — First AI; the stage plan is
 
 Additional documents:
 
+- [reports/automatic-deployment-completion-2026-12-19.md](reports/automatic-deployment-completion-2026-12-19.md) — the completed automatic deployment initiative.
 - [MVP_0.1.md](MVP_0.1.md) — specification of the completed MVP 0.1 stage.
 - [MVP_0.2_BACKLOG.md](MVP_0.2_BACKLOG.md) — the MVP 0.2 stage plan: scope boundaries,
   candidate changes and the decisions still to settle.

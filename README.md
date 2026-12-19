@@ -12,8 +12,10 @@ LLM, search provider or interface.
 > **Status: MVP 0.1 complete and deployed** at `https://31.187.73.201.sslip.io`. The
 > FastAPI app factory, the settings module, the health endpoints, the database layer with its
 > migrations, the research CRUD API protected by the API key, the error contract, the test
-> suite, the container image and the deployment are all in place. The closing report is
-> [`docs/mvp-0.1-report-2026-12-13.md`](docs/mvp-0.1-report-2026-12-13.md).
+> suite, the container image and the deployment are all in place. The MVP 0.1 report is
+> [`docs/mvp-0.1-report-2026-12-13.md`](docs/mvp-0.1-report-2026-12-13.md);
+> [automatic deployment](docs/reports/automatic-deployment-completion-2026-12-19.md) was
+> completed later.
 
 ## Documentation
 
@@ -25,7 +27,8 @@ LLM, search provider or interface.
 | [`docs/api-contract.md`](docs/api-contract.md) | What a client receives: successful bodies, the error envelope and the status-to-code table |
 | [`docs/ci-cd/docker-installation.md`](docs/ci-cd/docker-installation.md) | Installing Docker on Linux Mint 21 and Windows 10/11 to run the test database |
 | [`docs/ci-cd/deployment.md`](docs/ci-cd/deployment.md) | The deployment runbook: provisioning, secrets, the release procedure, operations and rollback |
-| [`docs/ci-cd/auto-deploy-roadmap.md`](docs/ci-cd/auto-deploy-roadmap.md) | The planned CI/CD path — build in CI, publish to GHCR, deploy by digest — with its change plan in [`auto-deploy-backlog.md`](docs/ci-cd/auto-deploy-backlog.md) |
+| [`docs/ci-cd/auto-deploy-roadmap.md`](docs/ci-cd/auto-deploy-roadmap.md) | The completed automatic deployment design and its [change record](docs/ci-cd/auto-deploy-backlog.md) |
+| [`docs/reports/automatic-deployment-completion-2026-12-19.md`](docs/reports/automatic-deployment-completion-2026-12-19.md) | The automatic deployment completion report: release evidence, recovery checks and remaining limits |
 | [`docs/openspec-workflow.md`](docs/openspec-workflow.md) | How one change is planned, implemented, verified and archived |
 | [`AGENTS.md`](AGENTS.md) | Technical memo for agents and developers |
 | [`openspec/backlog.md`](openspec/backlog.md) | What is queued but not started |
@@ -194,16 +197,21 @@ release steps, operating commands and rollback — is the runbook in
 why is argued in [`docs/ci-cd/https-without-domain.md`](docs/ci-cd/https-without-domain.md), and the site
 configuration is tracked in [`ops/nginx/ai-researcher.conf`](ops/nginx/ai-researcher.conf).
 
+A successful `master` CI run triggers `.github/workflows/release.yml`: it builds and publishes
+the verified image to GHCR, then the restricted SSH trigger deploys its immutable digest on the
+VPS. The manual fallback uses the same guarded release path:
+
 ```bash
 cd /opt/ai-researcher
-git pull --ff-only                     # the checked-out release state, never built here
+git pull --ff-only
 ops/deploy.sh 'ghcr.io/abr-ya/ai-researcher-py@sha256:<digest>'
 ```
 
 `ops/deploy.sh` runs the whole guarded release: it pulls the image by digest only, applies the
 migration when needed as a release step, switches the compose stack, waits for readiness and container
 health, runs the smoke gate and records the release in `.deploy/deploy-log.jsonl`. A failed
-release rolls back to the previous image when the schema allows it and never leaves a half state.
+release attempts to restore the previous image when the schema allows it; if rollback fails,
+it records the failure for manual recovery.
 
 Port 80 answers only with a redirect to HTTPS; the container itself listens on the loopback
 interface and is never reachable from outside.
@@ -218,9 +226,11 @@ every pull request that targets it. One job on `ubuntu-24.04`:
 3. runs `uv run ruff check .`;
 4. runs `uv run pytest` against a `postgres:17-alpine` service container on port 5433.
 
-The pipeline needs no secret: the database is the service container, and the suite still
-refuses to start without `TEST_DATABASE_URL`, so CI can never reach the Neon database. It does
-not deploy — the release is manual and follows [`docs/ci-cd/deployment.md`](docs/ci-cd/deployment.md).
+The CI check pipeline needs no secret: the database is its service container, and the suite
+refuses to start without `TEST_DATABASE_URL`, so CI cannot reach Neon. CI itself does not
+deploy. After a successful `master` push run, the separate
+[release workflow](.github/workflows/release.yml) publishes and deploys the verified digest;
+see the [runbook](docs/ci-cd/deployment.md) for the manual fallback and recovery.
 
 The same checks locally, in the same order:
 

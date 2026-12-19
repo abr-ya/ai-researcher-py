@@ -1,6 +1,11 @@
 # Automatic Deployment — Roadmap
 
-Version 0.2 · 2026-12-16 · Architecture plan · language: English (per `AGENTS.md` §10)
+Version 0.2 · planned 2026-12-16 · completed 2026-12-19 · language: English (per `AGENTS.md` §10)
+
+**Status:** All seven stages are complete. See the
+[completion report](../reports/automatic-deployment-completion-2026-12-19.md) for release
+measurements, recovery checks and remaining limits; use [deployment.md](deployment.md) for
+current operating commands. Section 5 preserves the 2026-12-16 pre-implementation inventory.
 
 ## 1. Goal
 
@@ -81,15 +86,15 @@ production `.env` stays on the server.
   These measurements track release delivery; an external uptime check would be a separate
   measure of API health between releases.
 
-## 5. This repository — current state and plan
+## 5. This repository — planning baseline (2026-12-16)
 
-Verified against the repository on 2026-12-16; mutable VPS facts re-checked read-only on
-2026-12-16:
+The following inventory was verified on 2026-12-16 before implementation; it is a dated
+baseline, not a description of the current production release:
 
 - the repository is public and uses `master`; CI (`.github/workflows/ci.yml`) runs Ruff and
   pytest against a `postgres:17-alpine` service container on every pull request and every push
   to `master`; `tests/test_ci_workflow.py` asserts that it carries no secret and does not deploy;
-- the release is manual: `git pull --ff-only` → `docker compose up -d --build` →
+- at that time, the release was manual: `git pull --ff-only` → `docker compose up -d --build` →
   `docker builder prune -f` → `ops/smoke-test.sh` (see `docs/ci-cd/deployment.md`);
 - the VPS runs Ubuntu 24.04.5 with 1 vCPU, 961 MiB RAM, a 2 GB swap file and a 9.4 GB disk
   (3.7 GB free; `df -h /`: 5.3 GB used, 60%), Docker Compose v5.8.1, host Nginx with a Let's Encrypt
@@ -101,7 +106,7 @@ Verified against the repository on 2026-12-16; mutable VPS facts re-checked read
   this service on `127.0.0.1:8000`, and another project's Node service on `*:8800`;
   `sshd -T` still reports `PermitRootLogin yes`, `PasswordAuthentication yes`, and no
   `AllowUsers` restriction, so `debt-003` remains open;
-- the image is currently built on the VPS in about 61 s, and the build cache is pruned after
+- at that time, the image was built on the VPS in about 61 s, and the build cache was pruned after
   each release;
 - the public endpoint is `https://31.187.73.201.sslip.io`; the release gate is
   `ops/smoke-test.sh` (15 checks; `--full` adds a restart check and the certificate renewal dry
@@ -128,13 +133,12 @@ recovery. Extra effort is likely when configuring SSH rights or changing the cur
 Agreed direction for this project: public GHCR after checking the image contents; short
 downtime accepted; a separate `release.yml` while `ci.yml` stays secret-free; one VPS with no
 new services. `ops-003` has separated the dev/prod Neon databases, the test suite uses isolated
-PostgreSQL, and `debt-001` has bounded database calls. The CI/CD rule change lands in the
-preparation change. `ops-008` instruments GitHub build and publication timing;
-`ops-009` verifies the first GHCR publish and records available values;
-`ops-010` performs the first manual digest release and measures the VPS pull;
-`ops-011` adds automatic push-to-smoke timing and tests the restricted path before merge;
-`ops-012` verifies its first live automatic release; `ops-013` checks repeatability and recovery.
-Priority P1; raise to P0 if release frequency requires it.
+PostgreSQL, and `debt-001` has bounded database calls. The CI/CD rule was recorded in the preparation change. `ops-008` instrumented GitHub
+build and publication timing; `ops-009` verified the first GHCR publish; `ops-010`
+performed the first manual digest release and measured the VPS pull; `ops-011` added
+automatic push-to-smoke timing and tested the restricted path before merge; `ops-012`
+verified the first live automatic release; `ops-013` checked repeatability and recovery.
+The completed results are linked from the report above.
 
 ## 6. Working with OpenSpec
 
