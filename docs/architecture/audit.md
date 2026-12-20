@@ -1,0 +1,156 @@
+# Architecture Audit — CAP-001 Movie Research Integration
+
+Change: `research-004-movie-research-architecture-audit` · Layer: docs (inspection only).
+
+This report is the evidence base for the H2 decision ADR. Sections are recorded in
+dependency order as the audit progresses: PLAT-001–003 (this commit), PLAT-004–006
+(execution, safety, compatibility — next), then the decision and handoff (ADR and
+planning corrections). Every claim below was verified against the checkout at the
+recorded SHAs; unverified behavior is marked `UNKNOWN`, never inferred from roadmap
+documents.
+
+## 1. Baseline and environment (PLAT-000, task 1.1)
+
+| Item | Value |
+|---|---|
+| Branch | `research-004-movie-research-architecture-audit` |
+| Base SHA | `82ce39387926fe1dc7a4e4cce70740dd06cb7033` (merge of PR #24; `feature-011` merged and archived) |
+| Audit head SHA | `7d270ba3edb3b478106a968c135047feea6e7e8f` (proposal commit, documentation only) |
+| Recorded on | 2026-12-20T12:02:05Z |
+| Worktree status | clean (`git status --short` empty) |
+| Tree vs base | `git diff 82ce393 --stat -- app/ tests/ migrations/` → 0 changed files; findings about application code apply verbatim to the base SHA |
+
+Toolchain (commands: `uv run python --version`, `uv --version`, `uv run openspec --version`,
+`uv run pytest --version`, `uv run ruff --version`, plus `import` checks for the libraries):
+
+- Python 3.13.18 (uv-managed, per `pyproject.toml`; never the system interpreter)
+- uv 0.13.13 · OpenSpec CLI 1.16.0 · pytest 9.2.0 · ruff 0.17.6
+- FastAPI 0.166.0 · SQLAlchemy 2.1.10 (synchronous, psycopg 3) · openai SDK 3.74.1
+
+Test tooling: the suite runs only against the disposable PostgreSQL of
+`docker/compose.test.yml` (tmpfs, port 5433). `tests/conftest.py` stops the run in
+`pytest_configure` when `TEST_DATABASE_URL` is absent and never falls back to
+`DATABASE_URL` or `.env`; the schema is built by `alembic upgrade head` through the
+production migration path, and the `research` table is truncated around every test.
+No paid provider or production database is reachable from this setup.
+
+Source documents inspected: `docs/architecture/architecture-audit-backlog.md` (task
+labels PLAT-001…007), `docs/architecture/parallel-development-plan.md`,
+`docs/MVP_0.2_BACKLOG.md`, `docs/capabilities/cap-001-movie-research-v0.1-backlog.md`,
+`docs/adr/0001-llm-provider-polza-openai-sdk.md`, `docs/ROADMAP.md`, `AGENTS.md`,
+and the capabilities under `openspec/specs/`.
+
+## 2. As-is architecture map (PLAT-001, task 1.2)
+
+### App factory and mounting
+
+`app/main.py:20` `create_app()`: applies the log level, registers the error handlers
+(`app/api/errors.py`, one `{"error": {code, message}}` envelope), mounts the health
+router at the root, and mounts the versioned router under `settings.api_v1_prefix`
+(`/api/v1`) **with `Depends(require_api_key)` on the whole router** — any resource
+mounted into `app/api/v1/router.py` is protected without touching the resource module.
+
+Routes present: `/health`, `/health/ready` (`app/api/v1/health.py`) and the Research
+CRUD (`app/api/v1/research.py`): `POST /api/v1/research` (201), `GET /api/v1/research`
+(paginated envelope, limit 1–100, `created_at DESC` with `id DESC` tiebreak),
+`GET /api/v1/research/{id}`, `DELETE /api/v1/research/{id}` (204).
+
+### Dependencies and configuration
+
+- `require_api_key` — `app/core/security.py:26` (API-key check, fixed rejection text)
+- `get_settings` — `app/core/config.py:156` (single settings object; LLM settings
+  default to disabled and are validated when enabled)
+- `get_session` — `app/core/database.py:76` (one session per request; rollback on
+  exception, always closed; the dependency never commits)
+- `get_research_service` — `app/api/v1/research.py:26` (service built per request
+  on top of its own session/repository)
+
+### The existing Research request path (traced)
+
+`POST /api/v1/research` `{title, task}` → `require_api_key` → `get_research_service`
+→ `get_session` → `ResearchService.create` (`app/services/research.py:20`) →
+`ResearchRepository.create` (`app/repositories/research.py:22`, owns the commit) →
+`ResearchRead` with `201`. The service knows no HTTP and no SQLAlchemy; the repository
+owns SQL and the transaction boundary. This is the layering fixed by `AGENTS.md` §3.
+
+### Import direction (verified)
+
+`grep -rn "^from app\." app/` shows: `main` → `api`, `core`; `api` → `core`, `models`,
+`repositories`, `schemas`, `services`; `services` → `models`, `repositories`;
+`repositories` → `models`; `core` → `core` only. No upward import exists. The
+`llm_polza` adapter (`app/core/llm_polza.py`) imports only `app.core.config` and
+`app.core.llm` plus the SDK.
+
+### Tests (inventory)
+
+26 test modules under `tests/`, including `test_research_api.py`,
+`test_research_service.py`, `test_research_repository.py`, `test_security.py`,
+`test_errors.py`, `test_health*.py`, `test_config.py` (LLM settings),
+`test_llm_contract.py` (provider-neutral contract, 28 cases) and
+`test_llm_adapter.py` (polza adapter, 31 collected cases over a mocked transport). Baseline run
+results are recorded in §5 (PLAT-006), not claimed here.
+
+### Candidate extension points
+
+1. A new resource is a new module in `app/api/v1/` plus one `include_router` line in
+   `app/api/v1/router.py`; the router-level key dependency covers it automatically.
+2. A new provider is an implementation of the `LLMProvider` protocol
+   (`app/core/llm.py`); the fake and the polza adapter are the two existing proofs.
+3. New configuration is a field of `Settings`; `.env.example` documents it.
+4. No new architectural layer is required for a product endpoint; the layering of
+   `AGENTS.md` §3 already places route → service → repository.
+
+## 3. LLM and tooling capability matrix (PLAT-002, task 1.3)
+
+Each item is marked against the code at the base SHA, with the evidence path; roadmap
+documents were not used as evidence.
+
+| Item | Status | Evidence |
+|---|---|---|
+| Provider-neutral contract (types, protocol, safe failures, offline fake) | **PRESENT** | `app/core/llm.py`; `tests/test_llm_contract.py` (28 cases); `openspec/specs/llm-provider/spec.md` |
+| Real text-generation adapter (polza.ai via OpenAI SDK) | **PRESENT** | `app/core/llm_polza.py` (`PolzaLLMProvider`, `create_llm_provider`); `tests/test_llm_adapter.py` (31 collected cases, mocked `httpx2` transport, no paid call); ADR 0001 |
+| Adapter wired into a running endpoint or service | **ABSENT** | no module outside `app/core` imports `llm_polza` or `app.core.llm`; the adapter is callable code, not yet used by any route |
+| Tool schemas (typed tool definitions, allowlist) | **ABSENT** | no tool/function definitions anywhere in `app/` (grep `-i tool` over `app/` matches only `functools` imports) |
+| Model tool calling (tools/tool_choice in a request) | **ABSENT** | the adapter sends only `model`, `messages`, `max_tokens` and optional `temperature` (`app/core/llm_polza.py:68-77`); `LLMRequest` has no tool fields (feature-010 design excluded them deliberately) |
+| Tool execution loop (model-selected tools, bounded iteration) | **ABSENT** | no loop or orchestration code exists; nothing imports a tool registry |
+| Request trace (observable events of a run) | **ABSENT** | no trace recording or persistence of LLM call events |
+| Usage capture (token counts, unknown-safe) | **PRESENT** | `LLMUsage` normalized per count in `app/core/llm_polza.py:185` (`_usage_or_none`), returned inside `LLMResult` |
+| Usage persistence / aggregation / cost | **ABSENT** | usage lives only in the in-memory result; nothing stores it |
+| Prompt assembly for Research | **ABSENT** | scheduled as `feature-012` in `docs/MVP_0.2_BACKLOG.md` (cited as roadmap, not evidence of code) |
+
+Conclusion for CAP-001: the platform offers a proven text-only generation boundary and
+a proven pattern for adding providers, but **every tool-related capability — schemas,
+model-selected calling, execution loop, trace — is ABSENT** and must be designed as a
+new, owned extension; it cannot be reused from existing code.
+
+## 4. Data model and migration map (PLAT-003, task 1.4)
+
+- **Models:** one entity, `Research` (`app/models/research.py`), table `research`:
+  `id` (UUID, application-generated), `title` (VARCHAR 255, not-blank check),
+  `task` (TEXT, not-blank check), `status` (VARCHAR 30, `created` only today),
+  `created_at`/`updated_at` (TIMESTAMPTZ, UTC). `app/models/base.py` fixes the
+  constraint naming convention for future migrations.
+- **Sessions:** per-request session from `get_session` (`app/core/database.py:76`);
+  repositories own commits; the engine bounds every transaction
+  (`SET LOCAL statement_timeout = 5000`, connect/pool timeouts 10 s — details and
+  measurements belong to PLAT-004).
+- **Migrations:** single head `20261210_0001` (`down_revision: None`,
+  `migrations/versions/20261210_0001_create_research_table.py`). Alembic is the only
+  schema path; the container entrypoint never migrates (release-time one-off via
+  `ops/deploy.sh`, with a dev-branch proof gate for rollback compatibility).
+- **Table ownership:** `research` belongs to the Platform `research-api` /
+  `research-persistence` capabilities (`openspec/specs/`).
+- **Test database:** disposable PostgreSQL (`docker/compose.test.yml`, tmpfs),
+  `TEST_DATABASE_URL` gate, schema built by the same Alembic path, truncation between
+  tests (`tests/conftest.py`).
+
+**Is a CAP migration necessary?** **No — for CAP-001 v0.1 as scoped.** The approved
+backlog explicitly excludes "a new queue or database solely for this capability" and
+defers any persistence to its own design decision
+(`docs/capabilities/cap-001-movie-research-v0.1-backlog.md`, Proposed exclusions);
+the planned endpoint answers synchronously with `request_id`, `sources`, `trace` and
+`metrics` in the response body, none of which require a table. The existing `research`
+table is the compatibility baseline and must not be altered by the product change.
+If a later stage wants saved movie-research history, that is a separate OpenSpec change
+with its own migration and rollback-compatible proof — recorded as a residual decision
+for the ADR, not a blocker.

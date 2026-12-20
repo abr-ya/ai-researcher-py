@@ -2,10 +2,10 @@
 
 ## 1. Baseline and current architecture
 
-- [ ] 1.1 Record branch, full base SHA, date, worktree status, Python/OpenSpec versions, available test tooling, and source documents in docs/architecture/audit.md; verify each recorded command and path against the checkout.
-- [ ] 1.2 PLAT-001: Trace app factory, routes, dependencies, configuration, service/repository flow, tests, and import direction; verify the report cites exact paths and the existing Research request path.
-- [ ] 1.3 PLAT-002: Locate the real LLM adapter, provider contract, tool schemas, model tool calling, loop, trace, and usage code; verify each item is marked PRESENT, ABSENT, or UNKNOWN with paths/tests rather than roadmap inference.
-- [ ] 1.4 PLAT-003: Map models, sessions, migration heads, table ownership, test database, and possible movie persistence needs; verify the report states whether a CAP migration is necessary and why.
+- [x] 1.1 Record branch, full base SHA, date, worktree status, Python/OpenSpec versions, available test tooling, and source documents in docs/architecture/audit.md; verify each recorded command and path against the checkout.
+- [x] 1.2 PLAT-001: Trace app factory, routes, dependencies, configuration, service/repository flow, tests, and import direction; verify the report cites exact paths and the existing Research request path.
+- [x] 1.3 PLAT-002: Locate the real LLM adapter, provider contract, tool schemas, model tool calling, loop, trace, and usage code; verify each item is marked PRESENT, ABSENT, or UNKNOWN with paths/tests rather than roadmap inference.
+- [x] 1.4 PLAT-003: Map models, sessions, migration heads, table ownership, test database, and possible movie persistence needs; verify the report states whether a CAP migration is necessary and why.
 
 ## 2. Execution, safety, and compatibility
 
