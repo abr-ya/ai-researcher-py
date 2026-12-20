@@ -167,6 +167,13 @@ A live provider call is a separate, budgeted gate with a development key; no tes
 job calls the provider. The dated re-verification is in
 [`docs/adr/0001-llm-provider-polza-openai-sdk.md`](docs/adr/0001-llm-provider-polza-openai-sdk.md).
 
+The contract also carries optional tool declarations and a continuation after an assistant
+tool call. Selected calls are untrusted data: each keeps its raw argument string, even when
+that string is not valid JSON, and the adapter only transports tools, calls and results — it
+never executes a tool, parses its arguments or chooses one. Validation against an allowlist
+and schema, execution bounds and the public movie endpoints belong to the CAP-001 Movie
+Research change.
+
 ## Tests
 
 The suite runs against a disposable PostgreSQL container. The run refuses to start without
