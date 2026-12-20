@@ -66,6 +66,37 @@ A value outside those bounds answers `422`.
 `DELETE /api/v1/research/{id}` answers `204` with no body. A record that does not exist
 answers `404`.
 
+### Movie candidates
+
+`POST /api/v1/movie-research` searches movie candidates by title and answers `200` with up to
+ten candidates in the provider's order:
+
+```json
+{
+  "items": [
+    {
+      "movie_id": 603,
+      "title": "The Matrix",
+      "release_date": "1999-03-31",
+      "overview": "A hacker learns the truth."
+    },
+    {
+      "movie_id": 604,
+      "title": "The Matrix Reloaded",
+      "release_date": "2003-05-15",
+      "overview": "Neo returns."
+    }
+  ]
+}
+```
+
+The request body is `{"title": "The Matrix", "year": 1999}`: `title` is a non-blank string of
+at most 255 characters (surrounding spaces are trimmed), `year` is an optional integer from
+1000 through 9999 — omitting it, or sending `null`, searches by title alone — and any other
+field answers `422`. The route is the title-search mode only: it returns candidates and never
+chooses a film or presents a generated answer. `release_date` and `overview` stay `null` when
+movie data does not report them, and no match answers `{"items": []}`.
+
 ### Health
 
 `GET /health` answers `200` and does not touch any dependency:
@@ -114,7 +145,7 @@ Every failed answer of the service, apart from the readiness `503`, uses one env
 | `404` | `not_found` | The record or the route does not exist |
 | `422` | `validation_error` | The JSON body or the query or path parameters break the schema |
 | `500` | `internal_error` | An unexpected failure; the details stay in the server log |
-| `503` | `service_unavailable` | A dependency, currently the database, cannot be reached or does not answer within the time bound |
+| `503` | `service_unavailable` | A dependency — the database or the movie-data provider — cannot be reached, does not answer within the time bound, or is disabled |
 | — | `http_error` | A status without a dedicated code, for example `405` |
 
 ### `400` — the body is not JSON
@@ -175,6 +206,17 @@ acquired in time.
 
 No driver message, host name or connection string reaches the client.
 
+### `503` — the movie-data provider cannot be used
+
+```json
+{"error": {"code": "service_unavailable", "message": "Service temporarily unavailable"}}
+```
+
+`POST /api/v1/movie-research` answers this when movie data is disabled or the provider call
+fails: rejected credentials, rate limiting, timeout, transport or upstream error, or a
+response that cannot be normalized. No upstream body, provider URL, token or exception text
+reaches the client.
+
 ### What an error never contains
 
 No stack trace, exception class or message, SQL statement, connection string, host name, file
@@ -185,6 +227,7 @@ path or API key. A client can log an error body as it is.
 | Subject | Spec |
 |---|---|
 | Research endpoints, bodies, validation and pagination | [`openspec/specs/research-api/spec.md`](../openspec/specs/research-api/spec.md) |
+| Movie Research search route, candidates and its `503` behavior | [`openspec/specs/movie-research-api/spec.md`](../openspec/specs/movie-research-api/spec.md) |
 | Error envelope, code mapping, validation details, no-internals rule | [`openspec/specs/error-contract/spec.md`](../openspec/specs/error-contract/spec.md) |
 | Health endpoints and readiness bodies | [`openspec/specs/service-health/spec.md`](../openspec/specs/service-health/spec.md) |
 | API key protected endpoints | [`openspec/specs/api-key-authorization/spec.md`](../openspec/specs/api-key-authorization/spec.md) |
