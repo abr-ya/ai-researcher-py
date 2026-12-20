@@ -1,6 +1,9 @@
 # Architecture Audit for CAP-001 Movie Research: Backlog
 
-**Status:** Proposed planning document; no audit or OpenSpec change has started.
+**Status:** Executed as `research-004-movie-research-architecture-audit` (2026-12-20).
+The evidence is [audit.md](audit.md) and the decision is
+[ADR 0002](../adr/0002-movie-research-integration.md). This document is the original
+tasking, retained for reference; where it and the report differ, the report wins.
 
 **Prepared:** 2026-12-19
 
@@ -30,7 +33,7 @@ As of this plan, MVP 0.1 is complete and MVP 0.2 is planned. The [provider evalu
 | PLAT-004 | Trace blocking I/O, request deadlines, cleanup, concurrency limits, and worker availability. Respect the synchronous database architecture and MVP stage boundaries. | Execution map and measured or explicitly unmeasured risks. |
 | PLAT-005 | Inspect API-key authorization, validation, error redaction, configuration, request logging, and release-secret boundaries. Identify what a new external data provider would require. | Security and operating risks, with CAP blockers separated from general debt. |
 | PLAT-006 | Record current Research/health/OpenAPI behavior and CI/test baseline. Review release verification and rollback limits using the existing runbook and report; do not perform a production drill. | Compatibility baseline with `PASS`/`FAIL`/`NOT_RUN` evidence. |
-| PLAT-007 | Compare CAP-001 scope with actual capabilities and stage plans. Evaluate reuse, minimal compatible additions, and deferral. Specify the selected movie route and its request/response contract through a spec delta. | ADR, dependency order, owners, and H2 `GO` / `GO WITH DEPENDENCIES` / `HOLD` decision. |
+| PLAT-007 | Compare CAP-001 scope with actual capabilities and stage plans. Evaluate reuse, minimal compatible additions, and deferral. Record the selected movie route and draft request/response examples in the ADR. | ADR, dependency order, owners, and H2 `GO` / `GO WITH DEPENDENCIES` / `HOLD` decision. The **normative** movie API spec delta belongs to the later CAP-001 product change — never to this audit, whose archive must not advertise an unimplemented endpoint as current behavior. |
 
 The audit should test the existing `app/api/v1`, `app/core`, `app/models`, `app/schemas`, `app/repositories`, and `app/services` layout against [AGENTS.md](../../AGENTS.md). A proposed `app/modules/` tree or “shared AI core” is an option to evaluate, not an accepted replacement for the current layout. Redis, a broker, a new ORM stack, and a general agent framework need separate justification and stage decisions.
 
