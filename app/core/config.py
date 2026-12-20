@@ -6,7 +6,9 @@ directly, and the secret values are kept masked when the settings are printed.
 
 The LLM settings default to disabled. An installation without a provider
 credential starts and serves the Research API, while an enabled configuration
-is validated before any provider client can be built.
+is validated before any provider client can be built. The TMDB settings
+follow the same shape for movie data: disabled without a token, and an
+enabled configuration is checked before any movie-data call.
 """
 
 import math
@@ -22,6 +24,9 @@ DEFAULT_LLM_MODEL = "deepseek/deepseek-v4.1-flash-1214"
 DEFAULT_LLM_TIMEOUT_SECONDS = 30.0
 DEFAULT_LLM_MAX_OUTPUT_TOKENS = 2000
 SUPPORTED_LLM_PROVIDERS = frozenset({DEFAULT_LLM_PROVIDER})
+
+DEFAULT_TMDB_BASE_URL = "https://api.themoviedb.org/3"
+DEFAULT_TMDB_TIMEOUT_SECONDS = 5.0
 
 _LLM_TEXT_DEFAULTS = {
     "llm_provider": DEFAULT_LLM_PROVIDER,
@@ -54,6 +59,11 @@ class Settings(BaseSettings):
     llm_timeout_seconds: float = DEFAULT_LLM_TIMEOUT_SECONDS
     llm_max_output_tokens: int = DEFAULT_LLM_MAX_OUTPUT_TOKENS
     llm_temperature: float | None = None
+
+    tmdb_enabled: bool = False
+    tmdb_base_url: str = DEFAULT_TMDB_BASE_URL
+    tmdb_read_access_token: SecretStr = SecretStr("")
+    tmdb_timeout_seconds: float = DEFAULT_TMDB_TIMEOUT_SECONDS
 
     @field_validator("database_url", mode="after")
     @classmethod
@@ -126,6 +136,48 @@ class Settings(BaseSettings):
             return SecretStr(value.get_secret_value().strip())
         return value
 
+    @field_validator("tmdb_base_url", mode="before")
+    @classmethod
+    def _blank_tmdb_base_url_uses_the_default_unless_enabled(
+        cls, value: object, info: ValidationInfo
+    ) -> object:
+        """Let a blank base URL mean the official origin for disabled access.
+
+        When TMDB access is enabled the origin is fixed, so a blank value is
+        left as it is and the enabled-configuration check rejects it.
+        """
+        if not isinstance(value, str):
+            return value
+        stripped = value.strip()
+        if stripped:
+            return stripped
+        if info.data.get("tmdb_enabled", False):
+            return ""
+        return DEFAULT_TMDB_BASE_URL
+
+    @field_validator("tmdb_enabled", mode="before")
+    @classmethod
+    def _blank_tmdb_flag_means_disabled(cls, value: object) -> object:
+        if isinstance(value, str) and not value.strip():
+            return False
+        return value
+
+    @field_validator("tmdb_timeout_seconds", mode="before")
+    @classmethod
+    def _blank_tmdb_timeout_means_default(cls, value: object) -> object:
+        if isinstance(value, str) and not value.strip():
+            return DEFAULT_TMDB_TIMEOUT_SECONDS
+        return value
+
+    @field_validator("tmdb_read_access_token", mode="before")
+    @classmethod
+    def _trim_tmdb_read_access_token(cls, value: object) -> object:
+        if isinstance(value, str):
+            return value.strip()
+        if isinstance(value, SecretStr):
+            return SecretStr(value.get_secret_value().strip())
+        return value
+
     @model_validator(mode="after")
     def _validate_enabled_llm_configuration(self) -> "Settings":
         """Reject an enabled LLM configuration that cannot make a valid call."""
@@ -150,6 +202,24 @@ class Settings(BaseSettings):
             not math.isfinite(self.llm_temperature) or not 0 <= self.llm_temperature <= 2
         ):
             raise ValueError("LLM_TEMPERATURE must be between 0 and 2")
+        return self
+
+    @model_validator(mode="after")
+    def _validate_enabled_tmdb_configuration(self) -> "Settings":
+        """Reject an enabled TMDB configuration that cannot make a valid call.
+
+        The origin is fixed to the official HTTPS TMDB API v3 base: movie data
+        must never come from a configured host, so anything other than the
+        official origin is refused before a client exists.
+        """
+        if not self.tmdb_enabled:
+            return self
+        if not self.tmdb_read_access_token.get_secret_value():
+            raise ValueError("TMDB_READ_ACCESS_TOKEN is required when TMDB access is enabled")
+        if self.tmdb_base_url != DEFAULT_TMDB_BASE_URL:
+            raise ValueError(f"TMDB_BASE_URL must be {DEFAULT_TMDB_BASE_URL}")
+        if not math.isfinite(self.tmdb_timeout_seconds) or self.tmdb_timeout_seconds <= 0:
+            raise ValueError("TMDB_TIMEOUT_SECONDS must be a positive finite number")
         return self
 
 

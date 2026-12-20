@@ -84,6 +84,7 @@ one OpenSpec change and one branch.
 | `feature-010-llm-provider-contract` | Done | Define a synchronous provider-neutral generation contract, safe result and failure types, and a deterministic offline fake; no public AI endpoint or real adapter | `openspec/changes/archive/2026-12-20-feature-010-llm-provider-contract/`, `docs/MVP_0.2_BACKLOG.md` §0.2.2 |
 | `feature-011-first-adapter` | Done | Add the first production LLM adapter using the selected gateway and OpenAI SDK, with safe configuration and offline tests | `openspec/changes/archive/2026-12-20-feature-011-first-adapter/`, `docs/MVP_0.2_BACKLOG.md` §0.2.2 |
 | `feature-021-llm-tool-calling` | Done | Extend the provider-neutral LLM contract, real adapter and offline fake for model-selected tool calls and correlated continuation; no Movie execution or public route | `openspec/changes/archive/2026-12-20-feature-021-llm-tool-calling/`, `docs/adr/0002-movie-research-integration.md` |
+| `feature-022-movie-data-tools` | Done | Add bounded TMDB-backed search, details, and similar-film operations with safe configuration and offline tests; no public Movie route or LLM orchestration | `openspec/changes/archive/2026-12-20-feature-022-movie-data-tools/`, `docs/capabilities/cap-001-movie-research-v0.1-backlog.md` |
 
 Row template:
 
@@ -177,9 +178,11 @@ Row template:
 
 MVP 0.2 has a stage plan — `docs/MVP_0.2_BACKLOG.md` — and `feature-011`
 is complete; `feature-012` is its next Platform candidate. The CAP-001
-architecture audit is complete, and `feature-021` is the active shared
-prerequisite for Movie Research. The stage plan holds the remaining candidate
-changes and their order; rows enter this backlog one at a time as each change is promoted. MVP 0.3 through
+architecture audit, the `feature-021` prerequisite and the first Movie Research
+data slice `feature-022` are complete; the next CAP-001 candidate is the public
+movie-research endpoint change. The stage plan
+holds the remaining candidate changes and their order; rows enter this backlog
+one at a time as each change is promoted. MVP 0.3 through
 MVP 0.5 are described in `docs/ROADMAP.md` but are **not** broken down into changes yet.
 Do not pre-create rows for later stages.
 

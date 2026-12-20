@@ -9,6 +9,7 @@ source = { editable = "." }
 dependencies = [
     { name = "alembic" },
     { name = "fastapi" },
+    { name = "httpx" },
     { name = "openai" },
     { name = "psycopg", extra = ["binary"] },
     { name = "pydantic" },
@@ -20,7 +21,6 @@ dependencies = [
 [package.dev-dependencies]
 dev = [
     { name = "fastapi-cli" },
-    { name = "httpx" },
     { name = "httpx2" },
     { name = "pytest" },
     { name = "pyyaml" },
@@ -31,6 +31,7 @@ dev = [
 requires-dist = [
     { name = "alembic", specifier = ">=1.14" },
     { name = "fastapi", specifier = ">=0.115" },
+    { name = "httpx", specifier = ">=0.28" },
     { name = "openai", specifier = ">=3.74.1" },
     { name = "psycopg", extras = ["binary"], specifier = ">=3.2" },
     { name = "pydantic", specifier = ">=2.9" },
@@ -42,7 +43,6 @@ requires-dist = [
 [package.metadata.requires-dev]
 dev = [
     { name = "fastapi-cli", specifier = ">=0.0.34" },
-    { name = "httpx", specifier = ">=0.28" },
     { name = "httpx2", specifier = ">=2.18.1" },
     { name = "pytest", specifier = ">=8.3" },
     { name = "pyyaml", specifier = ">=6.0.4" },

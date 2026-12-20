@@ -19,17 +19,23 @@ LLM_SETTING_NAMES = (
     "LLM_MAX_OUTPUT_TOKENS",
     "LLM_TEMPERATURE",
 )
+TMDB_SETTING_NAMES = (
+    "TMDB_ENABLED",
+    "TMDB_BASE_URL",
+    "TMDB_READ_ACCESS_TOKEN",
+    "TMDB_TIMEOUT_SECONDS",
+)
 
 
-def _env_example_values() -> dict[str, str]:
-    """Every LLM value declared in the committed environment example."""
+def _env_example_values(prefix: str) -> dict[str, str]:
+    """Every value of one prefix declared in the committed environment example."""
     values: dict[str, str] = {}
     for line in (ROOT / ".env.example").read_text(encoding="utf-8").splitlines():
         stripped = line.strip()
         if stripped.startswith("#") or "=" not in stripped:
             continue
         name, _, value = stripped.partition("=")
-        if name.strip().startswith("LLM_"):
+        if name.strip().startswith(prefix):
             values[name.strip()] = value.strip()
     return values
 
@@ -44,6 +50,15 @@ def _enabled_llm_settings() -> dict[str, object]:
         "llm_timeout_seconds": 30.0,
         "llm_max_output_tokens": 2000,
         "llm_temperature": 0.2,
+    }
+
+
+def _enabled_tmdb_settings() -> dict[str, object]:
+    return {
+        "tmdb_enabled": True,
+        "tmdb_base_url": "https://api.themoviedb.org/3",
+        "tmdb_read_access_token": "tmdb-read-token-of-the-test",
+        "tmdb_timeout_seconds": 5.0,
     }
 
 
@@ -63,6 +78,10 @@ def test_the_settings_declare_the_whole_configuration_contract():
         "llm_timeout_seconds",
         "llm_max_output_tokens",
         "llm_temperature",
+        "tmdb_enabled",
+        "tmdb_base_url",
+        "tmdb_read_access_token",
+        "tmdb_timeout_seconds",
     }
 
 
@@ -83,6 +102,10 @@ def test_a_setting_without_a_value_falls_back_to_its_default():
     assert settings.llm_timeout_seconds == 30.0
     assert settings.llm_max_output_tokens == 2000
     assert settings.llm_temperature is None
+    assert settings.tmdb_enabled is False
+    assert settings.tmdb_base_url == "https://api.themoviedb.org/3"
+    assert settings.tmdb_read_access_token.get_secret_value() == ""
+    assert settings.tmdb_timeout_seconds == 5.0
 
 
 def test_a_setting_present_in_the_environment_is_used(monkeypatch):
@@ -158,11 +181,11 @@ def test_a_url_with_an_explicit_driver_is_kept(monkeypatch):
 
 
 def test_every_llm_setting_is_documented_in_the_env_example():
-    assert set(_env_example_values()) == set(LLM_SETTING_NAMES)
+    assert set(_env_example_values("LLM_")) == set(LLM_SETTING_NAMES)
 
 
 def test_the_env_example_llm_values_are_the_documented_defaults(monkeypatch):
-    for name, value in _env_example_values().items():
+    for name, value in _env_example_values("LLM_").items():
         monkeypatch.setenv(name, value)
 
     settings = Settings()
@@ -263,4 +286,87 @@ def test_a_rejected_configuration_does_not_print_the_llm_key():
         Settings(**{**_enabled_llm_settings(), "llm_base_url": "http://insecure.invalid"})
 
     assert "provider-secret-key" not in str(error.value)
+
+
+def test_every_tmdb_setting_is_documented_in_the_env_example():
+    assert set(_env_example_values("TMDB_")) == set(TMDB_SETTING_NAMES)
+
+
+def test_the_env_example_tmdb_values_are_the_documented_defaults(monkeypatch):
+    for name, value in _env_example_values("TMDB_").items():
+        monkeypatch.setenv(name, value)
+
+    settings = Settings()
+
+    assert settings.tmdb_enabled is False
+    assert settings.tmdb_base_url == "https://api.themoviedb.org/3"
+    assert settings.tmdb_timeout_seconds == 5.0
+    assert settings.tmdb_read_access_token.get_secret_value() == ""
+
+
+def test_blank_tmdb_values_mean_the_defaults_while_tmdb_is_disabled(monkeypatch):
+    for name in TMDB_SETTING_NAMES:
+        monkeypatch.setenv(name, "")
+
+    settings = Settings()
+
+    assert settings.tmdb_enabled is False
+    assert settings.tmdb_base_url == "https://api.themoviedb.org/3"
+    assert settings.tmdb_read_access_token.get_secret_value() == ""
+    assert settings.tmdb_timeout_seconds == 5.0
+
+
+def test_a_valid_enabled_tmdb_configuration_is_accepted():
+    settings = Settings(**_enabled_tmdb_settings())
+
+    assert settings.tmdb_enabled is True
+    assert settings.tmdb_base_url == "https://api.themoviedb.org/3"
+    assert settings.tmdb_read_access_token.get_secret_value() == "tmdb-read-token-of-the-test"
+    assert settings.tmdb_timeout_seconds == 5.0
+
+
+@pytest.mark.parametrize(
+    ("overrides", "message"),
+    [
+        ({"tmdb_read_access_token": ""}, "TMDB_READ_ACCESS_TOKEN"),
+        ({"tmdb_read_access_token": "   "}, "TMDB_READ_ACCESS_TOKEN"),
+        ({"tmdb_base_url": "https://api.themoviedb.org/4"}, "TMDB_BASE_URL"),
+        ({"tmdb_base_url": "http://api.themoviedb.org/3"}, "TMDB_BASE_URL"),
+        ({"tmdb_base_url": ""}, "TMDB_BASE_URL"),
+        ({"tmdb_timeout_seconds": 0}, "TMDB_TIMEOUT_SECONDS"),
+        ({"tmdb_timeout_seconds": -1}, "TMDB_TIMEOUT_SECONDS"),
+        ({"tmdb_timeout_seconds": "inf"}, "TMDB_TIMEOUT_SECONDS"),
+    ],
+)
+def test_an_invalid_enabled_tmdb_configuration_is_rejected(overrides, message):
+    with pytest.raises(ValidationError) as error:
+        Settings(**{**_enabled_tmdb_settings(), **overrides})
+
+    assert message in str(error.value)
+
+
+def test_a_disabled_tmdb_configuration_needs_no_token():
+    settings = Settings(tmdb_enabled=False)
+
+    assert settings.tmdb_enabled is False
+    assert settings.tmdb_read_access_token.get_secret_value() == ""
+
+
+def test_the_tmdb_token_is_masked(monkeypatch):
+    for name, value in _enabled_tmdb_settings().items():
+        monkeypatch.setenv(name.upper(), str(value))
+
+    settings = Settings()
+
+    assert settings.tmdb_read_access_token.get_secret_value() == "tmdb-read-token-of-the-test"
+    printed = repr(settings)
+    assert "tmdb-read-token-of-the-test" not in printed
+    assert "**********" in printed
+
+
+def test_a_rejected_configuration_does_not_print_the_tmdb_token():
+    with pytest.raises(ValidationError) as error:
+        Settings(**{**_enabled_tmdb_settings(), "tmdb_timeout_seconds": 0})
+
+    assert "tmdb-read-token-of-the-test" not in str(error.value)
 
