@@ -179,6 +179,15 @@ API_V1_PREFIX=/api/v1
 DATABASE_URL=
 API_KEY=
 LOG_LEVEL=INFO
+
+LLM_ENABLED=false
+LLM_PROVIDER=polza
+LLM_BASE_URL=https://polza.ai/api/v1
+LLM_API_KEY=
+LLM_MODEL=deepseek/deepseek-v4.1-flash-1214
+LLM_TIMEOUT_SECONDS=30
+LLM_MAX_OUTPUT_TOKENS=2000
+LLM_TEMPERATURE=
 ```
 
 - `.env.example` holds every variable with no real values; it is committed.
@@ -187,6 +196,13 @@ LOG_LEVEL=INFO
 - `DATABASE_URL` must include SSL (`?sslmode=require`).
 - `TEST_DATABASE_URL` is not an application setting: only the test suite reads it, from the
   environment (§8).
+- LLM calls are disabled by default, so the service and the Research API start without a
+  provider credential. An enabled configuration is validated before any client exists:
+  provider `polza`, an `https` base URL, a non-empty model and key, a positive finite deadline,
+  a positive output limit and, when set, a temperature in `[0, 2]`. Blank LLM text settings
+  mean the documented defaults only while disabled; they are rejected when enabled.
+- `LLM_API_KEY` is a `SecretStr` like the other secrets: never printed, logged, placed in an
+  error message or committed. Tests use a fake key and a mocked HTTP transport.
 
 ## 8. Running and verifying
 
@@ -273,6 +289,13 @@ credential is scoped to the `production` GitHub Environment; application secrets
 (`DATABASE_URL`, `API_KEY`) stay on the VPS. The manual digest release remains available in
 `docs/ci-cd/deployment.md` §8. The completed initiative is recorded in
 `docs/reports/automatic-deployment-completion-2026-12-19.md`.
+
+LLM adapter checks: `uv run pytest tests/test_llm_adapter.py tests/test_config.py
+tests/test_llm_contract.py -q` runs fully offline through the real OpenAI SDK and
+`httpx2.MockTransport`; no test reaches the provider. A live call is a separate, budgeted manual
+gate with a development key — never part of the suite or CI. The 2026-12-20 live check is
+recorded in the `feature-011-first-adapter` Verification table; from the build host `polza.ai`
+was reachable only through a SOCKS tunnel on the VPS, with the key never leaving the host.
 
 ## 9. Change rules
 
