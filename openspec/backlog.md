@@ -82,6 +82,7 @@ one OpenSpec change and one branch.
 | `feature-008-docker-image` | Done | Reproducible `docker/Dockerfile` built from the lockfile, non-root user, clean shutdown, plus `docker-compose.yml` | `openspec/changes/archive/2026-12-12-feature-008-docker-image/`, `docs/MVP_0.1.md` §12 |
 | `feature-009-ci-github-actions` | Done | GitHub Actions workflow: install Python, install uv, sync from the lockfile, run Ruff and pytest | `openspec/changes/archive/2026-12-12-feature-009-ci-github-actions/`, `docs/MVP_0.1.md` §14 |
 | `feature-010-llm-provider-contract` | Done | Define a synchronous provider-neutral generation contract, safe result and failure types, and a deterministic offline fake; no public AI endpoint or real adapter | `openspec/changes/archive/2026-12-20-feature-010-llm-provider-contract/`, `docs/MVP_0.2_BACKLOG.md` §0.2.2 |
+| `feature-011-first-adapter` | In Progress | Add the first production LLM adapter using the selected gateway and OpenAI SDK, with safe configuration and offline tests | `openspec/changes/feature-011-first-adapter/`, `docs/MVP_0.2_BACKLOG.md` §0.2.2 |
 
 Row template:
 
@@ -172,8 +173,8 @@ Row template:
 
 ## Later stages
 
-MVP 0.2 has a stage plan — `docs/MVP_0.2_BACKLOG.md` — and `feature-010` is its
-first active change. The stage plan holds the remaining candidate changes and their
+MVP 0.2 has a stage plan — `docs/MVP_0.2_BACKLOG.md` — and `feature-011` is its
+active change. The stage plan holds the remaining candidate changes and their
 order; rows enter this backlog one at a time as each change is promoted. MVP 0.3 through
 MVP 0.5 are described in `docs/ROADMAP.md` but are **not** broken down into changes yet.
 Do not pre-create rows for later stages.
