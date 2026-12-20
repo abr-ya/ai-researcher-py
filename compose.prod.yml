@@ -20,6 +20,21 @@ services:
       LOG_LEVEL: ${LOG_LEVEL:-INFO}
       DATABASE_URL: ${DATABASE_URL:?set DATABASE_URL in the environment or in .env}
       API_KEY: ${API_KEY:?set API_KEY in the environment or in .env}
+      # Provider settings pass through from the operator's environment only; both providers
+      # stay disabled until their flag is turned on. Never print the expanded production
+      # config: it would show credentials.
+      LLM_ENABLED: ${LLM_ENABLED:-false}
+      LLM_PROVIDER: ${LLM_PROVIDER:-polza}
+      LLM_BASE_URL: ${LLM_BASE_URL:-https://polza.ai/api/v1}
+      LLM_API_KEY: ${LLM_API_KEY:-}
+      LLM_MODEL: ${LLM_MODEL:-deepseek/deepseek-v4.1-flash-1214}
+      LLM_TIMEOUT_SECONDS: ${LLM_TIMEOUT_SECONDS:-30}
+      LLM_MAX_OUTPUT_TOKENS: ${LLM_MAX_OUTPUT_TOKENS:-2000}
+      LLM_TEMPERATURE: ${LLM_TEMPERATURE:-}
+      TMDB_ENABLED: ${TMDB_ENABLED:-false}
+      TMDB_BASE_URL: ${TMDB_BASE_URL:-https://api.themoviedb.org/3}
+      TMDB_READ_ACCESS_TOKEN: ${TMDB_READ_ACCESS_TOKEN:-}
+      TMDB_TIMEOUT_SECONDS: ${TMDB_TIMEOUT_SECONDS:-5}
     ports:
       - "127.0.0.1:8000:8000"
     init: true

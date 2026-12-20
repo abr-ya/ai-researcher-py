@@ -2,8 +2,8 @@
 
 ## 1. Provider settings in both deployment modes
 
-- [ ] 1.1 Add explicit `LLM_*` and `TMDB_*` environment mappings to `compose.prod.yml` and `docker-compose.yml`, keeping both flags false and keys empty by default. Verify with fake values and `docker compose config --format json` that each setting reaches `api.environment` in both files and that absent values keep providers disabled.
-- [ ] 1.2 Add focused offline checks for the Compose settings and safe application validation, including a missing enabled key and an unchanged no-provider startup. Verify the checks pass without real provider credentials, network calls, or production secrets in test output.
+- [x] 1.1 Add explicit `LLM_*` and `TMDB_*` environment mappings to `compose.prod.yml` and `docker-compose.yml`, keeping both flags false and keys empty by default. Verify with fake values and `docker compose config --format json` that each setting reaches `api.environment` in both files and that absent values keep providers disabled.
+- [x] 1.2 Add focused offline checks for the Compose settings and safe application validation, including a missing enabled key and an unchanged no-provider startup. Verify the checks pass without real provider credentials, network calls, or production secrets in test output.
 
 ## 2. Q&A proxy and shutdown limits
 
