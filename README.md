@@ -25,6 +25,7 @@ LLM, search provider or interface.
 | [`docs/MVP_0.1.md`](docs/MVP_0.1.md) | The exact scope, contracts and acceptance criteria of MVP 0.1 |
 | [`docs/mvp-0.1-report-2026-12-13.md`](docs/mvp-0.1-report-2026-12-13.md) | What MVP 0.1 delivered, how to verify and operate it, and the inputs for MVP 0.2 |
 | [`docs/api-contract.md`](docs/api-contract.md) | What a client receives: successful bodies, the error envelope and the status-to-code table |
+| [`docs/architecture/movie-tool-execution.md`](docs/architecture/movie-tool-execution.md) | The internal contract and limits of bounded model-selected movie tool execution |
 | [`docs/ci-cd/docker-installation.md`](docs/ci-cd/docker-installation.md) | Installing Docker on Linux Mint 21 and Windows 10/11 to run the test database |
 | [`docs/ci-cd/deployment.md`](docs/ci-cd/deployment.md) | The deployment runbook: provisioning, secrets, the release procedure, operations and rollback |
 | [`docs/ci-cd/auto-deploy-roadmap.md`](docs/ci-cd/auto-deploy-roadmap.md) | The completed automatic deployment design and its [change record](docs/ci-cd/auto-deploy-backlog.md) |

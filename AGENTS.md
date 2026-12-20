@@ -42,6 +42,7 @@ next to an unrelated Node.js/Express service; its files are gone, and nothing fr
 | What is planned for Platform MVP 0.2? | `docs/MVP_0.2_BACKLOG.md` |
 | What is planned for Product CAP-001 Movie Research v0.1? | `docs/capabilities/cap-001-movie-research-v0.1-backlog.md` |
 | What informs CAP-001 integration? | `docs/architecture/architecture-audit-backlog.md`, `docs/architecture/parallel-development-plan.md` |
+| How does internal movie tool execution work? | `docs/architecture/movie-tool-execution.md` |
 | How was automatic deployment built and verified? | `docs/reports/automatic-deployment-completion-2026-12-19.md`, `docs/ci-cd/auto-deploy-roadmap.md`, `docs/ci-cd/auto-deploy-backlog.md` |
 | How do agents and developers work here? | this file |
 | What does a client receive from the API? | `docs/api-contract.md` (published bodies); `openspec/specs/` (behavior) |
