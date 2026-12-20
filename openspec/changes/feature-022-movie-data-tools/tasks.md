@@ -2,8 +2,8 @@
 
 ## 1. Runtime setup and configuration
 
-- [ ] 1.1 Move `httpx` to runtime dependencies, update `uv.lock`, and verify `uv sync --locked --no-dev` installs the production image's dependency set.
-- [ ] 1.2 Add disabled-by-default TMDB settings to `app/core/config.py`, document every `TMDB_*` variable in `.env.example`, and verify `uv run pytest tests/test_config.py -q` covers absent, valid, invalid, and masked-token configurations.
+- [x] 1.1 Move `httpx` to runtime dependencies, update `uv.lock`, and verify `uv sync --locked --no-dev` installs the production image's dependency set.
+- [x] 1.2 Add disabled-by-default TMDB settings to `app/core/config.py`, document every `TMDB_*` variable in `.env.example`, and verify `uv run pytest tests/test_config.py -q` covers absent, valid, invalid, and masked-token configurations.
 
 ## 2. Safe TMDB boundary and search
 
