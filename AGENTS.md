@@ -12,8 +12,9 @@ This file is the single source of truth for how agents and developers work in th
 - The service is deliberately decoupled from a specific LLM, a specific search provider and a
   specific interface. The Research Agent is the reusable core; the transport is REST.
 - **Current state: Platform MVP 0.1 is complete and deployed.** Platform MVP 0.2 is the
-  current planned stage. Movie Research CAP-001 v0.1 is the approved first Product Track MVP;
-  English Tutor MVP 0.1 follows it. The tracks have independent numbering. The service runs
+  current planned stage. Movie Research CAP-001 v0.1 is the approved first Product Track MVP.
+  A proposed CAP-001 v0.2 demo UI follows it, then English Tutor MVP 0.1. The tracks
+  have independent numbering. The service runs
   locally and in a container, and it answers publicly at `https://31.187.73.201.sslip.io`: the app factory,
   settings, health endpoints, the database layer with Alembic migrations, the research CRUD API,
   API key authorization, the error contract, the test suite, the Docker image, the GitHub Actions
@@ -41,6 +42,7 @@ next to an unrelated Node.js/Express service; its files are gone, and nothing fr
 | What is queued but not started? | `openspec/backlog.md` |
 | What is planned for Platform MVP 0.2? | `docs/MVP_0.2_BACKLOG.md` |
 | What is planned for Product CAP-001 Movie Research v0.1? | `docs/capabilities/cap-001-movie-research-v0.1-backlog.md` |
+| What is proposed for Product CAP-001 Movie Research v0.2 UI? | `docs/capabilities/cap-001-movie-research-v0.2-ui-backlog.md` |
 | What informs CAP-001 integration? | `docs/architecture/architecture-audit-backlog.md`, `docs/architecture/parallel-development-plan.md` |
 | How does internal movie tool execution work? | `docs/architecture/movie-tool-execution.md` |
 | How was automatic deployment built and verified? | `docs/reports/automatic-deployment-completion-2026-12-19.md`, `docs/ci-cd/auto-deploy-roadmap.md`, `docs/ci-cd/auto-deploy-backlog.md` |

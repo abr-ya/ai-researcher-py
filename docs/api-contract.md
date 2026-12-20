@@ -9,8 +9,9 @@ behavior is specified by the OpenSpec capabilities linked at the end of each sec
 - Every answer is JSON, encoded as UTF-8, including every error answer.
 - All endpoints under `/api/v1` require the API key in the `X-API-Key` header. A missing or
   wrong key answers `401`. The health endpoints sit at the root and need no key.
-- Identifiers are UUIDs. Timestamps are UTC and serialized as ISO-8601 with a `Z` suffix,
-  for example `2026-12-12T09:30:00.123456Z`.
+- Research identifiers are UUIDs; TMDB `movie_id` values are positive integers.
+  Timestamps are UTC and serialized as ISO-8601 with a `Z` suffix, for example
+  `2026-12-12T09:30:00.123456Z`.
 - At this stage a research record always has the status `created`.
 
 ## Successful answers

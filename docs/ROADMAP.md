@@ -21,7 +21,7 @@ independent numbering and acceptance criteria.
 ### Core principles
 
 - API-first: interaction with the service happens through the REST API.
-- Client independence: the service contains no frontend of its own.
+- Client independence: the API service contains no frontend of its own; optional product clients are separately built and deployed.
 - AI-provider independence: the LLM can be swapped without rewriting the business logic.
 - Result persistence: research and its results are stored in PostgreSQL.
 - Gradual development: each version extends the previous one.
@@ -51,15 +51,15 @@ independent numbering and acceptance criteria.
 | Track | Current stage | Goal | Next stage |
 |---|---|---|---|
 | Platform Track | MVP 0.2 — First AI (planned; no active change yet) | Develop reusable Research and service capabilities. | MVP 0.3 — Research Engine. |
-| Product Track | CAP-001 Movie Research v0.1 (approved first product MVP; implementation not started) | Solve a concrete user research task using the platform. | English Tutor MVP 0.1; scope to be planned separately. |
+| Product Track | CAP-001 Movie Research v0.1 (in progress) | Answer movie questions through the API using grounded TMDB data. | CAP-001 Movie Research v0.2 UI (proposed), then English Tutor MVP 0.1. |
 
-The tracks have independent version numbers. CAP-001 does not have to wait for all
-of Platform MVP 0.3: its implementation should expose specific platform gaps and
-feed those findings into the platform backlog. It still needs an approved API
-contract for `POST /api/v1/movie-research` and any concrete shared prerequisites
-identified by the architecture audit. The [CAP-001 backlog](capabilities/cap-001-movie-research-v0.1-backlog.md)
-contains its proposed scope and tests; approval of the product direction does not
-mean those technical contracts or estimates have been accepted.
+The tracks have independent version numbers. CAP-001 need not wait for all of
+Platform MVP 0.3. The title-search contract for `POST /api/v1/movie-research` is
+implemented; the question-and-answer contract still needs its own OpenSpec delta.
+The [v0.1 backlog](capabilities/cap-001-movie-research-v0.1-backlog.md) owns the API
+product's scope and tests. The proposed [v0.2 backlog](capabilities/cap-001-movie-research-v0.2-ui-backlog.md)
+owns a separate browser demo and protected gateway after v0.1 acceptance; it does
+not add a frontend to the API service or change the v0.1 definition of done.
 
 The Platform Track stages are described below.
 
@@ -265,12 +265,14 @@ All clients interact with the Research Agent through the REST API.
 | Platform | MVP 0.1 | Done — deployed at `https://31.187.73.201.sslip.io`; see [mvp-0.1-report-2026-12-13.md](mvp-0.1-report-2026-12-13.md) |
 | Platform | MVP 0.2 | Current planned stage; no active implementation change |
 | Platform | MVP 0.3–0.5 | Planned |
-| Product | CAP-001 Movie Research v0.1 | Approved as first product MVP; implementation not started |
+| Product | CAP-001 Movie Research v0.1 | In progress; title search is implemented, question-and-answer work remains |
+| Product | CAP-001 Movie Research v0.2 UI | Proposed next stage; separate client and gateway after v0.1 release |
 | Product | English Tutor MVP 0.1 | Next product; detailed scope not yet planned |
 
 Current planning inputs are [MVP_0.2_BACKLOG.md](MVP_0.2_BACKLOG.md) for
-the platform and the [CAP-001 backlog](capabilities/cap-001-movie-research-v0.1-backlog.md)
-for the product. `openspec list` and [the OpenSpec backlog](../openspec/backlog.md)
+the platform and the [CAP-001 v0.1 backlog](capabilities/cap-001-movie-research-v0.1-backlog.md)
+for the current product. [CAP-001 v0.2](capabilities/cap-001-movie-research-v0.2-ui-backlog.md)
+is a future product plan. `openspec list` and [the OpenSpec backlog](../openspec/backlog.md)
 determine which change, if any, is active.
 
 Additional documents:
@@ -281,7 +283,8 @@ Additional documents:
   candidate changes and the decisions still to settle.
 - [architecture/architecture-audit-backlog.md](architecture/architecture-audit-backlog.md) — proposed integration audit for the approved Movie Research product.
 - [architecture/parallel-development-plan.md](architecture/parallel-development-plan.md) — coordination gates under the current one-change workflow.
-- [capabilities/cap-001-movie-research-v0.1-backlog.md](capabilities/cap-001-movie-research-v0.1-backlog.md) — approved first Product Track MVP; technical scope remains to be specified in OpenSpec.
+- [capabilities/cap-001-movie-research-v0.1-backlog.md](capabilities/cap-001-movie-research-v0.1-backlog.md) — current Movie Research API product backlog.
+- [capabilities/cap-001-movie-research-v0.2-ui-backlog.md](capabilities/cap-001-movie-research-v0.2-ui-backlog.md) — proposed CAP-001 v0.2 browser demo, gateway and API integration backlog.
 - [openspec-workflow.md](openspec-workflow.md) — the workflow for working with changes.
 - [../AGENTS.md](../AGENTS.md) — technical memo for agents and developers.
 - [../openspec/backlog.md](../openspec/backlog.md) — the queue of work.
