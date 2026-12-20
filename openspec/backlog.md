@@ -86,6 +86,7 @@ one OpenSpec change and one branch.
 | `feature-021-llm-tool-calling` | Done | Extend the provider-neutral LLM contract, real adapter and offline fake for model-selected tool calls and correlated continuation; no Movie execution or public route | `openspec/changes/archive/2026-12-20-feature-021-llm-tool-calling/`, `docs/adr/0002-movie-research-integration.md` |
 | `feature-022-movie-data-tools` | Done | Add bounded TMDB-backed search, details, and similar-film operations with safe configuration and offline tests; no public Movie route or LLM orchestration | `openspec/changes/archive/2026-12-20-feature-022-movie-data-tools/`, `docs/capabilities/cap-001-movie-research-v0.1-backlog.md` |
 | `feature-023-movie-research-search-api` | Done | Expose authorized movie title/year search at the public Movie Research route with safe errors and normalized candidates | `openspec/changes/archive/2026-12-20-feature-023-movie-research-search-api/` |
+| `feature-024-movie-llm-tool-execution` | In Progress | Add bounded server-controlled execution of one model-selected movie search and correlated final generation | `openspec/changes/feature-024-movie-llm-tool-execution/` |
 
 Row template:
 
@@ -179,9 +180,8 @@ Row template:
 
 MVP 0.2 has a stage plan — `docs/MVP_0.2_BACKLOG.md` — and `feature-011`
 is complete; `feature-012` is its next Platform candidate. The CAP-001
-architecture audit, the `feature-021` prerequisite and the first Movie Research
-data slice `feature-022` are complete; the next CAP-001 candidate is the public
-movie-research endpoint change. The stage plan
+architecture audit, `feature-021`–`023` are complete; `feature-024` is the active
+CAP-001 model-selected tool execution slice. The stage plan
 holds the remaining candidate changes and their order; rows enter this backlog
 one at a time as each change is promoted. MVP 0.3 through
 MVP 0.5 are described in `docs/ROADMAP.md` but are **not** broken down into changes yet.

@@ -1,12 +1,12 @@
 # CAP-001 — Movie Research v0.1: Product Backlog
 
-**Status:** Approved first Product Track MVP. The internal TMDB data slice (`feature-022-movie-data-tools`) is complete; the public search API change (`feature-023-movie-research-search-api`) is in progress.
+**Status:** Approved first Product Track MVP. M1–M3 are complete through `feature-022` and `feature-023`; the internal model-selected tool execution slice `feature-024` is in progress.
 
 **Prepared:** 2026-12-19
 
 ## Purpose and project fit
 
-Movie Research is the approved first Product Track MVP. Its intended capability accepts a question about a film, obtains film data from TMDB, and uses an LLM to choose allowed movie tools and produce an answer grounded in returned data. A successful demonstration would be available through the REST API and Swagger or curl. This backlog describes planned behavior, not the current service. The internal TMDB data slice is specified in `../../openspec/specs/movie-data/`; the public title-search route is planned in `../../openspec/changes/feature-023-movie-research-search-api/`, and the LLM loop needs a later change.
+Movie Research is the approved first Product Track MVP. Its intended capability accepts a question about a film, obtains film data from TMDB, and uses an LLM to choose allowed movie tools and produce an answer grounded in returned data. A successful demonstration would be available through the REST API and Swagger or curl. The full question-and-answer capability described here is planned; only title search is public today. The internal TMDB data slice is specified in `../../openspec/specs/movie-data/`; the public title-search route is specified in `../../openspec/specs/movie-research-api/`, and the first LLM tool execution slice is planned in `../../openspec/changes/feature-024-movie-llm-tool-execution/`.
 
 The repository's [roadmap](../ROADMAP.md) defines a general Research Agent: MVP 0.1 is complete; MVP 0.2 adds the first LLM response; MVP 0.3 adds search and citations; MVP 0.4 adds background work. The [MVP 0.2 backlog](../MVP_0.2_BACKLOG.md) and [current specifications](../../openspec/specs/) take precedence over this proposal. The [architecture audit](../architecture/architecture-audit-backlog.md) and [coordination plan](../architecture/parallel-development-plan.md) describe the proposed integration decision. The [deployment report](../reports/automatic-deployment-completion-2026-12-19.md) and [runbook](../ci-cd/deployment.md) describe the existing release path.
 
@@ -21,7 +21,7 @@ The Product Track has independent versioning: CAP-001 v0.1 is current and Englis
 
 Proposed exclusions: a frontend, saved history, personalization, extra film sources, vector search, multi-agent runtime, billing/payments, and a new queue or database solely for this capability. Any eventual persistence or infrastructure change needs its own design decision.
 
-**Route decision:** CAP-001 uses `POST /api/v1/movie-research` as its own product endpoint. It does not introduce a general `/api/v1/movie/` resource: films are currently external TMDB data used by this product, not records managed through our API. The existing `POST /api/v1/research` continues to accept `{title, task}` and return a Research record with `201`. Its `X-API-Key` authorization and the published [error contract](../api-contract.md) are the compatibility baseline. The earlier `{capability, query}` plus Bearer-token example on the existing Research route is superseded. The Movie Research request/response schemas, success status, error cases, and candidate fields (`request_id`, `sources`, `trace`, `metrics`) still need a spec delta before implementation. No movie endpoint exists in the current service.
+**Route decision:** CAP-001 uses `POST /api/v1/movie-research` as its own product endpoint. It does not introduce a general `/api/v1/movie/` resource: films are currently external TMDB data used by this product, not records managed through our API. The existing `POST /api/v1/research` continues to accept `{title, task}` and return a Research record with `201`. Its `X-API-Key` authorization and the published [error contract](../api-contract.md) are the compatibility baseline. The earlier `{capability, query}` plus Bearer-token example on the existing Research route is superseded. The question-and-answer mode, including its request/response schemas, success status, error cases, and candidate fields (`request_id`, `sources`, `trace`, `metrics`), still needs a spec delta before implementation. The title-search Movie Research endpoint exists; a question-and-answer mode still needs a spec delta before implementation.
 
 ## Preconditions and stages
 
@@ -37,7 +37,7 @@ H1 is the audit's early finding on package and API boundaries; H2 is the accepte
 | M5 | MOV-011–013 | Observable trace, usage, and defensible cost. |
 | M6 | MOV-014–015 | Regression, approved release, and remote acceptance. |
 
-These checkpoints are proposed verification order, not claims that implementation has started. If the combined work is too large for one OpenSpec change, split it before promotion; keep one active change at a time.
+M1–M3 are complete; the remaining checkpoints are proposed verification order. If the combined work is too large for one OpenSpec change, split it before promotion; keep one active change at a time.
 
 ## Proposed tasks and acceptance
 
