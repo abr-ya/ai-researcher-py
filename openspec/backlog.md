@@ -85,6 +85,7 @@ one OpenSpec change and one branch.
 | `feature-011-first-adapter` | Done | Add the first production LLM adapter using the selected gateway and OpenAI SDK, with safe configuration and offline tests | `openspec/changes/archive/2026-12-20-feature-011-first-adapter/`, `docs/MVP_0.2_BACKLOG.md` §0.2.2 |
 | `feature-021-llm-tool-calling` | Done | Extend the provider-neutral LLM contract, real adapter and offline fake for model-selected tool calls and correlated continuation; no Movie execution or public route | `openspec/changes/archive/2026-12-20-feature-021-llm-tool-calling/`, `docs/adr/0002-movie-research-integration.md` |
 | `feature-022-movie-data-tools` | Done | Add bounded TMDB-backed search, details, and similar-film operations with safe configuration and offline tests; no public Movie route or LLM orchestration | `openspec/changes/archive/2026-12-20-feature-022-movie-data-tools/`, `docs/capabilities/cap-001-movie-research-v0.1-backlog.md` |
+| `feature-023-movie-research-search-api` | In Progress | Expose authorized movie title/year search at the public Movie Research route with safe errors and normalized candidates | `openspec/changes/feature-023-movie-research-search-api/` |
 
 Row template:
 
