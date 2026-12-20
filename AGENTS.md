@@ -297,6 +297,12 @@ gate with a development key — never part of the suite or CI. The 2026-12-20 li
 recorded in the `feature-011-first-adapter` Verification table; from the build host `polza.ai`
 was reachable only through a SOCKS tunnel on the VPS, with the key never leaving the host.
 
+The contract also supports tool-capable generation (`LLMToolDefinition`, `LLMToolCall`,
+`LLMAssistantToolCalls`, `LLMToolResult`): optional tool declarations and ordered continuation
+messages whose selected calls stay untrusted raw data. The adapter transports them and never
+executes a tool, parses arguments or chooses one — validation, execution and the allowlist
+belong to the caller (CAP-001 Movie Research).
+
 ## 9. Change rules
 
 - Follow the OpenSpec loop in `docs/openspec-workflow.md` for every change: branch, proposal,
