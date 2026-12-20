@@ -1,12 +1,12 @@
 # CAP-001 — Movie Research v0.1: Product Backlog
 
-**Status:** Approved first Product Track MVP. M1–M3 are complete through `feature-022` and `feature-023`; the internal model-selected tool execution slice `feature-024` is in progress.
+**Status:** Approved first Product Track MVP. M1–M3 are complete through `feature-022` and `feature-023`, and the internal model-selected tool execution slice `feature-024` is complete; the remaining M4 work is proposed.
 
 **Prepared:** 2026-12-19
 
 ## Purpose and project fit
 
-Movie Research is the approved first Product Track MVP. Its intended capability accepts a question about a film, obtains film data from TMDB, and uses an LLM to choose allowed movie tools and produce an answer grounded in returned data. A successful demonstration would be available through the REST API and Swagger or curl. The full question-and-answer capability described here is planned; only title search is public today. The internal TMDB data slice is specified in `../../openspec/specs/movie-data/`; the public title-search route is specified in `../../openspec/specs/movie-research-api/`, and the first LLM tool execution slice is planned in `../../openspec/changes/feature-024-movie-llm-tool-execution/`.
+Movie Research is the approved first Product Track MVP. Its intended capability accepts a question about a film, obtains film data from TMDB, and uses an LLM to choose allowed movie tools and produce an answer grounded in returned data. A successful demonstration would be available through the REST API and Swagger or curl. The full question-and-answer capability described here is planned; only title search is public today. The internal TMDB data slice is specified in `../../openspec/specs/movie-data/`; the public title-search route is specified in `../../openspec/specs/movie-research-api/`; and the first LLM tool execution slice is complete in `../../openspec/changes/archive/2026-12-20-feature-024-movie-llm-tool-execution/` and specified by `../../openspec/specs/movie-tool-execution/`.
 
 The repository's [roadmap](../ROADMAP.md) defines a general Research Agent: MVP 0.1 is complete; MVP 0.2 adds the first LLM response; MVP 0.3 adds search and citations; MVP 0.4 adds background work. The [MVP 0.2 backlog](../MVP_0.2_BACKLOG.md) and [current specifications](../../openspec/specs/) take precedence over this proposal. The [architecture audit](../architecture/architecture-audit-backlog.md) and [coordination plan](../architecture/parallel-development-plan.md) describe the proposed integration decision. The [deployment report](../reports/automatic-deployment-completion-2026-12-19.md) and [runbook](../ci-cd/deployment.md) describe the existing release path.
 

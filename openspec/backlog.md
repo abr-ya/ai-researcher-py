@@ -86,7 +86,7 @@ one OpenSpec change and one branch.
 | `feature-021-llm-tool-calling` | Done | Extend the provider-neutral LLM contract, real adapter and offline fake for model-selected tool calls and correlated continuation; no Movie execution or public route | `openspec/changes/archive/2026-12-20-feature-021-llm-tool-calling/`, `docs/adr/0002-movie-research-integration.md` |
 | `feature-022-movie-data-tools` | Done | Add bounded TMDB-backed search, details, and similar-film operations with safe configuration and offline tests; no public Movie route or LLM orchestration | `openspec/changes/archive/2026-12-20-feature-022-movie-data-tools/`, `docs/capabilities/cap-001-movie-research-v0.1-backlog.md` |
 | `feature-023-movie-research-search-api` | Done | Expose authorized movie title/year search at the public Movie Research route with safe errors and normalized candidates | `openspec/changes/archive/2026-12-20-feature-023-movie-research-search-api/` |
-| `feature-024-movie-llm-tool-execution` | In Progress | Add bounded server-controlled execution of one model-selected movie search and correlated final generation | `openspec/changes/feature-024-movie-llm-tool-execution/` |
+| `feature-024-movie-llm-tool-execution` | Done | Add bounded server-controlled execution of one model-selected movie search and correlated final generation | `openspec/changes/archive/2026-12-20-feature-024-movie-llm-tool-execution/` |
 
 Row template:
 
