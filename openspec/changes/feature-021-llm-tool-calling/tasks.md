@@ -7,9 +7,9 @@
 
 ## 2. Real provider adapter
 
-- [ ] 2.1 Serialize optional tool declarations and ordered continuation messages through the OpenAI SDK without tool execution. Verify with mocked-transport tests that assert wire shape, call IDs, message order, text-only regression, and request validation before network I/O.
-- [ ] 2.2 Normalize provider choices containing text, tool calls, or both into the neutral result, preserving raw argument strings and metadata. Verify with mocked-transport tests for multiple calls, tool-only responses, mixed responses, malformed fields, invalid JSON arguments, and empty choices.
-- [ ] 2.3 Preserve the adapter's finite deadline, disabled retries, caller-selected model, and safe failure mapping on tool-capable calls. Verify with mocked-transport tests for timeout/upstream failure, one attempted request, and no raw payload or secret exposure.
+- [x] 2.1 Serialize optional tool declarations and ordered continuation messages through the OpenAI SDK without tool execution. Verify with mocked-transport tests that assert wire shape, call IDs, message order, text-only regression, and request validation before network I/O.
+- [x] 2.2 Normalize provider choices containing text, tool calls, or both into the neutral result, preserving raw argument strings and metadata. Verify with mocked-transport tests for multiple calls, tool-only responses, mixed responses, malformed fields, invalid JSON arguments, and empty choices.
+- [x] 2.3 Preserve the adapter's finite deadline, disabled retries, caller-selected model, and safe failure mapping on tool-capable calls. Verify with mocked-transport tests for timeout/upstream failure, one attempted request, and no raw payload or secret exposure.
 
 ## 3. Integration verification
 

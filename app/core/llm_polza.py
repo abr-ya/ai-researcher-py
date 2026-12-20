@@ -5,6 +5,11 @@ provider-neutral :class:`LLMRequest` and returns the provider-neutral
 :class:`LLMResult`; SDK exceptions, upstream bodies and the API key stay here and
 are never attached to the failure a caller receives.
 
+A request may declare tools and continue after an earlier assistant tool call
+with the server's tool results; the adapter only transports them. It never runs
+a tool, validates tool arguments or chooses a tool, and the raw argument string
+of a selected call is preserved untouched.
+
 A generation call is made exactly once: the SDK retries are disabled because an
 interrupted request may already be billable, and the client carries the finite
 deadline of the settings.
@@ -31,10 +36,15 @@ from openai import (
 
 from app.core.config import Settings
 from app.core.llm import (
+    LLMAssistantToolCalls,
+    LLMContinuationEntry,
     LLMErrorCategory,
     LLMProviderError,
     LLMRequest,
     LLMResult,
+    LLMToolCall,
+    LLMToolDefinition,
+    LLMToolResult,
     LLMUsage,
 )
 
@@ -57,7 +67,7 @@ _RESPONSE_DECODING_ERRORS = (
 
 
 class PolzaLLMProvider:
-    """Synchronous text generation through the polza.ai gateway."""
+    """Synchronous generation through the polza.ai gateway."""
 
     def __init__(self, client: OpenAI, provider: str = PROVIDER_NAME) -> None:
         self._client = client
@@ -65,16 +75,20 @@ class PolzaLLMProvider:
 
     def generate(self, request: LLMRequest) -> LLMResult:
         """Generate one completion, mapping every provider failure to a safe category."""
+        messages: list[dict[str, object]] = [
+            {"role": "system", "content": request.system_prompt},
+            {"role": "user", "content": request.user_prompt},
+        ]
+        messages.extend(_serialize_continuation(request.continuation))
         arguments: dict[str, object] = {
             "model": request.model,
-            "messages": [
-                {"role": "system", "content": request.system_prompt},
-                {"role": "user", "content": request.user_prompt},
-            ],
+            "messages": messages,
             "max_tokens": request.max_output_tokens,
         }
         if request.temperature is not None:
             arguments["temperature"] = request.temperature
+        if request.tools:
+            arguments["tools"] = _serialize_tools(request.tools)
 
         started = time.perf_counter()
         try:
@@ -137,6 +151,58 @@ def create_llm_provider(
     return PolzaLLMProvider(client=client, provider=settings.llm_provider)
 
 
+def _serialize_tools(
+    tools: tuple[LLMToolDefinition, ...],
+) -> list[dict[str, object]]:
+    """Translate tool declarations to the wire shape without running anything."""
+    return [
+        {
+            "type": "function",
+            "function": {
+                "name": tool.name,
+                "description": tool.description,
+                "parameters": tool.parameters,
+            },
+        }
+        for tool in tools
+    ]
+
+
+def _serialize_continuation(
+    continuation: tuple[LLMContinuationEntry, ...],
+) -> list[dict[str, object]]:
+    """Translate continuation entries in order: an assistant turn, then its results."""
+    messages: list[dict[str, object]] = []
+    for entry in continuation:
+        if isinstance(entry, LLMAssistantToolCalls):
+            messages.append(
+                {
+                    "role": "assistant",
+                    "content": entry.content if entry.content else None,
+                    "tool_calls": [
+                        {
+                            "id": call.call_id,
+                            "type": "function",
+                            "function": {
+                                "name": call.name,
+                                "arguments": call.arguments,
+                            },
+                        }
+                        for call in entry.tool_calls
+                    ],
+                }
+            )
+        elif isinstance(entry, LLMToolResult):
+            messages.append(
+                {
+                    "role": "tool",
+                    "tool_call_id": entry.call_id,
+                    "content": entry.content,
+                }
+            )
+    return messages
+
+
 def _normalize_completion(
     completion: object,
     provider: str,
@@ -144,36 +210,63 @@ def _normalize_completion(
 ) -> LLMResult:
     """Turn the SDK completion into the provider-neutral result.
 
-    The first choice with usable text is taken; a response without one is an invalid
-    response. Metadata the provider did not report stays unknown: ``None``, never a
-    fabricated model name or a zero count.
+    The first usable choice is taken: usable text, well-formed selected tool
+    calls, or both. A choice carrying malformed tool-call fields is an invalid
+    response rather than a choice to skip; a choice with neither text nor calls
+    is skipped. Metadata the provider did not report stays unknown: ``None``,
+    never a fabricated model name or a zero count.
     """
     choices = getattr(completion, "choices", None)
     if not isinstance(choices, (list, tuple)):
         raise LLMProviderError(LLMErrorCategory.INVALID_RESPONSE)
 
     for choice in choices:
-        content = _usable_content(choice)
-        if content is None:
-            continue
-        return LLMResult(
-            content=content,
-            provider=provider,
-            duration_ms=duration_ms,
-            actual_model=_text_or_none(getattr(completion, "model", None)),
-            usage=_usage_or_none(getattr(completion, "usage", None)),
-            finish_reason=_text_or_none(getattr(choice, "finish_reason", None)),
-        )
+        message = getattr(choice, "message", None)
+        content = _usable_content(message)
+        tool_calls = _tool_calls(message)
+        if content or tool_calls:
+            return LLMResult(
+                content=content,
+                provider=provider,
+                duration_ms=duration_ms,
+                actual_model=_text_or_none(getattr(completion, "model", None)),
+                usage=_usage_or_none(getattr(completion, "usage", None)),
+                finish_reason=_text_or_none(getattr(choice, "finish_reason", None)),
+                tool_calls=tool_calls,
+            )
 
     raise LLMProviderError(LLMErrorCategory.INVALID_RESPONSE)
 
 
-def _usable_content(choice: object) -> str | None:
-    message = getattr(choice, "message", None)
+def _usable_content(message: object) -> str:
     content = getattr(message, "content", None)
     if isinstance(content, str) and content.strip():
         return content
-    return None
+    return ""
+
+
+def _tool_calls(message: object) -> tuple[LLMToolCall, ...]:
+    """Normalize selected calls, rejecting a malformed call instead of skipping it."""
+    raw_calls = getattr(message, "tool_calls", None)
+    if raw_calls is None:
+        return ()
+    if not isinstance(raw_calls, (list, tuple)):
+        raise LLMProviderError(LLMErrorCategory.INVALID_RESPONSE)
+
+    calls: list[LLMToolCall] = []
+    for raw_call in raw_calls:
+        call_id = getattr(raw_call, "id", None)
+        function = getattr(raw_call, "function", None)
+        name = getattr(function, "name", None)
+        arguments = getattr(function, "arguments", None)
+        if not isinstance(call_id, str) or not call_id.strip():
+            raise LLMProviderError(LLMErrorCategory.INVALID_RESPONSE)
+        if not isinstance(name, str) or not name.strip():
+            raise LLMProviderError(LLMErrorCategory.INVALID_RESPONSE)
+        if not isinstance(arguments, str):
+            raise LLMProviderError(LLMErrorCategory.INVALID_RESPONSE)
+        calls.append(LLMToolCall(call_id=call_id, name=name, arguments=arguments))
+    return tuple(calls)
 
 
 def _text_or_none(value: object) -> str | None:

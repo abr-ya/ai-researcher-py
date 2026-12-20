@@ -13,11 +13,15 @@ import pytest
 
 from app.core.config import Settings
 from app.core.llm import (
+    LLMAssistantToolCalls,
     LLMErrorCategory,
     LLMProvider,
     LLMProviderError,
     LLMRequest,
     LLMResult,
+    LLMToolCall,
+    LLMToolDefinition,
+    LLMToolResult,
     LLMUsage,
 )
 from app.core.llm_polza import PolzaLLMProvider, create_llm_provider
@@ -384,3 +388,369 @@ def test_the_provider_is_a_context_manager_and_satisfies_the_contract():
     with provider as entered:
         assert entered is provider
     assert http_client.is_closed
+
+
+TOOL = LLMToolDefinition(
+    name="search_movie",
+    description="Find movies by title.",
+    parameters={
+        "type": "object",
+        "properties": {"query": {"type": "string"}},
+        "required": ["query"],
+    },
+)
+OTHER_TOOL = LLMToolDefinition(
+    name="movie_details",
+    description="Read the details of one movie.",
+    parameters={
+        "type": "object",
+        "properties": {"movie_id": {"type": "integer"}},
+        "required": ["movie_id"],
+    },
+)
+CALL_ONE = LLMToolCall(call_id="call_1", name="search_movie", arguments='{"query":"Alien"}')
+CALL_TWO = LLMToolCall(
+    call_id="call_2",
+    name="search_movie",
+    arguments='{"query":"Prometheus"',
+)
+
+
+def _tool_call_body(*tool_calls: LLMToolCall, content: str = "") -> dict:
+    return {
+        "id": "chatcmpl-tool",
+        "object": "chat.completion",
+        "created": 1,
+        "model": "deepseek/deepseek-v4.1-flash-1214",
+        "choices": [
+            {
+                "index": 0,
+                "message": {
+                    "role": "assistant",
+                    "content": content or None,
+                    "tool_calls": [
+                        {
+                            "id": call.call_id,
+                            "type": "function",
+                            "function": {"name": call.name, "arguments": call.arguments},
+                        }
+                        for call in tool_calls
+                    ],
+                },
+                "finish_reason": "tool_calls",
+            }
+        ],
+        "usage": {"prompt_tokens": 30, "completion_tokens": 8, "total_tokens": 38},
+    }
+
+
+def _tool_request(**overrides: object) -> LLMRequest:
+    values: dict[str, object] = {
+        "system_prompt": REQUEST.system_prompt,
+        "user_prompt": REQUEST.user_prompt,
+        "model": REQUEST.model,
+        "max_output_tokens": REQUEST.max_output_tokens,
+        "temperature": REQUEST.temperature,
+        "tools": (TOOL, OTHER_TOOL),
+        "continuation": (
+            LLMAssistantToolCalls(tool_calls=(CALL_ONE,), content="Let me look it up."),
+            LLMToolResult(call_id="call_1", content='{"results": []}'),
+        ),
+    }
+    values.update(overrides)
+    return LLMRequest(**values)
+
+
+def test_a_text_only_request_still_carries_no_tools_or_continuation():
+    provider, calls, _ = _provider(lambda request: _json_response(_success_body()))
+
+    provider.generate(REQUEST)
+    provider.close()
+
+    body = json.loads(calls[0].content)
+    assert "tools" not in body
+    assert body["messages"] == [
+        {"role": "system", "content": "You are precise."},
+        {"role": "user", "content": "What is the capital of France?"},
+    ]
+
+
+def test_tool_declarations_are_serialized_in_order():
+    request = LLMRequest(
+        system_prompt="You are precise.",
+        user_prompt="Find Alien.",
+        model=REQUEST.model,
+        max_output_tokens=64,
+        tools=(TOOL, OTHER_TOOL),
+    )
+    provider, calls, _ = _provider(lambda request: _json_response(_success_body()))
+
+    provider.generate(request)
+    provider.close()
+
+    body = json.loads(calls[0].content)
+    assert body["model"] == REQUEST.model
+    assert body["tools"] == [
+        {
+            "type": "function",
+            "function": {
+                "name": "search_movie",
+                "description": "Find movies by title.",
+                "parameters": TOOL.parameters,
+            },
+        },
+        {
+            "type": "function",
+            "function": {
+                "name": "movie_details",
+                "description": "Read the details of one movie.",
+                "parameters": OTHER_TOOL.parameters,
+            },
+        },
+    ]
+
+
+def test_a_continuation_is_serialized_in_order_with_its_call_ids():
+    continuation = (
+        LLMAssistantToolCalls(
+            tool_calls=(CALL_ONE, CALL_TWO), content="Let me look those up."
+        ),
+        LLMToolResult(call_id="call_1", content='{"results": []}'),
+        LLMToolResult(call_id="call_2", content='{"error": "not found"}'),
+    )
+    request = _tool_request(continuation=continuation)
+    provider, calls, _ = _provider(lambda request: _json_response(_success_body()))
+
+    provider.generate(request)
+    provider.close()
+
+    body = json.loads(calls[0].content)
+    assert body["messages"][2:] == [
+        {
+            "role": "assistant",
+            "content": "Let me look those up.",
+            "tool_calls": [
+                {
+                    "id": "call_1",
+                    "type": "function",
+                    "function": {
+                        "name": "search_movie",
+                        "arguments": '{"query":"Alien"}',
+                    },
+                },
+                {
+                    "id": "call_2",
+                    "type": "function",
+                    "function": {
+                        "name": "search_movie",
+                        "arguments": '{"query":"Prometheus"',
+                    },
+                },
+            ],
+        },
+        {"role": "tool", "tool_call_id": "call_1", "content": '{"results": []}'},
+        {"role": "tool", "tool_call_id": "call_2", "content": '{"error": "not found"}'},
+    ]
+
+
+def test_a_tool_round_trip_correlates_the_call_id_and_sends_the_result():
+    final_body = _success_body()
+    final_body["choices"] = [
+        {
+            "index": 0,
+            "message": {"role": "assistant", "content": "Alien (1979)."},
+            "finish_reason": "stop",
+        }
+    ]
+    responses = [_tool_call_body(CALL_ONE), final_body]
+    provider, calls, _ = _provider(lambda request: _json_response(responses.pop(0)))
+
+    first = provider.generate(_tool_request(continuation=()))
+    continuation = (
+        LLMAssistantToolCalls(tool_calls=first.tool_calls),
+        LLMToolResult(call_id=first.tool_calls[0].call_id, content='{"results":[...]}'),
+    )
+    second = provider.generate(_tool_request(continuation=continuation))
+    provider.close()
+
+    assert first.content == ""
+    assert first.tool_calls == (CALL_ONE,)
+    assert second.content == "Alien (1979)."
+    assert second.tool_calls == ()
+    first_body = json.loads(calls[0].content)
+    assert "tools" in first_body
+    assert len(first_body["messages"]) == 2
+    second_body = json.loads(calls[1].content)
+    assert second_body["messages"][2]["content"] is None
+    assert second_body["messages"][2]["tool_calls"][0]["id"] == "call_1"
+    assert second_body["messages"][3] == {
+        "role": "tool",
+        "tool_call_id": "call_1",
+        "content": '{"results":[...]}',
+    }
+
+
+def test_a_tool_only_response_is_normalized_into_the_result():
+    body = _tool_call_body(CALL_ONE, CALL_TWO)
+    provider, calls, _ = _provider(lambda request: _json_response(body))
+
+    result = provider.generate(REQUEST)
+    provider.close()
+
+    assert result.content == ""
+    assert result.tool_calls == (CALL_ONE, CALL_TWO)
+    assert result.finish_reason == "tool_calls"
+    assert result.actual_model == "deepseek/deepseek-v4.1-flash-1214"
+    assert result.usage == LLMUsage(input_tokens=30, output_tokens=8)
+    assert result.duration_ms >= 0
+    assert len(calls) == 1
+
+
+def test_a_mixed_response_keeps_the_text_and_the_tool_calls():
+    body = _tool_call_body(CALL_ONE, content="Let me check that.")
+    provider, _, _ = _provider(lambda request: _json_response(body))
+
+    result = provider.generate(REQUEST)
+    provider.close()
+
+    assert result.content == "Let me check that."
+    assert result.tool_calls == (CALL_ONE,)
+
+
+def _body_with_raw_tool_calls(raw_tool_calls: object) -> dict:
+    body = _tool_call_body(CALL_ONE)
+    body["choices"][0]["message"]["tool_calls"] = raw_tool_calls
+    return body
+
+
+@pytest.mark.parametrize(
+    "raw_tool_calls",
+    [
+        pytest.param(
+            [{"type": "function", "function": {"name": "f", "arguments": "{}"}}],
+            id="missing-id",
+        ),
+        pytest.param(
+            [{"id": "  ", "type": "function", "function": {"name": "f", "arguments": "{}"}}],
+            id="blank-id",
+        ),
+        pytest.param(
+            [{"id": "call_1", "type": "function", "function": {"arguments": "{}"}}],
+            id="missing-name",
+        ),
+        pytest.param(
+            [{"id": "call_1", "type": "function", "function": {"name": "  ", "arguments": "{}"}}],
+            id="blank-name",
+        ),
+        pytest.param(
+            [{"id": "call_1", "type": "function", "function": {"name": "f"}}],
+            id="missing-arguments",
+        ),
+        pytest.param(
+            [
+                {
+                    "id": "call_1",
+                    "type": "function",
+                    "function": {"name": "f", "arguments": {"query": "Alien"}},
+                }
+            ],
+            id="arguments-not-a-string",
+        ),
+        pytest.param("nope", id="tool-calls-not-a-list"),
+        pytest.param({"id": "call_1"}, id="tool-calls-object"),
+        pytest.param(["not-an-object"], id="call-not-an-object"),
+    ],
+)
+def test_a_malformed_tool_call_is_an_invalid_response(raw_tool_calls):
+    body = _body_with_raw_tool_calls(raw_tool_calls)
+    provider, calls, _ = _provider(lambda request: _json_response(body))
+
+    with pytest.raises(LLMProviderError) as error:
+        provider.generate(REQUEST)
+    provider.close()
+
+    assert error.value.category is LLMErrorCategory.INVALID_RESPONSE
+    assert str(error.value) == SAFE_MESSAGES[LLMErrorCategory.INVALID_RESPONSE]
+    assert "Alien" not in str(error.value)
+    assert len(calls) == 1
+
+
+def test_a_malformed_tool_call_choice_is_rejected_rather_than_skipped():
+    body = _tool_call_body(CALL_ONE)
+    body["choices"].append(
+        {
+            "index": 1,
+            "message": {"role": "assistant", "content": "A usable second choice"},
+            "finish_reason": "stop",
+        }
+    )
+    del body["choices"][0]["message"]["tool_calls"][0]["function"]["arguments"]
+    provider, calls, _ = _provider(lambda request: _json_response(body))
+
+    with pytest.raises(LLMProviderError) as error:
+        provider.generate(REQUEST)
+    provider.close()
+
+    assert error.value.category is LLMErrorCategory.INVALID_RESPONSE
+    assert len(calls) == 1
+
+
+@pytest.mark.parametrize(
+    ("status", "category"),
+    [
+        pytest.param(429, LLMErrorCategory.RATE_LIMITED, id="rate-limited"),
+        pytest.param(503, LLMErrorCategory.UNAVAILABLE, id="unavailable"),
+    ],
+)
+def test_an_upstream_failure_on_a_tool_capable_call_is_safe_and_tried_once(
+    status, category
+):
+    provider, calls, _ = _provider(
+        lambda request: _json_response(_error_body(), status=status)
+    )
+
+    with pytest.raises(LLMProviderError) as error:
+        provider.generate(_tool_request())
+    provider.close()
+
+    assert error.value.category is category
+    assert str(error.value) == SAFE_MESSAGES[category]
+    assert UPSTREAM_SECRET not in str(error.value)
+    assert PROVIDER_KEY not in str(error.value)
+    assert error.value.__cause__ is None
+    assert len(calls) == 1
+    body = json.loads(calls[0].content)
+    assert "tools" in body
+    assert len(body["messages"]) == 4
+
+
+def test_a_timeout_on_a_tool_capable_call_is_mapped_and_tried_once():
+    def handler(request: httpx2.Request) -> httpx2.Response:
+        raise httpx2.ReadTimeout("slow upstream")
+
+    provider, calls, _ = _provider(handler)
+
+    with pytest.raises(LLMProviderError) as error:
+        provider.generate(_tool_request())
+    provider.close()
+
+    assert error.value.category is LLMErrorCategory.TIMEOUT
+    assert str(error.value) == SAFE_MESSAGES[LLMErrorCategory.TIMEOUT]
+    assert error.value.__cause__ is None
+    assert len(calls) == 1
+
+
+def test_an_invalid_continuation_never_reaches_the_transport():
+    provider, calls, _ = _provider(lambda request: _json_response(_success_body()))
+
+    with pytest.raises(ValueError):
+        LLMRequest(
+            system_prompt="s",
+            user_prompt="u",
+            model="m",
+            max_output_tokens=10,
+            continuation=(LLMToolResult(call_id="call_1", content="{}"),),
+        )
+
+    assert calls == []
+    provider.close()
