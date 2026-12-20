@@ -19,9 +19,10 @@ platform LLM path has no product consumer of tool calling.
   unsupported fields); the route is under the existing versioned API key policy. The
   title-search contract at `POST /api/v1/movie-research` is unchanged.
 - On success the route answers `200` with `{"answer": "...", "sources": [...]}`. `answer`
-  is the final model text in the language of the question; `sources` lists the movie facts
-  the executed tools actually returned — `tool`, `movie_id`, `title`, and `release_date`
-  when reported — with no invented films, facts, or links. `trace`, `usage`, and cost fields
+  is the final model text in the language of the question; `sources` is a flat ordered list
+  with **one entry per movie the executed tools actually returned** — `tool`, `movie_id`,
+  `title`, and `release_date` when reported — with no invented films, facts, or links. A
+  call returning no movies contributes no entry. `trace`, `usage`, and cost fields
   are deliberately not added here; they belong to M5 (`MOV-011`–`MOV-013`) and will be added
   as compatible new fields.
 - Extend the internal execution capability from the one-search round trip to a bounded
@@ -29,10 +30,13 @@ platform LLM path has no product consumer of tool calling.
   `get_similar_movies`. Every selected call is validated (name, strict JSON object of at
   most 4096 bytes, strict argument schema) before any TMDB request; results travel back to
   the model under the matching call identifier.
-- Fix the execution budgets agreed for `MOV-010`: at most **4 model generations**, **6 tool
-  calls**, and a **45-second total deadline** per request, on top of the existing per-call
-  clamps (10 s per model call, 5 s per TMDB call, 500 output tokens per generation, no
-  retries). A request that exceeds any budget stops with a safe failure.
+- Fix the execution budgets agreed for `MOV-010` after reconciliation (2026-12-20): at most
+  **4 model generations**, **3 tool calls**, and a **45-second total deadline** per request,
+  on top of the existing per-call clamps (10 s per model call, 5 s per TMDB call, 500 output
+  tokens per generation, no retries). With one call per generation and the final generation
+  reserved for the answer, four generations structurally cap execution at three calls; the
+  explicit call budget is a redundant guard. A request that exceeds any budget stops with a
+  safe failure.
 - Safe failure mapping at the route: an invalid query is the published `422` validation
   envelope before any external call; a missing key is `401`; every execution, provider, or
   movie-data failure is `503` `service_unavailable` with the fixed message and no upstream
@@ -42,8 +46,10 @@ platform LLM path has no product consumer of tool calling.
   retrieved facts, links only from returned movie IDs, unknown facts stated as unknown.
 - The controlled live slice of `MOV-010` is the final gate of this change: one bounded live
   model + TMDB request with approved development credentials and budget, never in CI. If
-  credentials or budget are not available, the gate is recorded `NOT_RUN`, not complete —
-  the change archives only with that record.
+  credentials or budget are not available, the gate is recorded `NOT_RUN` and a deferred
+  row is created in `docs/manual-testing-backlog.md`; the change archives with that record
+  and M4 counts as code-complete, but the Q&A release — and with it the start of the v0.2
+  demo UI — stays gated on the deferred row being run.
 
 ## Capabilities
 
@@ -54,7 +60,7 @@ _(none — both touched capabilities already exist)_
 ### Modified Capabilities
 
 - `movie-tool-execution`: the one-search, two-generation bound becomes the three-tool,
-  four-generation, six-call, 45-second bounded loop with per-call validation and correlated
+  four-generation, three-call, 45-second bounded loop with per-call validation and correlated
   results; grounding rules for the final answer are added.
 - `movie-research-api`: a new Q&A requirement set covers the `/movie-research/query` route,
   its request validation, the grounded answer with sources, and the safe error mapping; the

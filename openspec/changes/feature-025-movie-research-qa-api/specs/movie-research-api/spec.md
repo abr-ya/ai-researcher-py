@@ -23,17 +23,22 @@ The service SHALL expose `POST /api/v1/movie-research/query` under the versioned
 
 ### Requirement: Movie Q&A returns a grounded answer with sources
 
-On success the service SHALL answer HTTP 200 with `answer`, the final model text in the language of the question, and `sources`, the ordered list of the executed tools and the movie facts they returned. Each source SHALL contain `tool`, a positive integer `movie_id`, a nonblank `title`, and a nullable `release_date`. No film, identifier, or link that no executed tool returned SHALL appear, and no trace, usage, or cost field SHALL be included in this change.
+On success the service SHALL answer HTTP 200 with `answer`, the final model text in the language of the question, and `sources`, a flat ordered list with one entry per movie the executed tools actually returned. Each source SHALL contain `tool`, a positive integer `movie_id`, a nonblank `title`, and a nullable `release_date`. No film, identifier, or link that no executed tool returned SHALL appear, and no trace, usage, or cost field SHALL be included in this change.
 
 #### Scenario: Grounded answer
 
 - **WHEN** the bounded execution completes after successful tool calls
-- **THEN** the response carries the final answer and the sources of every executed call in execution order
+- **THEN** the response carries the final answer and one source entry per returned movie, in execution order
 
 #### Scenario: Direct answer without tools
 
 - **WHEN** the model answers directly without selecting a tool
 - **THEN** the response carries that answer with `sources: []`
+
+#### Scenario: Empty search results
+
+- **WHEN** an executed search returns no movies
+- **THEN** the response carries no source entry for that call
 
 #### Scenario: Source facts are absent
 

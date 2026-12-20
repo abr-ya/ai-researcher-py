@@ -52,7 +52,7 @@ After each valid tool call, the capability SHALL send the selected call and the 
 
 ### Requirement: Execution remains bounded and safe
 
-The capability SHALL enforce, per invocation: at most four model generations, at most six executed tool calls, a total wall-clock deadline of 45 seconds, at most 500 output tokens per generation, and finite per-call deadlines of at most ten seconds for each model call and five seconds for each movie-data call, with no retries. It SHALL stop a request whose remaining time cannot fit the next call. Provider and movie-data failures SHALL be reported without raw model arguments, upstream bodies, request URLs, host names, credentials, or stack traces.
+The capability SHALL enforce, per invocation: at most four model generations, at most three executed tool calls, a total wall-clock deadline of 45 seconds, at most 500 output tokens per generation, and finite per-call deadlines of at most ten seconds for each model call and five seconds for each movie-data call, with no retries. With one call per generation and the last generation reserved for the final answer, the four-generation budget already bounds execution at three calls; the explicit call budget is the redundant structural guard. It SHALL stop a request whose remaining time cannot fit the next call. Provider and movie-data failures SHALL be reported without raw model arguments, upstream bodies, request URLs, host names, credentials, or stack traces.
 
 #### Scenario: Provider fails
 
@@ -73,12 +73,17 @@ The capability SHALL enforce, per invocation: at most four model generations, at
 
 ### Requirement: The final answer is grounded in observed facts
 
-The capability SHALL instruct the model to answer in the language of the question using only the facts the executed tools returned, to state unknown facts as unknown, to explain at most three similar films when similar-film data was retrieved, and to compare at most two films from retrieved facts. The returned sources SHALL name, for each executed call, the tool and the movie facts it actually returned, and SHALL NOT contain films, links, or identifiers that no executed tool returned.
+The capability SHALL instruct the model to answer in the language of the question using only the facts the executed tools returned, to state unknown facts as unknown, to explain at most three similar films, and to compare at most two films from retrieved facts. The returned sources SHALL carry one entry per movie an executed tool actually returned — tool name, identifier, title — in execution order, and SHALL NOT contain films, links, or identifiers that no executed tool returned.
 
 #### Scenario: Answer from retrieved facts
 
 - **WHEN** the final answer is produced after successful tool calls
-- **THEN** the returned sources list exactly the tools executed and the movie identifiers and titles they returned, in execution order
+- **THEN** the returned sources list exactly one entry per returned movie — the tool that returned it, its identifier, and its title — in execution order
+
+#### Scenario: Empty search results
+
+- **WHEN** an executed search returns no movies
+- **THEN** that call contributes no source entry and the answer states the films as unknown
 
 #### Scenario: Direct answer without movie data
 
