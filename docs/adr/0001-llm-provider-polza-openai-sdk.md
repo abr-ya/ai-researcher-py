@@ -79,3 +79,20 @@ and the observed errors; the prices come from the provider's public price list.
 Re-run `experiments/llm/` and revisit this ADR **before `feature-011`** starts, and immediately if
 any of the following changes: the provider's price list, the availability of the primary model
 id, the gateway's error vocabulary, or the timeout budget of the execution feature.
+
+## Re-verification — 2026-12-20 (before `feature-011`)
+
+The gateway was re-checked before the adapter was written. The build host could not open a
+direct TCP connection to `polza.ai`; the probes ran through a SOCKS tunnel on the project VPS,
+with the development key staying on the host and never entering the VPS.
+
+| Check | Result |
+|---|---|
+| Primary model | `deepseek/deepseek-v4.1-flash-1214` present in `GET /api/v1/models` — 381 models (was 375); context 1M, max output 944K |
+| Published price | **changed**: 2,43 ₽ input / 12,15 ₽ output per 1M tokens on 2026-12-20 (was 12,15 / 48,59 on 2026-12-14); the ratios in the Decision above are historical |
+| Gateway error vocabulary | unchanged: bad key → `AuthenticationError` 401 `UNAUTHORIZED`; unknown model → `BadRequestError` 400 `BAD_REQUEST`; tight timeout → `APITimeoutError` |
+| Short call | 2,06 s, `actual_model = deepseek/deepseek-v4.1-flash-1214`, `finish_reason = stop`, usage 40 prompt / 18 completion tokens (≈0,0003 ₽) |
+| Timeout budget | a short answer takes ~2 s, inside the 30 s adapter deadline; long answers remain the decision of the execution feature (`ops-004`) |
+
+The decision stands: gateway, client and primary model are unchanged; only the price moved,
+downwards.

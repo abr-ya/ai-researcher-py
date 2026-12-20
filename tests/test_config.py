@@ -1,8 +1,50 @@
 """Tests of the runtime configuration."""
 
+from pathlib import Path
+
+import pytest
+from pydantic import ValidationError
 from sqlalchemy.engine import make_url
 
 from app.core.config import Settings, get_settings
+
+ROOT = Path(__file__).resolve().parents[1]
+LLM_SETTING_NAMES = (
+    "LLM_ENABLED",
+    "LLM_PROVIDER",
+    "LLM_BASE_URL",
+    "LLM_API_KEY",
+    "LLM_MODEL",
+    "LLM_TIMEOUT_SECONDS",
+    "LLM_MAX_OUTPUT_TOKENS",
+    "LLM_TEMPERATURE",
+)
+
+
+def _env_example_values() -> dict[str, str]:
+    """Every LLM value declared in the committed environment example."""
+    values: dict[str, str] = {}
+    for line in (ROOT / ".env.example").read_text(encoding="utf-8").splitlines():
+        stripped = line.strip()
+        if stripped.startswith("#") or "=" not in stripped:
+            continue
+        name, _, value = stripped.partition("=")
+        if name.strip().startswith("LLM_"):
+            values[name.strip()] = value.strip()
+    return values
+
+
+def _enabled_llm_settings() -> dict[str, object]:
+    return {
+        "llm_enabled": True,
+        "llm_provider": "polza",
+        "llm_base_url": "https://polza.ai/api/v1",
+        "llm_api_key": "provider-secret-key",
+        "llm_model": "deepseek/deepseek-v4.1-flash-1214",
+        "llm_timeout_seconds": 30.0,
+        "llm_max_output_tokens": 2000,
+        "llm_temperature": 0.2,
+    }
 
 
 def test_the_settings_declare_the_whole_configuration_contract():
@@ -13,6 +55,14 @@ def test_the_settings_declare_the_whole_configuration_contract():
         "database_url",
         "api_key",
         "log_level",
+        "llm_enabled",
+        "llm_provider",
+        "llm_base_url",
+        "llm_api_key",
+        "llm_model",
+        "llm_timeout_seconds",
+        "llm_max_output_tokens",
+        "llm_temperature",
     }
 
 
@@ -25,6 +75,14 @@ def test_a_setting_without_a_value_falls_back_to_its_default():
     assert settings.database_url.get_secret_value() == ""
     assert settings.api_key.get_secret_value() == ""
     assert settings.log_level == "INFO"
+    assert settings.llm_enabled is False
+    assert settings.llm_provider == "polza"
+    assert settings.llm_base_url == "https://polza.ai/api/v1"
+    assert settings.llm_api_key.get_secret_value() == ""
+    assert settings.llm_model == "deepseek/deepseek-v4.1-flash-1214"
+    assert settings.llm_timeout_seconds == 30.0
+    assert settings.llm_max_output_tokens == 2000
+    assert settings.llm_temperature is None
 
 
 def test_a_setting_present_in_the_environment_is_used(monkeypatch):
@@ -97,3 +155,112 @@ def test_a_url_with_an_explicit_driver_is_kept(monkeypatch):
     assert settings.database_url.get_secret_value() == (
         "postgresql+psycopg://user:password@host/database"
     )
+
+
+def test_every_llm_setting_is_documented_in_the_env_example():
+    assert set(_env_example_values()) == set(LLM_SETTING_NAMES)
+
+
+def test_the_env_example_llm_values_are_the_documented_defaults(monkeypatch):
+    for name, value in _env_example_values().items():
+        monkeypatch.setenv(name, value)
+
+    settings = Settings()
+
+    assert settings.llm_enabled is False
+    assert settings.llm_provider == "polza"
+    assert settings.llm_base_url == "https://polza.ai/api/v1"
+    assert settings.llm_model == "deepseek/deepseek-v4.1-flash-1214"
+    assert settings.llm_timeout_seconds == 30.0
+    assert settings.llm_max_output_tokens == 2000
+    assert settings.llm_temperature is None
+    assert settings.llm_api_key.get_secret_value() == ""
+
+
+def test_blank_llm_values_mean_the_defaults_while_llm_is_disabled(monkeypatch):
+    for name in LLM_SETTING_NAMES:
+        monkeypatch.setenv(name, "")
+
+    settings = Settings()
+
+    assert settings.llm_enabled is False
+    assert settings.llm_provider == "polza"
+    assert settings.llm_base_url == "https://polza.ai/api/v1"
+    assert settings.llm_model == "deepseek/deepseek-v4.1-flash-1214"
+    assert settings.llm_timeout_seconds == 30.0
+    assert settings.llm_max_output_tokens == 2000
+    assert settings.llm_temperature is None
+
+
+def test_a_valid_enabled_llm_configuration_is_accepted():
+    settings = Settings(**_enabled_llm_settings())
+
+    assert settings.llm_enabled is True
+    assert settings.llm_provider == "polza"
+    assert settings.llm_base_url == "https://polza.ai/api/v1"
+    assert settings.llm_model == "deepseek/deepseek-v4.1-flash-1214"
+    assert settings.llm_timeout_seconds == 30.0
+    assert settings.llm_max_output_tokens == 2000
+    assert settings.llm_temperature == 0.2
+    assert settings.llm_api_key.get_secret_value() == "provider-secret-key"
+
+
+@pytest.mark.parametrize("temperature", [0, 0.0, 2, 2.0])
+def test_the_temperature_bounds_are_accepted(temperature):
+    settings = Settings(**{**_enabled_llm_settings(), "llm_temperature": temperature})
+
+    assert settings.llm_temperature == temperature
+
+
+def test_an_enabled_llm_without_a_temperature_is_accepted():
+    settings = Settings(**{**_enabled_llm_settings(), "llm_temperature": None})
+
+    assert settings.llm_temperature is None
+
+
+@pytest.mark.parametrize(
+    ("overrides", "message"),
+    [
+        ({"llm_api_key": ""}, "LLM_API_KEY"),
+        ({"llm_api_key": "   "}, "LLM_API_KEY"),
+        ({"llm_provider": "openai"}, "LLM_PROVIDER"),
+        ({"llm_provider": ""}, "LLM_PROVIDER"),
+        ({"llm_base_url": "http://polza.ai/api/v1"}, "LLM_BASE_URL"),
+        ({"llm_base_url": "polza.ai/api/v1"}, "LLM_BASE_URL"),
+        ({"llm_base_url": ""}, "LLM_BASE_URL"),
+        ({"llm_model": ""}, "LLM_MODEL"),
+        ({"llm_model": "   "}, "LLM_MODEL"),
+        ({"llm_timeout_seconds": 0}, "LLM_TIMEOUT_SECONDS"),
+        ({"llm_timeout_seconds": -1}, "LLM_TIMEOUT_SECONDS"),
+        ({"llm_timeout_seconds": "inf"}, "LLM_TIMEOUT_SECONDS"),
+        ({"llm_max_output_tokens": 0}, "LLM_MAX_OUTPUT_TOKENS"),
+        ({"llm_max_output_tokens": -5}, "LLM_MAX_OUTPUT_TOKENS"),
+        ({"llm_temperature": -0.1}, "LLM_TEMPERATURE"),
+        ({"llm_temperature": 2.1}, "LLM_TEMPERATURE"),
+    ],
+)
+def test_an_invalid_enabled_llm_configuration_is_rejected(overrides, message):
+    with pytest.raises(ValidationError) as error:
+        Settings(**{**_enabled_llm_settings(), **overrides})
+
+    assert message in str(error.value)
+
+
+def test_the_llm_key_is_masked(monkeypatch):
+    for name, value in _enabled_llm_settings().items():
+        monkeypatch.setenv(name.upper(), str(value))
+
+    settings = Settings()
+
+    assert settings.llm_api_key.get_secret_value() == "provider-secret-key"
+    printed = repr(settings)
+    assert "provider-secret-key" not in printed
+    assert "**********" in printed
+
+
+def test_a_rejected_configuration_does_not_print_the_llm_key():
+    with pytest.raises(ValidationError) as error:
+        Settings(**{**_enabled_llm_settings(), "llm_base_url": "http://insecure.invalid"})
+
+    assert "provider-secret-key" not in str(error.value)
+

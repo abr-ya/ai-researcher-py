@@ -133,6 +133,40 @@ uv run alembic current         # print the revision the database is on
 Alembic reads the connection string from the application settings, so `alembic.ini` holds
 no URL. The research endpoints read and write the schema these migrations build.
 
+## LLM provider
+
+The first LLM adapter talks to the polza.ai gateway through the OpenAI SDK
+(`app/core/llm_polza.py`), behind the provider-neutral contract of `app/core/llm.py`. LLM calls
+are off by default: the service starts and the Research API works without a provider
+credential. The settings live in `.env`:
+
+| Variable | Default | Meaning |
+|---|---|---|
+| `LLM_ENABLED` | `false` | Turns provider calls on; an enabled configuration is validated before any call |
+| `LLM_PROVIDER` | `polza` | The gateway; `polza` is the only supported value |
+| `LLM_BASE_URL` | `https://polza.ai/api/v1` | OpenAI-compatible endpoint; must be `https` when enabled |
+| `LLM_API_KEY` | empty | Provider credential; required when enabled and masked wherever settings are printed |
+| `LLM_MODEL` | `deepseek/deepseek-v4.1-flash-1214` | Default model of the adapter; a caller's request model is preserved |
+| `LLM_TIMEOUT_SECONDS` | `30` | Deadline of one generation call |
+| `LLM_MAX_OUTPUT_TOKENS` | `2000` | Output cap of one call |
+| `LLM_TEMPERATURE` | empty | Optional sampling temperature, 0–2 |
+
+Blank `LLM_PROVIDER`, `LLM_BASE_URL` or `LLM_MODEL` mean the documented default while LLM calls
+are disabled; they are rejected when LLM calls are enabled. A generation request is sent once
+— the SDK retries are disabled because an interrupted call may already be billable — and
+provider failures become the safe categories of `app/core/llm.py` without raw bodies or
+credentials.
+
+The adapter is verified offline through the real SDK with a mocked transport:
+
+```bash
+uv run pytest tests/test_llm_adapter.py tests/test_config.py tests/test_llm_contract.py -q
+```
+
+A live provider call is a separate, budgeted gate with a development key; no test and no CI
+job calls the provider. The dated re-verification is in
+[`docs/adr/0001-llm-provider-polza-openai-sdk.md`](docs/adr/0001-llm-provider-polza-openai-sdk.md).
+
 ## Tests
 
 The suite runs against a disposable PostgreSQL container. The run refuses to start without
