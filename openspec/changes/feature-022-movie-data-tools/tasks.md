@@ -7,8 +7,8 @@
 
 ## 2. Safe TMDB boundary and search
 
-- [ ] 2.1 Add the internal service's fixed-origin HTTP request helper and stable safe failure categories; verify mocked-transport tests for disabled access, bearer header, exact path, one attempt, 401/403, 429, 5xx, timeout, transport failure, and no secret or upstream-body leak.
-- [ ] 2.2 Implement `search_movies` with input checks and bounded normalized summaries; verify mocked-transport tests for title/year query, blank/invalid input before network I/O, ordered ambiguous results, empty results, missing optional fields, and malformed JSON/items.
+- [x] 2.1 Add the internal service's fixed-origin HTTP request helper and stable safe failure categories; verify mocked-transport tests for disabled access, bearer header, exact path, one attempt, 401/403, 429, 5xx, timeout, transport failure, and no secret or upstream-body leak.
+- [x] 2.2 Implement `search_movies` with input checks and bounded normalized summaries; verify mocked-transport tests for title/year query, blank/invalid input before network I/O, ordered ambiguous results, empty results, missing optional fields, and malformed JSON/items.
 
 ## 3. Details and similar-film operations
 
