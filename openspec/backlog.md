@@ -66,8 +66,9 @@ Rules:
 
 ## Features
 
-MVP 0.1 is decomposed into the rows below, in dependency order. Each one is one
-change-sized outcome and becomes one OpenSpec change, one branch and one merge.
+MVP 0.1 is decomposed into `feature-001` through `feature-009`. MVP 0.2 changes enter
+this table one at a time as they are promoted. Each row is one change-sized outcome,
+one OpenSpec change and one branch.
 
 | ID | Status | Scope | Design reference |
 |---|---|---|---|
@@ -80,6 +81,7 @@ change-sized outcome and becomes one OpenSpec change, one branch and one merge.
 | `feature-007-cross-cutting-test-suite` | Done | Test suite covering the full matrix — health, Research CRUD, validation and security — against an isolated test database | `openspec/changes/archive/2026-12-12-feature-007-cross-cutting-test-suite/`, `docs/MVP_0.1.md` §11 |
 | `feature-008-docker-image` | Done | Reproducible `docker/Dockerfile` built from the lockfile, non-root user, clean shutdown, plus `docker-compose.yml` | `openspec/changes/archive/2026-12-12-feature-008-docker-image/`, `docs/MVP_0.1.md` §12 |
 | `feature-009-ci-github-actions` | Done | GitHub Actions workflow: install Python, install uv, sync from the lockfile, run Ruff and pytest | `openspec/changes/archive/2026-12-12-feature-009-ci-github-actions/`, `docs/MVP_0.1.md` §14 |
+| `feature-010-llm-provider-contract` | Done | Define a synchronous provider-neutral generation contract, safe result and failure types, and a deterministic offline fake; no public AI endpoint or real adapter | `openspec/changes/archive/2026-12-20-feature-010-llm-provider-contract/`, `docs/MVP_0.2_BACKLOG.md` §0.2.2 |
 
 Row template:
 
@@ -170,10 +172,9 @@ Row template:
 
 ## Later stages
 
-MVP 0.2 has a stage plan — `docs/MVP_0.2_BACKLOG.md` — but no rows in this backlog yet.
-That document holds the scope boundaries, the candidate changes with their proposed IDs and
-the order of work; the rows enter this backlog one at a time, as each change is promoted,
-so the backlog always describes work that is close enough to schedule. MVP 0.3 through
+MVP 0.2 has a stage plan — `docs/MVP_0.2_BACKLOG.md` — and `feature-010` is its
+first active change. The stage plan holds the remaining candidate changes and their
+order; rows enter this backlog one at a time as each change is promoted. MVP 0.3 through
 MVP 0.5 are described in `docs/ROADMAP.md` but are **not** broken down into changes yet.
 Do not pre-create rows for later stages.
 

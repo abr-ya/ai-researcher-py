@@ -11,9 +11,12 @@ context: |
   Project: AI Researcher — an API-first research service. REST API only, no frontend.
   The Research Agent must stay independent of any specific LLM, search provider or UI.
 
-  Current stage: MVP 0.1 (First API). Do not spec or plan functionality reserved for
-  later stages (LLM integration, web search, background workers, LangGraph, frontend).
-  Requirements for the current stage are in docs/MVP_0.1.md.
+  Platform MVP 0.1 (First API) is complete. Current Platform stage: MVP 0.2 (First AI);
+  its stage plan is docs/MVP_0.2_BACKLOG.md. The approved first Product Track MVP is
+  CAP-001 Movie Research v0.1, with separate versioning and its own backlog in
+  docs/capabilities/cap-001-movie-research-v0.1-backlog.md. Do not silently add web
+  search, background workers, LangGraph or a frontend to Platform MVP 0.2.
+  The current published behavior is in openspec/specs/; docs/ROADMAP.md owns stage scope.
 
   Stack: Python 3.13, FastAPI, uv, Pydantic v2, SQLAlchemy 2.x (synchronous, psycopg 3),
   Alembic, Neon PostgreSQL, pytest, Ruff, Docker.

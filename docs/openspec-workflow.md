@@ -5,7 +5,8 @@ maintainers follow the same sequence; the user is the approval gate for commits.
 
 Related documents: [`../AGENTS.md`](../AGENTS.md) (project rules and layer names),
 [`../openspec/backlog.md`](../openspec/backlog.md) (the queue this loop draws from),
-[`MVP_0.1.md`](MVP_0.1.md) (the requirements of the current stage).
+[`MVP_0.2_BACKLOG.md`](MVP_0.2_BACKLOG.md) (current Platform stage plan), and
+[`MVP_0.1.md`](MVP_0.1.md) (completed stage requirements).
 
 ## Principles
 
