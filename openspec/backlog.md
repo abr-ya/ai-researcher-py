@@ -87,6 +87,7 @@ one OpenSpec change and one branch.
 | `feature-022-movie-data-tools` | Done | Add bounded TMDB-backed search, details, and similar-film operations with safe configuration and offline tests; no public Movie route or LLM orchestration | `openspec/changes/archive/2026-12-20-feature-022-movie-data-tools/`, `docs/capabilities/cap-001-movie-research-v0.1-backlog.md` |
 | `feature-023-movie-research-search-api` | Done | Expose authorized movie title/year search at the public Movie Research route with safe errors and normalized candidates | `openspec/changes/archive/2026-12-20-feature-023-movie-research-search-api/` |
 | `feature-024-movie-llm-tool-execution` | Done | Add bounded server-controlled execution of one model-selected movie search and correlated final generation | `openspec/changes/archive/2026-12-20-feature-024-movie-llm-tool-execution/` |
+| `feature-025-movie-research-qa-api` | Done | Public movie Q&A route with model-selected tools over a bounded multi-round loop, grounded answers with sources, and agreed budgets (CAP-001 v0.1 M4, MOV-009 + MOV-010) | `openspec/changes/archive/2026-12-20-feature-025-movie-research-qa-api/` |
 
 Row template:
 
@@ -180,8 +181,9 @@ Row template:
 
 MVP 0.2 has a stage plan — `docs/MVP_0.2_BACKLOG.md` — and `feature-011`
 is complete; `feature-012` is its next Platform candidate. The CAP-001
-architecture audit, `feature-021`–`023` are complete; `feature-024` is the active
-CAP-001 model-selected tool execution slice. The stage plan
+architecture audit and `feature-021`–`025` are complete — the Q&A API (M4) is
+delivered and its live gate `manual-009` is passed. M5 (`MOV-011`–`MOV-013`:
+trace, usage, cost) is the next CAP-001 candidate. The stage plan
 holds the remaining candidate changes and their order; rows enter this backlog
 one at a time as each change is promoted. MVP 0.3 through
 MVP 0.5 are described in `docs/ROADMAP.md` but are **not** broken down into changes yet.

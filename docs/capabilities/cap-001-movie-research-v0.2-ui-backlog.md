@@ -56,6 +56,7 @@ For server-to-server clients and the separate Next.js Blog, keep the backend key
 | DMO-005 | Enforce demo limits | Per-account rate, global concurrency and paid budget gates are tested under concurrent requests; documented safe `429` responses match the spec. |
 | DMO-006 | Add independent UI build and versioned release | UI-only changes do not rebuild or redeploy the Python image; each static release records its Git SHA, switches atomically, passes smoke checks and rolls back to the prior version. The release record pairs the UI SHA with the deployed API digest. |
 | DMO-007 | Run invited-tester acceptance | HTTPS Q&A smoke, auth failure cases, grounded sources, trace/usage presentation and rollback evidence are recorded with release SHA. |
+DMO-008 | Review answer quality against the execution budgets | Collected tester feedback on answer quality is reviewed against the v0.1 execution budgets (4 generations / 3 tool calls / 45 s per request, set in `feature-025`); if answers are too thin, raising the generation and tool-call budgets is the first lever to evaluate, as a spec delta — this evaluation is only possible once the demo UI delivers real usage. |
 
 ## Release and operations
 

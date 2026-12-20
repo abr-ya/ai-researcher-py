@@ -1,7 +1,8 @@
-"""Tests of the movie research search endpoint.
+"""Tests of the movie research search and question endpoints.
 
-The movie-data service is a real ``MovieDataService`` over ``httpx.MockTransport``, so
-every case proves the HTTP contract and the boundary with TMDB without a network call.
+The movie-data service is a real ``MovieDataService`` over ``httpx.MockTransport`` and the
+model is the scripted ``FakeLLMProvider``, so every case proves the HTTP contract and the
+boundary with TMDB and the LLM without a network call.
 """
 
 from collections.abc import Iterator
@@ -11,8 +12,18 @@ import httpx
 import pytest
 from fastapi.testclient import TestClient
 
-from app.api.v1.movie_research import get_movie_data_service
+from app.api.v1.movie_research import (
+    get_movie_data_service,
+    get_movie_tool_execution_service,
+)
 from app.core.config import Settings, get_settings
+from app.core.llm import (
+    FakeLLMProvider,
+    LLMErrorCategory,
+    LLMResult,
+    LLMToolCall,
+    LLMUsage,
+)
 from app.core.security import API_KEY_HEADER_NAME
 from app.main import create_app
 from app.services.movie_data import (
@@ -20,11 +31,19 @@ from app.services.movie_data import (
     MovieDataErrorCategory,
     MovieDataService,
 )
+from app.services.movie_tool_execution import (
+    MovieToolExecutionResult,
+    MovieToolExecutionService,
+)
 
 MOVIE_PATH = "/api/v1/movie-research"
+QUERY_PATH = "/api/v1/movie-research/query"
 TEST_API_KEY = "key-of-the-test"
 ORIGIN = "https://tmdb.test"
 TOKEN = "tmdb-test-token"
+MODEL = "deepseek/deepseek-v4.1-flash-1214"
+QUESTION = "Which film is about a hacker learning the truth?"
+FINAL_TEXT = "The Matrix (1999) is about a hacker learning the truth."
 SERVICE_UNAVAILABLE = {
     "code": "service_unavailable",
     "message": "Service temporarily unavailable",
@@ -391,3 +410,343 @@ def test_the_movie_search_route_is_documented_in_openapi():
         "release_date",
         "overview",
     }
+
+
+QUERY_RESULTS = {
+    "results": [
+        {
+            "id": 603,
+            "title": "The Matrix",
+            "release_date": "1999-03-31",
+            "overview": "A hacker learns the truth.",
+        },
+        {
+            "id": 604,
+            "title": "The Matrix Reloaded",
+            "release_date": "2003-05-15",
+            "overview": "Neo returns.",
+        },
+    ]
+}
+
+
+def _tool_call(
+    call_id: str = "call_1",
+    name: str = "search_movies",
+    arguments: str = '{"title":"The Matrix","year":1999}',
+) -> LLMToolCall:
+    return LLMToolCall(call_id=call_id, name=name, arguments=arguments)
+
+
+def _tool_outcome(call: LLMToolCall, content: str = "") -> LLMResult:
+    return LLMResult(
+        content=content,
+        provider="fake",
+        duration_ms=10,
+        actual_model=MODEL,
+        usage=LLMUsage(input_tokens=20, output_tokens=5),
+        finish_reason="tool_calls",
+        tool_calls=(call,),
+    )
+
+
+def _direct_outcome(text: str = FINAL_TEXT) -> LLMResult:
+    return LLMResult(content=text, provider="fake", duration_ms=4)
+
+
+@contextmanager
+def _query_api(outcomes, handler=None, *, send_key: bool = True):
+    application = create_app()
+    application.dependency_overrides[get_settings] = lambda: Settings(api_key=TEST_API_KEY)
+    calls: list[httpx.Request] = []
+
+    def respond(request: httpx.Request) -> httpx.Response:
+        calls.append(request)
+        if handler is None:
+            return _response({"results": []})
+        return handler(request)
+
+    http_client = httpx.Client(
+        base_url=ORIGIN,
+        timeout=5.0,
+        headers={"Authorization": f"Bearer {TOKEN}"},
+        transport=httpx.MockTransport(respond),
+    )
+    provider = FakeLLMProvider(outcomes=outcomes)
+    service = MovieToolExecutionService(provider, MovieDataService(http_client), model=MODEL)
+    application.dependency_overrides[get_movie_tool_execution_service] = lambda: service
+    try:
+        with TestClient(application) as client:
+            if send_key:
+                client.headers[API_KEY_HEADER_NAME] = TEST_API_KEY
+            yield client, provider, calls
+    finally:
+        service.close()
+
+
+def test_a_query_returns_the_grounded_answer_and_sources():
+    call = _tool_call()
+    outcomes = (_tool_outcome(call), _direct_outcome())
+
+    with _query_api(
+        outcomes, lambda request: _response(QUERY_RESULTS)
+    ) as (client, provider, calls):
+        response = client.post(QUERY_PATH, json={"query": f"  {QUESTION}  "})
+
+    assert response.status_code == 200
+    assert response.json() == {
+        "answer": FINAL_TEXT,
+        "sources": [
+            {
+                "tool": "search_movies",
+                "movie_id": 603,
+                "title": "The Matrix",
+                "release_date": "1999-03-31",
+            },
+            {
+                "tool": "search_movies",
+                "movie_id": 604,
+                "title": "The Matrix Reloaded",
+                "release_date": "2003-05-15",
+            },
+        ],
+    }
+    assert len(calls) == 1
+    assert len(provider.requests) == 2
+    assert provider.requests[0].user_prompt == QUESTION
+
+
+def test_a_direct_answer_returns_the_answer_with_empty_sources():
+    with _query_api((_direct_outcome("No lookup was needed."),)) as (client, _, calls):
+        response = client.post(QUERY_PATH, json={"query": QUESTION})
+
+    assert response.status_code == 200
+    assert response.json() == {"answer": "No lookup was needed.", "sources": []}
+    assert calls == []
+
+
+@pytest.mark.parametrize(
+    "body",
+    [
+        pytest.param({}, id="missing-query"),
+        pytest.param({"query": ""}, id="empty-query"),
+        pytest.param({"query": "   "}, id="blank-query"),
+        pytest.param({"query": "a" * 501}, id="long-query"),
+        pytest.param({"query": QUESTION, "title": "The Matrix"}, id="extra-field"),
+        pytest.param({"query": 42}, id="query-not-a-string"),
+        pytest.param({"query": [QUESTION]}, id="query-not-a-scalar"),
+    ],
+)
+def test_an_invalid_query_answers_422_and_never_starts_an_execution(body):
+    with _query_api((_direct_outcome(),)) as (client, provider, calls):
+        response = client.post(QUERY_PATH, json=body)
+
+    assert response.status_code == 422
+    error = response.json()["error"]
+    assert error["code"] == "validation_error"
+    assert error["message"] == "Request validation failed"
+    assert error["details"]
+    assert provider.requests == []
+    assert calls == []
+
+
+@pytest.mark.parametrize(
+    "headers",
+    [
+        pytest.param({}, id="missing"),
+        pytest.param({API_KEY_HEADER_NAME: "not-the-key"}, id="wrong"),
+    ],
+)
+def test_a_missing_or_wrong_key_answers_401_before_any_execution(headers):
+    with _query_api((_direct_outcome(),), send_key=False) as (client, provider, calls):
+        response = client.post(QUERY_PATH, json={"query": QUESTION}, headers=headers)
+
+    assert response.status_code == 401
+    assert response.json()["error"]["code"] == "unauthorized"
+    assert provider.requests == []
+    assert calls == []
+
+
+def test_a_query_body_that_is_not_json_answers_400_before_any_execution():
+    with _query_api((_direct_outcome(),)) as (client, provider, calls):
+        response = client.post(
+            QUERY_PATH,
+            content="{not json",
+            headers={"Content-Type": "application/json"},
+        )
+
+    assert response.status_code == 400
+    assert response.json()["error"] == {
+        "code": "bad_request",
+        "message": "Malformed request body",
+    }
+    assert provider.requests == []
+    assert calls == []
+
+
+def test_disabled_dependencies_answer_the_fixed_503():
+    application = create_app()
+    application.dependency_overrides[get_settings] = lambda: Settings(api_key=TEST_API_KEY)
+
+    with TestClient(application) as client:
+        response = client.post(
+            QUERY_PATH,
+            json={"query": QUESTION},
+            headers={API_KEY_HEADER_NAME: TEST_API_KEY},
+        )
+
+    assert response.status_code == 503
+    assert response.json() == {"error": SERVICE_UNAVAILABLE}
+
+
+def test_a_disabled_movie_data_with_an_enabled_llm_answers_the_fixed_503():
+    application = create_app()
+    application.dependency_overrides[get_settings] = lambda: Settings(
+        api_key=TEST_API_KEY,
+        llm_enabled=True,
+        llm_api_key="llm-test-key",
+        tmdb_enabled=False,
+        tmdb_read_access_token="",
+    )
+
+    with TestClient(application) as client:
+        response = client.post(
+            QUERY_PATH,
+            json={"query": QUESTION},
+            headers={API_KEY_HEADER_NAME: TEST_API_KEY},
+        )
+
+    assert response.status_code == 503
+    assert response.json() == {"error": SERVICE_UNAVAILABLE}
+
+
+@pytest.mark.parametrize("category", list(LLMErrorCategory))
+def test_every_provider_failure_category_answers_the_fixed_503(category):
+    with _query_api((category,)) as (client, _, calls):
+        response = client.post(QUERY_PATH, json={"query": QUESTION})
+
+    assert response.status_code == 503
+    assert response.json() == {"error": SERVICE_UNAVAILABLE}
+    assert calls == []
+
+
+@pytest.mark.parametrize(
+    ("outcomes", "expected_calls"),
+    [
+        pytest.param(
+            (_tool_outcome(_tool_call(arguments='{"title":"","year":1999}')),),
+            0,
+            id="invalid-tool-call",
+        ),
+        pytest.param(
+            (
+                _tool_outcome(_tool_call("call_1")),
+                _tool_outcome(_tool_call("call_2", arguments='{"title":"Reloaded"}')),
+                _tool_outcome(_tool_call("call_3", arguments='{"title":"Revolutions"}')),
+                _tool_outcome(_tool_call("call_4", arguments='{"title":"Animatrix"}')),
+            ),
+            3,
+            id="exhausted-tool-call-budget",
+        ),
+    ],
+)
+def test_execution_failures_answer_the_fixed_503(outcomes, expected_calls):
+    with _query_api(outcomes) as (client, _, calls):
+        response = client.post(QUERY_PATH, json={"query": QUESTION})
+
+    assert response.status_code == 503
+    assert response.json() == {"error": SERVICE_UNAVAILABLE}
+    assert len(calls) == expected_calls
+
+
+def test_a_query_movie_data_failure_answers_the_fixed_503_without_leaking_details():
+    call = _tool_call()
+    outcomes = (_tool_outcome(call), _direct_outcome())
+
+    with _query_api(
+        outcomes,
+        lambda request: _response({"status_message": "secret upstream body"}, 500),
+    ) as (client, _, calls):
+        response = client.post(QUERY_PATH, json={"query": QUESTION})
+
+    assert response.status_code == 503
+    assert response.json() == {"error": SERVICE_UNAVAILABLE}
+    text = response.text
+    assert "secret upstream body" not in text
+    assert TOKEN not in text
+    assert ORIGIN not in text
+    assert "tmdb" not in text.lower()
+    assert len(calls) == 1
+
+
+class _TrackingExecutionService:
+    """An execution service that records its runs and whether it was closed."""
+
+    def __init__(self) -> None:
+        self.closed = False
+        self.executed: list[str] = []
+
+    def execute(self, question: str) -> MovieToolExecutionResult:
+        self.executed.append(question)
+        return MovieToolExecutionResult(text=FINAL_TEXT, sources=())
+
+    def close(self) -> None:
+        self.closed = True
+
+
+def test_the_dependency_closes_the_execution_service_after_the_request(monkeypatch):
+    service = _TrackingExecutionService()
+    monkeypatch.setattr(
+        "app.api.v1.movie_research.create_movie_tool_execution",
+        lambda settings: service,
+    )
+    application = create_app()
+    application.dependency_overrides[get_settings] = lambda: Settings(
+        api_key=TEST_API_KEY,
+        llm_enabled=True,
+        llm_api_key="llm-test-key",
+        tmdb_enabled=True,
+        tmdb_read_access_token="test-token",
+    )
+
+    with TestClient(application) as client:
+        first = client.post(
+            QUERY_PATH, json={"query": QUESTION}, headers={API_KEY_HEADER_NAME: TEST_API_KEY}
+        )
+        second = client.post(
+            QUERY_PATH, json={"query": QUESTION}, headers={API_KEY_HEADER_NAME: TEST_API_KEY}
+        )
+
+    assert first.status_code == 200
+    assert second.status_code == 200
+    assert service.executed == [QUESTION, QUESTION]
+    assert service.closed is True
+
+
+def test_the_movie_query_route_is_documented_in_openapi():
+    application = create_app()
+
+    schema = application.openapi()
+    query_operation = schema["paths"]["/api/v1/movie-research/query"]["post"]
+    request_ref = query_operation["requestBody"]["content"]["application/json"]["schema"]["$ref"]
+    response_ref = query_operation["responses"]["200"]["content"]["application/json"]["schema"][
+        "$ref"
+    ]
+
+    assert request_ref.endswith("/MovieQueryRequest")
+    assert response_ref.endswith("/MovieQueryResponse")
+    schemas = schema["components"]["schemas"]
+    assert set(schemas["MovieQueryRequest"]["properties"]) == {"query"}
+    assert set(schemas["MovieSourceRead"]["properties"]) == {
+        "tool",
+        "movie_id",
+        "title",
+        "release_date",
+    }
+    assert set(schemas["MovieQueryResponse"]["properties"]) == {"answer", "sources"}
+    search_operation = schema["paths"]["/api/v1/movie-research"]["post"]
+    assert search_operation["requestBody"]["content"]["application/json"]["schema"]["$ref"] \
+        .endswith("/MovieResearchRequest")
+    assert search_operation["responses"]["200"]["content"]["application/json"]["schema"][
+        "$ref"
+    ].endswith("/MovieResearchResponse")
