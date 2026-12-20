@@ -2,8 +2,8 @@
 
 ## 1. Validate and execute one selected search
 
-- [ ] 1.1 Add the fixed `search_movies` tool declaration, strict argument validation, and safe execution errors in the research service; verify blank/long questions, unknown tools, malformed or oversized JSON, wrong fields/types, and multiple selected calls cause zero TMDB requests in focused tests.
-- [ ] 1.2 Implement direct-text and one-search paths with correlated continuation and an internal result containing final text plus observed candidates; verify the scripted fake records the exact two-round call/result order and a direct response makes no TMDB request.
+- [x] 1.1 Add the fixed `search_movies` tool declaration, strict argument validation, and safe execution errors in the research service; verify blank/long questions, unknown tools, malformed or oversized JSON, wrong fields/types, and multiple selected calls cause zero TMDB requests in focused tests.
+- [x] 1.2 Implement direct-text and one-search paths with correlated continuation and an internal result containing final text plus observed candidates; verify the scripted fake records the exact two-round call/result order and a direct response makes no TMDB request.
 - [ ] 1.3 Document the internal service contract and limits for later Movie Research integration; verify the documented examples match the deterministic service tests.
 
 ## 2. Bound work and preserve failures
