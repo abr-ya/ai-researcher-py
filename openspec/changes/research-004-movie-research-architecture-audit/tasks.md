@@ -9,9 +9,9 @@
 
 ## 2. Execution, safety, and compatibility
 
-- [ ] 2.1 PLAT-004: Trace blocking I/O, deadlines, cancellation/cleanup, concurrency controls, and worker availability; verify measured claims have commands and unmeasured risks are labeled UNKNOWN.
-- [ ] 2.2 PLAT-005: Inspect API-key auth, validation, safe errors, settings, logging, and release-secret boundaries for TMDB and LLM integration; verify the report separates CAP blockers from general debt and cites relevant specs.
-- [ ] 2.3 PLAT-006: Run Ruff and pytest against the isolated disposable PostgreSQL when available, inspect OpenAPI and existing Research/health/error tests, and review the release runbook read-only; verify PASS/FAIL/NOT_RUN evidence at the tested SHA and no production or paid-provider access.
+- [x] 2.1 PLAT-004: Trace blocking I/O, deadlines, cancellation/cleanup, concurrency controls, and worker availability; verify measured claims have commands and unmeasured risks are labeled UNKNOWN.
+- [x] 2.2 PLAT-005: Inspect API-key auth, validation, safe errors, settings, logging, and release-secret boundaries for TMDB and LLM integration; verify the report separates CAP blockers from general debt and cites relevant specs.
+- [x] 2.3 PLAT-006: Run Ruff and pytest against the isolated disposable PostgreSQL when available, inspect OpenAPI and existing Research/health/error tests, and review the release runbook read-only; verify PASS/FAIL/NOT_RUN evidence at the tested SHA and no production or paid-provider access.
 
 ## 3. Product decision and handoff
 

@@ -3,8 +3,8 @@
 Change: `research-004-movie-research-architecture-audit` · Layer: docs (inspection only).
 
 This report is the evidence base for the H2 decision ADR. Sections are recorded in
-dependency order as the audit progresses: PLAT-001–003 (this commit), PLAT-004–006
-(execution, safety, compatibility — next), then the decision and handoff (ADR and
+dependency order as the audit progresses: PLAT-001–003 and PLAT-004–006 are recorded
+(this commit and the baseline commit), then the decision and handoff (ADR and
 planning corrections). Every claim below was verified against the checkout at the
 recorded SHAs; unverified behavior is marked `UNKNOWN`, never inferred from roadmap
 documents.
@@ -88,7 +88,7 @@ owns SQL and the transaction boundary. This is the layering fixed by `AGENTS.md`
 `test_errors.py`, `test_health*.py`, `test_config.py` (LLM settings),
 `test_llm_contract.py` (provider-neutral contract, 28 cases) and
 `test_llm_adapter.py` (polza adapter, 31 collected cases over a mocked transport). Baseline run
-results are recorded in §5 (PLAT-006), not claimed here.
+results are recorded in §7 (PLAT-006), not claimed here.
 
 ### Candidate extension points
 
@@ -154,3 +154,98 @@ table is the compatibility baseline and must not be altered by the product chang
 If a later stage wants saved movie-research history, that is a separate OpenSpec change
 with its own migration and rollback-compatible proof — recorded as a residual decision
 for the ADR, not a blocker.
+
+## 5. Execution map (PLAT-004, task 2.1)
+
+- **Threading model.** Every route handler is a synchronous `def` (verified by grep
+  over `app/api/v1/`: no `async def` handler exists), so Starlette runs each request
+  in the anyio worker threadpool — the event loop is never blocked by database or
+  LLM I/O. The threadpool capacity is the library default (40 threads per process);
+  actual saturation under load is **UNKNOWN** (no load test exists in the repository).
+- **Database deadlines.** The spec requirement "Every database operation of a request
+  is bounded in time" (`openspec/specs/database-access/spec.md`) is implemented in
+  `app/core/database.py:50`: `connect_timeout` 10 s, `pool_timeout` 10 s, and
+  `SET LOCAL statement_timeout = 5000` on every transaction begin
+  (`app/core/database.py:60`). The unbounded hang that motivated the bounds was
+  observed and measured on 2026-12-11 (`GET /api/v1/research` unanswered after 20 s
+  while the database was degraded; archived `debt-001`); the bounds are verified
+  today by `tests/test_database_bounds.py` within the passing suite of §7.
+- **LLM deadlines.** The OpenAI client is built with `timeout=llm_timeout_seconds`
+  (default 30 s) and `max_retries=0` (`app/core/llm_polza.py:130-136`): a generation
+  is attempted exactly once, because an interrupted request may already be billable.
+  Deadline and single-attempt behavior are verified offline against a mocked
+  transport in `tests/test_llm_adapter.py`.
+- **Cancellation and cleanup.** The per-request session rolls back and closes on any
+  exception (`app/core/database.py:76`); the provider closes its client through
+  `close()`/context-manager (`app/core/llm_polza.py:102-115`). A client disconnect
+  does **not** cancel a synchronous handler thread: a slow LLM call runs to its own
+  deadline. Shutdown is bounded instead — uvicorn `--timeout-graceful-shutdown 30`
+  (`docker/Dockerfile:54`) and the compose stop grace period of 30 s. Measured
+  cancellation latency: **UNKNOWN**.
+- **Concurrency controls.** No concurrency limiter or semaphore exists for LLM calls
+  (nothing calls the adapter yet). The engine uses SQLAlchemy `QueuePool` defaults
+  (pool_size 5, max_overflow 10 — library defaults, not set explicitly); pool
+  exhaustion behavior is bounded by `pool_timeout` 10 s. The readiness probe is
+  bounded by a 5 s thread join with a daemon worker and cached probe engines
+  (`app/core/database.py:93-127`; the caching was measured in archived `debt-002`:
+  a fresh engine cost 2.3–2.9 s per check versus 1.3 s for a raw connection,
+  recorded 2026-12-15).
+- **Worker availability.** One uvicorn process per container
+  (`docker/Dockerfile:54` — no `--workers` flag), `restart: on-failure` in compose,
+  and a readiness gate before traffic switches during release. No Redis/worker
+  exists (MVP 0.4 in the roadmap — cited as plan, not as code).
+- **Implication for CAP-001.** A synchronous movie-research request holding one
+  threadpool thread across a multi-call LLM + TMDB sequence is a capacity risk that
+  is **UNKNOWN** today. The CAP backlog already demands bounded execution; the ADR
+  must carry an explicit per-request bound (tool-call and wall-clock) so the answer
+  degrades safely instead of starving the pool.
+
+## 6. Security and operating boundaries (PLAT-005, task 2.2)
+
+Inspected against the published specs; each row separates a CAP blocker (work the
+product or prerequisite change must own) from general platform debt.
+
+| Boundary | State today (evidence) | For TMDB/LLM integration |
+|---|---|---|
+| API-key authorization | router-level dependency covers every `/api/v1` route (`app/core/security.py`, spec `api-key-authorization`) | not a blocker — a movie route inherits it by mounting into the versioned router |
+| Request validation | Pydantic schemas, stable `422` with field details (spec `error-contract`, `research-api`) | not a blocker — same pattern for the movie request schema |
+| Safe errors | one envelope, no internals (spec `error-contract`); LLM failures already reduce to fixed safe text (`llm-provider` spec, `app/core/llm_polza.py`) | design requirement, not a blocker: a TMDB adapter must keep bodies and the token inside the adapter, exactly as the polza one does |
+| Configuration | single `Settings`; the `LLM_*` block shows the required pattern — disabled-by-default switch, `SecretStr` credential, https URL validation when enabled, `.env.example` documentation (spec `application-configuration`) | named work in the product change: a `TMDB_*` block follows the same pattern; not invented here |
+| Logging | only the root log level is set (`app/main.py:40`); no request/access logging middleware exists (grep over `app/` finds none) | **general debt, not a CAP blocker**: v0.1 returns its trace in the response body and requires no server-side log; persistent logging is a separate platform change if wanted |
+| Release secrets | `.env` on the VPS mode `600` owner `deploy`, git-ignored, never in the image (`docs/ci-cd/deployment.md` §3); CI is secret-free (asserted by `tests/test_ci_workflow.py`); the release workflow carries only the `production` Environment-scoped SSH credential (`.github/workflows/release.yml:164-190`) | not a blocker — a TMDB key would live only in `/opt/ai-researcher/.env`, beside `DATABASE_URL`/`API_KEY`/`LLM_API_KEY` |
+
+CAP blockers (absent today, required by the product change): tool schemas with an
+allowlist and server-side validation; bounded tool execution; the TMDB transport with
+secret-via-settings; grounded sources and an observable trace in the response; the
+movie request/response contract. General debt (real, but not CAP-001's to fix):
+no request logging; the single-process worker model; background execution deferred
+to MVP 0.4; threadpool saturation unmeasured.
+
+## 7. Compatibility baseline (PLAT-006, task 2.3)
+
+Tested SHA `083eaf1` — the worktree is identical to the base `82ce393` for `app/`,
+`tests/` and `migrations/` (§1), so the results describe the audited code. The run
+used the disposable PostgreSQL of `docker/compose.test.yml` with
+`TEST_DATABASE_URL`; no production database, no paid provider and no release action
+was touched.
+
+| Check | Command | Result |
+|---|---|---|
+| Lint | `uv run ruff check .` | **PASS** — all checks passed |
+| Test suite | `uv run pytest` | **PASS** — 384 passed in 27 s |
+| OpenAPI | `TestClient` `GET /openapi.json` | **PASS** — 6 paths (`/health`, `/health/ready`, 4 × research), `APIKeyHeader` scheme, 7 schemas; no movie path exists |
+
+- The 384 passing tests cover the Research CRUD end to end
+  (`test_research_api/integration/repository/service/schemas`), health and readiness
+  (`test_health*`), the error contract (`test_errors`), authorization
+  (`test_security`), configuration including LLM settings (`test_config`), and the
+  offline LLM contract and adapter (`test_llm_contract`, `test_llm_adapter`).
+- The release path was reviewed **read-only**: `docs/ci-cd/deployment.md`
+  (provisioning, release procedure §8, rollback and limits), `ops/deploy.sh`,
+  `ops/smoke-test.sh` (the `--release` gate), `.github/workflows/release.yml`, and
+  the completion evidence `docs/reports/automatic-deployment-completion-2026-12-19.md`.
+  A production drill was **NOT_RUN** by design.
+- **Compatibility conclusion:** the baseline is green. A CAP-001 change must keep
+  all 384 tests passing, add its own coverage, and leave the OpenAPI of the existing
+  health and research paths byte-compatible (adding a new path is additive and
+  safe; changing existing ones is not).
