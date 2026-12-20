@@ -2,6 +2,11 @@
 
 Change: `research-004-movie-research-architecture-audit` · Layer: docs (inspection only).
 
+**H2 status:** proposed `GO WITH DEPENDENCIES` in
+[ADR 0002](../adr/0002-movie-research-integration.md) — **pending owner review**.
+Test results: ruff **PASS**, pytest **384 PASS**, OpenAPI **PASS** at tested SHA
+`083eaf1` (§7).
+
 This report is the evidence base for the H2 decision ADR. Sections are recorded in
 dependency order as the audit progresses: PLAT-001–003 and PLAT-004–006 are recorded
 (this commit and the baseline commit), then the decision and handoff (ADR and
@@ -249,3 +254,44 @@ was touched.
   all 384 tests passing, add its own coverage, and leave the OpenAPI of the existing
   health and research paths byte-compatible (adding a new path is additive and
   safe; changing existing ones is not).
+
+## 8. Capability comparison and dependency order (PLAT-007, task 3.1)
+
+Actual capabilities (§2–§7) against the Platform MVP 0.2 stage plan
+(`docs/MVP_0.2_BACKLOG.md`) and the CAP-001 v0.1 scope
+(`docs/capabilities/cap-001-movie-research-v0.1-backlog.md`):
+
+| Capability | Platform plan | Actual (evidence) | CAP-001 v0.1 need |
+|---|---|---|---|
+| Provider-neutral contract | `feature-010` — done | **PRESENT** (§3) | needs a **tool-capable extension** (schemas, tool calls in request/result) |
+| Text adapter (polza/OpenAI SDK) | `feature-011` — done | **PRESENT**, not wired to endpoints (§3) | reused for answer generation once tools exist |
+| Prompt management | `feature-012` — planned | **ABSENT** (§3) | no dependency: CAP-001 owns its product prompts; `feature-012` is Research-specific and proceeds independently |
+| Run persistence / execution / run API | `feature-013`–`015` — planned | **ABSENT** (§4) | **not a dependency**: CAP-001 v0.1 answers synchronously and excludes persistence (§4) |
+| LLM error mapping to HTTP | `feature-016` — planned for `/run` | categories **PRESENT**, HTTP mapping **ABSENT** (§3) | the product change owns its own status mapping on the existing safe categories |
+| Usage & cost control | `feature-017` — planned | capture **PRESENT**, cost **ABSENT** (§3) | not a dependency: usage returns in the response body; cost only if supportable — RUB policy unresolved |
+| Observability / request logs | `feature-019` — planned | **ABSENT** (§6) | not a blocker: v0.1 trace lives in the response body (§6) |
+| Platform search provider | MVP 0.3 — not chosen | **ABSENT** | TMDB is a product-owned data source; it does not preempt the platform search decision |
+
+**Reuse as-is** (no change required; regression check = the 384-test suite of §7
+stays green): the layering and import direction (§2), router-level API-key
+authorization (§2, §6), the error envelope (§6), the `Settings` configuration
+pattern (§6), the disposable-PostgreSQL test gate and offline fakes (§1, §7), and
+the release path (§7).
+
+**Proposed shared changes** — each with owner, reason and regression check:
+
+| Change | Owner | Reason it is required | Regression check |
+|---|---|---|---|
+| Tool-capable extension of the `llm-provider` contract (tool schemas, tool calls in request/result, adapter and fake support) | Platform, as its own OpenSpec change after this audit archives | CAP-001's core value is model-selected tool calls; the contract is deliberately text-only today (§3, feature-010 design) and building tools inside the product change would fork the contract | additive fields with defaults: the text-only path, all existing contract/adapter tests and offline CI stay green |
+| Movie route, request/response contract, TMDB adapter, tool allowlist with server validation, bounded loop, grounded answer with in-body trace | Product (CAP-001 change, MOV-001…015) | the product capability itself; nothing of it exists today (§3) | its own spec delta and tests, plus the §7 baseline |
+
+**Dependency order:** archive this audit → the tool-capable contract extension
+(platform change) → the CAP-001 product change (M0 contract first, per its stage
+table). Platform `feature-012`…`feature-020` proceed on their own order; none of
+them blocks CAP-001 v0.1, and CAP-001 does not expand their scope. No speculative
+change is created for hypothetical needs (persistent history, request logging,
+quota machinery) — each is recorded as deferred in §4 and §6.
+
+The decision itself — H1, H2, the route and the draft contract — is recorded in
+[ADR 0002](../adr/0002-movie-research-integration.md); this section is its
+evidence.

@@ -1,6 +1,6 @@
 # Architecture and Movie Research: Coordination Plan
 
-**Status:** Proposed; no branch, worktree, OpenSpec change, or implementation is created by this plan.
+**Status:** Proposed; no branch, worktree, OpenSpec change, or implementation is created by this plan. The audit step (2) was executed as `research-004-movie-research-architecture-audit` (2026-12-20): see [audit.md](audit.md) and [ADR 0002](../adr/0002-movie-research-integration.md), which proposes H2 `GO WITH DEPENDENCIES` pending owner review.
 
 **Prepared:** 2026-12-19
 
@@ -16,7 +16,7 @@ The repository currently permits **one active OpenSpec change at a time**. The o
 |---|---|---|
 | 1. Baseline | Check `master`, `openspec list`, current specs, roadmap, API contract, and test environment. Record a full base SHA. | No conflicting active change; proposed work has a valid backlog ID. |
 | 2. Audit | Promote and execute the seven PLAT tasks as one read-only architecture audit. | H1 identifies confirmed extension points and protected shared files. |
-| 3. Integration decision | Finish the audit report and ADR. Confirm the selected `POST /api/v1/movie-research` route, decide its schemas and response behavior, and settle auth, provider/tool boundaries, configuration, and shared dependencies. | H2 is `GO`, `GO WITH DEPENDENCIES`, or `HOLD`, with reasons and owner review. |
+| 3. Integration decision | Finish the audit report and ADR. Confirm the selected `POST /api/v1/movie-research` route, settle auth, provider/tool boundaries, configuration, and shared dependencies. The ADR carries **draft** request/response examples only; the normative spec delta and its archive happen in the later product change, so no unimplemented endpoint ever enters `openspec/specs/`. | H2 is `GO`, `GO WITH DEPENDENCIES`, or `HOLD`, with reasons and owner review. |
 | 4. Dependencies | If H2 requires a shared platform change, plan and finish it as its own OpenSpec change, then archive it. | Existing Research, health, error, and release contracts remain verified. |
 | 5. Product | After H2 and the specific required dependencies, promote CAP-001 work with a repository backlog ID and spec deltas. Execute its [MOV tasks](../capabilities/cap-001-movie-research-v0.1-backlog.md) in one active change if that scope remains change-sized. | Each slice has test evidence; the public contract is approved before implementation. |
 | 6. Release | Follow the [deployment runbook](../ci-cd/deployment.md) and accepted OpenSpec workflow. | Verified SHA/digest, readiness, external smoke, and separate CAP acceptance evidence. |
