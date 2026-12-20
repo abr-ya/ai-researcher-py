@@ -2,8 +2,8 @@
 
 ## 1. Generation contract
 
-- [ ] 1.1 Add immutable request, result and usage types in `app/core/llm.py`, including positive output-limit validation and `None` for missing metadata; verify with focused cases in `tests/test_llm_contract.py` against disposable PostgreSQL.
-- [ ] 1.2 Add the synchronous provider `Protocol` without an SDK dependency; verify a minimal provider implementation satisfies the call shape in `tests/test_llm_contract.py`.
+- [x] 1.1 Add immutable request, result and usage types in `app/core/llm.py`, including positive output-limit validation and `None` for missing metadata; verify with focused cases in `tests/test_llm_contract.py` against disposable PostgreSQL.
+- [x] 1.2 Add the synchronous provider `Protocol` without an SDK dependency; verify a minimal provider implementation satisfies the call shape in `tests/test_llm_contract.py`.
 
 ## 2. Safe failures and offline fake
 
