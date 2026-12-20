@@ -137,6 +137,7 @@ Row template:
 |---|---|---|---|
 | `research-001-search-provider-evaluation` | Proposed | Compare search providers and recommend one for the MVP 0.3 Research Engine stage; no code | `docs/ROADMAP.md` §3 (MVP 0.3) |
 | `research-002-llm-provider-evaluation` | Done | Qualified the chosen MVP 0.2 path — polza.ai gateway via the OpenAI SDK, primary model `deepseek/deepseek-v4.1-flash-1214` — with isolated scripts under `experiments/llm` (never a production dependency): system/user messages, JSON mode, usage extraction, timeouts, error behavior, Russian/English; deliverable: `docs/research/llm-provider-evaluation.md` and the provider/SDK/model ADR; httpx-direct, LiteLLM and Ollama recorded as considered and deferred | `openspec/changes/archive/2026-12-14-research-002-llm-provider-evaluation/`, `docs/adr/0001-llm-provider-polza-openai-sdk.md` |
+| `research-004-movie-research-architecture-audit` | In Progress | Audit CAP-001 integration against the current service and decide the movie route, shared dependencies, and H2 handoff without changing runtime behavior | `openspec/changes/research-004-movie-research-architecture-audit/`, `docs/architecture/architecture-audit-backlog.md` |
 
 Row template:
 
@@ -173,8 +174,9 @@ Row template:
 
 ## Later stages
 
-MVP 0.2 has a stage plan — `docs/MVP_0.2_BACKLOG.md` — and `feature-011` is its
-active change. The stage plan holds the remaining candidate changes and their
+MVP 0.2 has a stage plan — `docs/MVP_0.2_BACKLOG.md` — and `feature-011`
+is complete; `feature-012` is its next candidate. The CAP-001 architecture audit
+is the current active change. The stage plan holds the remaining candidate changes and their
 order; rows enter this backlog one at a time as each change is promoted. MVP 0.3 through
 MVP 0.5 are described in `docs/ROADMAP.md` but are **not** broken down into changes yet.
 Do not pre-create rows for later stages.
