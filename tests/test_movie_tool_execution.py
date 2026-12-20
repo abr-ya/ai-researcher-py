@@ -1,4 +1,4 @@
-"""Tests of the bounded model-selected movie tool execution service.
+"""Tests of the bounded model-selected movie tool execution loop.
 
 Every case is offline: the scripted fake provider plays the model rounds and the
 movie-data service is a real ``MovieDataService`` over ``httpx.MockTransport``.
@@ -28,9 +28,17 @@ from app.services.movie_data import (
     MovieSummary,
 )
 from app.services.movie_tool_execution import (
+    EXECUTION_DEADLINE_SECONDS,
+    GET_MOVIE_DETAILS_TOOL,
+    GET_SIMILAR_MOVIES_TOOL,
     MAX_ARGUMENT_BYTES,
+    MAX_GENERATIONS,
+    MAX_LIST_ITEMS,
     MAX_OUTPUT_TOKENS,
     MAX_QUESTION_LENGTH,
+    MAX_TOOL_CALLS,
+    MOVIE_TOOLS,
+    OVERVIEW_SNIPPET_LENGTH,
     SEARCH_MOVIES_TOOL,
     SYSTEM_INSTRUCTION,
     TITLE_SNIPPET_LENGTH,
@@ -38,6 +46,7 @@ from app.services.movie_tool_execution import (
     MovieToolExecutionErrorCategory,
     MovieToolExecutionResult,
     MovieToolExecutionService,
+    MovieToolSource,
     create_movie_tool_execution,
 )
 
@@ -72,6 +81,37 @@ MATRIX_RESULTS = {
         },
     ]
 }
+MATRIX_DETAILS = {
+    "id": 603,
+    "title": "The Matrix",
+    "release_date": "1999-03-31",
+    "runtime": 136,
+    "vote_average": 8.2,
+    "vote_count": 25000,
+    "overview": "A hacker learns the truth.",
+    "genres": [{"id": 18, "name": "Science Fiction"}],
+    "credits": {"crew": [{"job": "Director", "name": "Lana Wachowski"}]},
+}
+MATRIX_SIMILAR = {
+    "results": [
+        {
+            "id": 11,
+            "title": "Inception",
+            "release_date": "2010-07-16",
+            "overview": "Dreams within dreams.",
+        },
+        {
+            "id": 12,
+            "title": "Dark City",
+            "release_date": "1998-02-27",
+            "overview": "A city that rearranges.",
+        },
+    ]
+}
+MULTI_ROUND_TEXT = (
+    "The Matrix (1999), directed by Lana Wachowski, is about a hacker learning "
+    "the truth; similar films include Inception and Dark City."
+)
 
 
 def _direct(text: str = FINAL_TEXT) -> LLMResult:
@@ -134,7 +174,7 @@ def test_a_direct_answer_returns_text_without_movie_data():
     result = service.execute(f"  {QUESTION}  ")
 
     assert result == MovieToolExecutionResult(text=FINAL_TEXT)
-    assert result.candidates == ()
+    assert result.sources == ()
     assert calls == []
     assert len(provider.requests) == 1
     request = provider.requests[0]
@@ -143,27 +183,34 @@ def test_a_direct_answer_returns_text_without_movie_data():
     assert request.model == MODEL
     assert request.max_output_tokens == 500
     assert request.temperature == 0.2
-    assert request.tools == (SEARCH_MOVIES_TOOL,)
+    assert request.tools == MOVIE_TOOLS
     assert request.continuation == ()
 
 
-def test_the_tool_declaration_matches_the_search_contract():
-    schema = SEARCH_MOVIES_TOOL.parameters
+def test_the_tool_declarations_match_the_movie_contracts():
+    search = SEARCH_MOVIES_TOOL.parameters
 
+    assert MOVIE_TOOLS == (SEARCH_MOVIES_TOOL, GET_MOVIE_DETAILS_TOOL, GET_SIMILAR_MOVIES_TOOL)
     assert SEARCH_MOVIES_TOOL.name == "search_movies"
-    assert schema["type"] == "object"
-    assert schema["required"] == ["title"]
-    assert schema["additionalProperties"] is False
-    assert schema["properties"]["title"] == {
+    assert search["type"] == "object"
+    assert search["required"] == ["title"]
+    assert search["additionalProperties"] is False
+    assert search["properties"]["title"] == {
         "type": "string",
         "minLength": 1,
         "maxLength": 255,
     }
-    assert schema["properties"]["year"] == {
+    assert search["properties"]["year"] == {
         "type": "integer",
         "minimum": 1000,
         "maximum": 9999,
     }
+    for tool in (GET_MOVIE_DETAILS_TOOL, GET_SIMILAR_MOVIES_TOOL):
+        schema = tool.parameters
+        assert schema["type"] == "object"
+        assert schema["required"] == ["movie_id"]
+        assert schema["additionalProperties"] is False
+        assert schema["properties"]["movie_id"] == {"type": "integer", "minimum": 1}
 
 
 @pytest.mark.parametrize(
@@ -221,9 +268,20 @@ def test_a_question_of_the_maximum_length_is_accepted():
         pytest.param(
             "search_movies", '{"title":"The Matrix","year":10000}', id="year-too-large"
         ),
+        pytest.param("get_movie_details", "{}", id="details-missing-id"),
+        pytest.param("get_movie_details", '{"movie_id":0}', id="details-zero-id"),
+        pytest.param("get_movie_details", '{"movie_id":-3}', id="details-negative-id"),
+        pytest.param("get_movie_details", '{"movie_id":"603"}', id="details-string-id"),
+        pytest.param("get_movie_details", '{"movie_id":603.5}', id="details-fraction-id"),
+        pytest.param("get_movie_details", '{"movie_id":true}', id="details-boolean-id"),
+        pytest.param("get_movie_details", '{"movie_id":null}', id="details-null-id"),
+        pytest.param("get_movie_details", '{"movie_id":603,"title":"x"}', id="details-extra-field"),
+        pytest.param("get_similar_movies", '{"movie_id":0}', id="similar-zero-id"),
+        pytest.param("get_similar_movies", '{"movie_id":"603"}', id="similar-string-id"),
+        pytest.param("get_similar_movies", '{"movie_id":603,"limit":3}', id="similar-extra-field"),
         pytest.param(
-            "search_movies",
-            '{"title":"The Matrix"' + " " * (MAX_ARGUMENT_BYTES + 1) + "}",
+            "get_movie_details",
+            '{"movie_id":603' + " " * (MAX_ARGUMENT_BYTES + 1) + "}",
             id="oversized",
         ),
     ],
@@ -273,7 +331,115 @@ def test_more_than_one_selected_call_is_rejected_before_movie_data():
     assert len(provider.requests) == 1
 
 
-def test_one_selected_search_returns_text_and_correlated_observed_candidates():
+def test_the_full_multi_round_loop_returns_text_and_ordered_sources():
+    search_call = _call("call_1")
+    details_call = _call("call_2", name="get_movie_details", arguments='{"movie_id":603}')
+    similar_call = _call("call_3", name="get_similar_movies", arguments='{"movie_id":603}')
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        if request.url.path == "/search/movie":
+            return httpx.Response(200, json=MATRIX_RESULTS)
+        if request.url.path == "/movie/603":
+            return httpx.Response(200, json=MATRIX_DETAILS)
+        assert request.url.path == "/movie/603/similar"
+        return httpx.Response(200, json=MATRIX_SIMILAR)
+
+    movie_data, calls = _movie_data(handler)
+    service, provider = _service(
+        (
+            _tool_result(search_call, "Let me search."),
+            _tool_result(details_call),
+            _tool_result(similar_call),
+            _direct(MULTI_ROUND_TEXT),
+        ),
+        movie_data,
+    )
+
+    result = service.execute(QUESTION)
+
+    assert result.text == MULTI_ROUND_TEXT
+    assert result.sources == (
+        MovieToolSource("search_movies", 603, "The Matrix", "1999-03-31"),
+        MovieToolSource("search_movies", 604, "The Matrix Reloaded", "2003-05-15"),
+        MovieToolSource("get_movie_details", 603, "The Matrix", "1999-03-31"),
+        MovieToolSource("get_similar_movies", 11, "Inception", "2010-07-16"),
+        MovieToolSource("get_similar_movies", 12, "Dark City", "1998-02-27"),
+    )
+    assert len(provider.requests) == 4
+    for request in provider.requests:
+        assert request.tools == MOVIE_TOOLS
+        assert request.model == MODEL
+        assert request.user_prompt == QUESTION
+    assert provider.requests[0].continuation == ()
+    assert provider.requests[1].continuation[0] == LLMAssistantToolCalls(
+        tool_calls=(search_call,), content="Let me search."
+    )
+    assert provider.requests[1].continuation[1].call_id == "call_1"
+    assert provider.requests[2].continuation[3].call_id == "call_2"
+    assert provider.requests[3].continuation[5].call_id == "call_3"
+    details_content = provider.requests[2].continuation[3].content
+    assert json.loads(details_content) == {
+        "movie_id": 603,
+        "title": "The Matrix",
+        "release_date": "1999-03-31",
+        "runtime": 136,
+        "rating": 8.2,
+        "vote_count": 25000,
+        "overview": "A hacker learns the truth.",
+        "genres": ["Science Fiction"],
+        "directors": ["Lana Wachowski"],
+    }
+    similar_content = provider.requests[3].continuation[5].content
+    assert json.loads(similar_content) == {
+        "results": [
+            {"movie_id": 11, "title": "Inception", "release_date": "2010-07-16"},
+            {"movie_id": 12, "title": "Dark City", "release_date": "1998-02-27"},
+        ]
+    }
+    assert [call.url.path for call in calls] == [
+        "/search/movie",
+        "/movie/603",
+        "/movie/603/similar",
+    ]
+    params = dict(calls[0].url.params)
+    assert params["query"] == "The Matrix"
+    assert params["primary_release_year"] == "1999"
+
+
+def test_a_details_round_trip_returns_one_source_entry():
+    call = _call(name="get_movie_details", arguments='{"movie_id":603}')
+    movie_data, calls = _movie_data(
+        lambda request: httpx.Response(200, json=MATRIX_DETAILS)
+    )
+    service, _ = _service((_tool_result(call), _direct("The Matrix runs 136 minutes.")), movie_data)
+
+    result = service.execute(QUESTION)
+
+    assert result.text == "The Matrix runs 136 minutes."
+    assert result.sources == (
+        MovieToolSource("get_movie_details", 603, "The Matrix", "1999-03-31"),
+    )
+    assert calls[0].url.path == "/movie/603"
+    assert dict(calls[0].url.params)["append_to_response"] == "credits"
+
+
+def test_a_similar_round_trip_returns_one_entry_per_suggestion():
+    call = _call(name="get_similar_movies", arguments='{"movie_id":603}')
+    movie_data, calls = _movie_data(
+        lambda request: httpx.Response(200, json=MATRIX_SIMILAR)
+    )
+    service, _ = _service((_tool_result(call), _direct("Try Inception.")), movie_data)
+
+    result = service.execute(QUESTION)
+
+    assert result.sources == (
+        MovieToolSource("get_similar_movies", 11, "Inception", "2010-07-16"),
+        MovieToolSource("get_similar_movies", 12, "Dark City", "1998-02-27"),
+    )
+    assert calls[0].url.path == "/movie/603/similar"
+
+
+def test_one_selected_search_returns_text_and_correlated_sources():
     call = _call()
     movie_data, calls = _movie_data(lambda request: httpx.Response(200, json=MATRIX_RESULTS))
     service, provider = _service((_tool_result(call), _direct()), movie_data)
@@ -281,25 +447,14 @@ def test_one_selected_search_returns_text_and_correlated_observed_candidates():
     result = service.execute(QUESTION)
 
     assert result.text == FINAL_TEXT
-    assert result.candidates == (
-        MovieSummary(
-            movie_id=603,
-            title="The Matrix",
-            release_date="1999-03-31",
-            overview="A hacker learns the truth.",
-        ),
-        MovieSummary(
-            movie_id=604,
-            title="The Matrix Reloaded",
-            release_date="2003-05-15",
-            overview="Neo returns.",
-        ),
+    assert result.sources == (
+        MovieToolSource("search_movies", 603, "The Matrix", "1999-03-31"),
+        MovieToolSource("search_movies", 604, "The Matrix Reloaded", "2003-05-15"),
     )
     assert len(provider.requests) == 2
     first_request, second_request = provider.requests
-    assert first_request.tools == (SEARCH_MOVIES_TOOL,)
-    assert second_request.tools == (SEARCH_MOVIES_TOOL,)
-    assert second_request.model == MODEL
+    assert first_request.tools == MOVIE_TOOLS
+    assert second_request.tools == MOVIE_TOOLS
     assert second_request.user_prompt == QUESTION
     assert second_request.continuation[0] == LLMAssistantToolCalls(
         tool_calls=(call,), content=""
@@ -329,7 +484,7 @@ def test_a_title_only_call_trims_the_title_and_omits_the_year_filter():
     result = service.execute(QUESTION)
 
     assert result.text == "The answer."
-    assert result.candidates == ()
+    assert result.sources == ()
     assert len(calls) == 1
     params = dict(calls[0].url.params)
     assert params["query"] == "Alien"
@@ -337,43 +492,47 @@ def test_a_title_only_call_trims_the_title_and_omits_the_year_filter():
     assert provider.requests[1].continuation[1].content == '{"results":[]}'
 
 
-def test_the_tool_result_keeps_bounded_titles_and_omits_the_overview():
+def test_an_empty_search_contributes_no_source_entry():
+    call = _call()
+    movie_data, _ = _movie_data(lambda request: httpx.Response(200, json={"results": []}))
+    service, _ = _service((_tool_result(call), _direct("No such film is known.")), movie_data)
+
+    result = service.execute(QUESTION)
+
+    assert result.text == "No such film is known."
+    assert result.sources == ()
+
+
+def test_the_tool_results_keep_bounded_titles_lists_and_overview():
     long_title = "T" * 250
-    results = {
-        "results": [
-            {
-                "id": 9,
-                "title": long_title,
-                "release_date": "2020-01-02",
-                "overview": "SECRET-OVERVIEW",
-            }
-        ]
+    long_overview = "O" * 600
+    details = {
+        "id": 9,
+        "title": long_title,
+        "release_date": "2020-01-02",
+        "runtime": 90,
+        "vote_average": 0.0,
+        "vote_count": 0,
+        "overview": long_overview,
+        "genres": [{"id": index, "name": f"Genre {index}"} for index in range(15)],
+        "credits": {
+            "crew": [{"job": "Director", "name": f"Director {index}"} for index in range(15)]
+        },
     }
-    call = _call(arguments='{"title":"Long"}')
-    movie_data, _ = _movie_data(lambda request: httpx.Response(200, json=results))
+    call = _call(name="get_movie_details", arguments='{"movie_id":9}')
+    movie_data, _ = _movie_data(lambda request: httpx.Response(200, json=details))
     service, provider = _service((_tool_result(call), _direct()), movie_data)
 
     result = service.execute(QUESTION)
 
-    assert result.candidates == (
-        MovieSummary(
-            movie_id=9,
-            title=long_title,
-            release_date="2020-01-02",
-            overview="SECRET-OVERVIEW",
-        ),
-    )
+    assert result.sources == (MovieToolSource("get_movie_details", 9, long_title, "2020-01-02"),)
     content = provider.requests[1].continuation[1].content
-    assert json.loads(content) == {
-        "results": [
-            {
-                "movie_id": 9,
-                "title": "T" * TITLE_SNIPPET_LENGTH,
-                "release_date": "2020-01-02",
-            }
-        ]
-    }
-    assert "SECRET-OVERVIEW" not in content
+    payload = json.loads(content)
+    assert payload["title"] == "T" * TITLE_SNIPPET_LENGTH
+    assert payload["overview"] == "O" * OVERVIEW_SNIPPET_LENGTH
+    assert len(payload["genres"]) == MAX_LIST_ITEMS
+    assert len(payload["directors"]) == MAX_LIST_ITEMS
+    assert payload["genres"] == [f"Genre {index}" for index in range(MAX_LIST_ITEMS)]
 
 
 def test_a_first_response_with_text_and_a_call_keeps_its_text_in_the_continuation():
@@ -386,6 +545,98 @@ def test_a_first_response_with_text_and_a_call_keeps_its_text_in_the_continuatio
     assert provider.requests[1].continuation[0] == LLMAssistantToolCalls(
         tool_calls=(call,), content="Let me search."
     )
+
+
+def test_a_call_beyond_the_tool_call_budget_stops_before_the_extra_call():
+    search_one = _call("call_1", arguments='{"title":"The Matrix"}')
+    search_two = _call("call_2", arguments='{"title":"The Matrix Reloaded"}')
+    search_three = _call("call_3", arguments='{"title":"Inception"}')
+    search_four = _call("call_4", arguments='{"title":"Dark City"}')
+    movie_data, calls = _movie_data(lambda request: httpx.Response(200, json={"results": []}))
+    service, provider = _service(
+        (
+            _tool_result(search_one),
+            _tool_result(search_two),
+            _tool_result(search_three),
+            _tool_result(search_four),
+            _direct(),
+        ),
+        movie_data,
+    )
+
+    with pytest.raises(MovieToolExecutionError) as error:
+        service.execute(QUESTION)
+
+    assert error.value.category is MovieToolExecutionErrorCategory.LIMIT_REACHED
+    assert str(error.value) == MESSAGES[MovieToolExecutionErrorCategory.LIMIT_REACHED]
+    assert len(provider.requests) == MAX_GENERATIONS
+    assert len(calls) == MAX_TOOL_CALLS
+    assert calls[-1].url.path == "/search/movie"
+
+
+def test_a_generation_beyond_the_budget_never_happens():
+    search_one = _call("call_1", arguments='{"title":"The Matrix"}')
+    search_two = _call("call_2", arguments='{"title":"The Matrix Reloaded"}')
+    search_three = _call("call_3", arguments='{"title":"Inception"}')
+    fourth_round = _tool_result(search_one, "still looking")
+    movie_data, calls = _movie_data(lambda request: httpx.Response(200, json={"results": []}))
+    service, provider = _service(
+        (
+            _tool_result(search_one),
+            _tool_result(search_two),
+            _tool_result(search_three),
+            fourth_round,
+        ),
+        movie_data,
+    )
+
+    with pytest.raises(MovieToolExecutionError) as error:
+        service.execute(QUESTION)
+
+    assert error.value.category is MovieToolExecutionErrorCategory.LIMIT_REACHED
+    assert len(provider.requests) == MAX_GENERATIONS
+    assert len(calls) == MAX_TOOL_CALLS
+
+
+def test_a_deadline_too_small_for_the_next_model_call_stops_safely(monkeypatch):
+    ticks = iter([0.0, 0.0, 0.0, 36.0])
+    monkeypatch.setattr(
+        "app.services.movie_tool_execution.monotonic", lambda: next(ticks)
+    )
+    call = _call()
+    movie_data, calls = _movie_data(lambda request: httpx.Response(200, json={"results": []}))
+    service, provider = _service((_tool_result(call), _direct()), movie_data)
+
+    with pytest.raises(MovieToolExecutionError) as error:
+        service.execute(QUESTION)
+
+    assert error.value.category is MovieToolExecutionErrorCategory.LIMIT_REACHED
+    assert len(provider.requests) == 1
+    assert len(calls) == 1
+
+
+def test_a_deadline_too_small_for_the_next_tool_call_stops_safely(monkeypatch):
+    ticks = iter([0.0, 0.0, 41.0])
+    monkeypatch.setattr(
+        "app.services.movie_tool_execution.monotonic", lambda: next(ticks)
+    )
+    call = _call()
+    movie_data, calls = _movie_data(lambda request: httpx.Response(200, json={"results": []}))
+    service, provider = _service((_tool_result(call), _direct()), movie_data)
+
+    with pytest.raises(MovieToolExecutionError) as error:
+        service.execute(QUESTION)
+
+    assert error.value.category is MovieToolExecutionErrorCategory.LIMIT_REACHED
+    assert len(provider.requests) == 1
+    assert calls == []
+
+
+def test_the_execution_deadline_constant_covers_the_full_budget():
+    assert MAX_GENERATIONS == 4
+    assert MAX_TOOL_CALLS == 3
+    assert EXECUTION_DEADLINE_SECONDS == 45.0
+    assert MAX_GENERATIONS * 10.0 + MAX_TOOL_CALLS * 5.0 > EXECUTION_DEADLINE_SECONDS
 
 
 class _TrackingProvider:
@@ -644,26 +895,6 @@ def test_a_failing_execution_still_closes_both_clients_through_the_context_manag
     assert movie_data.closed is True
 
 
-def test_a_second_round_tool_call_is_a_limit_failure_without_another_call():
-    call = _call()
-    second_call = _call("call_2", arguments='{"title":"Other"}')
-    extra = LLMResult(
-        content="", provider="fake", duration_ms=1, tool_calls=(second_call,)
-    )
-    movie_data, calls = _movie_data(lambda request: httpx.Response(200, json=MATRIX_RESULTS))
-    service, provider = _service(
-        (_tool_result(call), extra, _direct()), movie_data
-    )
-
-    with pytest.raises(MovieToolExecutionError) as error:
-        service.execute(QUESTION)
-
-    assert error.value.category is MovieToolExecutionErrorCategory.LIMIT_REACHED
-    assert str(error.value) == MESSAGES[MovieToolExecutionErrorCategory.LIMIT_REACHED]
-    assert len(provider.requests) == 2
-    assert len(calls) == 1
-
-
 def test_an_empty_final_text_is_a_safe_invalid_response_without_extra_calls():
     call = _call()
     blank = SimpleNamespace(content="   ", tool_calls=())
@@ -706,7 +937,7 @@ def test_a_first_generation_failure_is_propagated_without_movie_data(category):
     assert calls == []
 
 
-def test_a_second_generation_failure_is_propagated_without_extra_calls():
+def test_a_later_generation_failure_is_propagated_without_extra_calls():
     call = _call()
     movie_data, calls = _movie_data(lambda request: httpx.Response(200, json=MATRIX_RESULTS))
     service, provider = _service((_tool_result(call), LLMErrorCategory.TIMEOUT), movie_data)
@@ -764,7 +995,7 @@ def _raise_connect(request: httpx.Request) -> httpx.Response:
         pytest.param(_raise_connect, MovieDataErrorCategory.UNAVAILABLE, id="transport"),
     ],
 )
-def test_a_movie_data_failure_stops_before_the_final_generation(handler, category):
+def test_a_movie_data_failure_stops_before_the_next_generation(handler, category):
     call = _call()
     movie_data, calls = _movie_data(handler)
     service, provider = _service((_tool_result(call), _direct()), movie_data)
@@ -797,5 +1028,7 @@ def test_the_documented_examples_match_the_service_outputs():
     assert SYSTEM_INSTRUCTION in document
     for message in MESSAGES.values():
         assert message in document
-    for limit in ("4096", "500", "10 seconds", "5 seconds", "25 seconds", "200 characters"):
+    for tool_name in ("search_movies", "get_movie_details", "get_similar_movies"):
+        assert tool_name in document
+    for limit in ("4096", "500", "10 seconds", "5 seconds", "45 seconds", "200 characters"):
         assert limit in document
