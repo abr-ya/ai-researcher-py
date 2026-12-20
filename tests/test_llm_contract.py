@@ -13,11 +13,15 @@ import pytest
 
 from app.core.llm import (
     FakeLLMProvider,
+    LLMAssistantToolCalls,
     LLMErrorCategory,
     LLMProvider,
     LLMProviderError,
     LLMRequest,
     LLMResult,
+    LLMToolCall,
+    LLMToolDefinition,
+    LLMToolResult,
     LLMUsage,
 )
 
@@ -252,3 +256,378 @@ def test_the_fake_works_even_when_the_network_is_unreachable(monkeypatch):
     ))
 
     assert provider.generate(_request()).content == "An offline answer."
+
+
+def _tool(**overrides) -> LLMToolDefinition:
+    values = {
+        "name": "search_movie",
+        "description": "Find movies by title.",
+        "parameters": {
+            "type": "object",
+            "properties": {"query": {"type": "string"}},
+            "required": ["query"],
+        },
+    }
+    values.update(overrides)
+    return LLMToolDefinition(**values)
+
+
+def _call(
+    call_id: str = "call_1",
+    name: str = "search_movie",
+    arguments: str = '{"query":"Alien"}',
+) -> LLMToolCall:
+    return LLMToolCall(call_id=call_id, name=name, arguments=arguments)
+
+
+def test_a_tool_definition_carries_its_schema():
+    tool = _tool()
+
+    assert tool.name == "search_movie"
+    assert tool.description == "Find movies by title."
+    assert tool.parameters["required"] == ["query"]
+
+
+def test_a_tool_definition_is_immutable_and_copies_its_schema():
+    schema = {"type": "object", "properties": {"query": {"type": "string"}}}
+    tool = LLMToolDefinition(name="search_movie", description="Find.", parameters=schema)
+
+    schema["type"] = "changed"
+
+    assert tool.parameters["type"] == "object"
+    with pytest.raises(FrozenInstanceError):
+        tool.name = "another_tool"
+
+
+@pytest.mark.parametrize(
+    ("overrides", "message"),
+    [
+        ({"name": ""}, "tool name"),
+        ({"name": "   "}, "tool name"),
+        ({"description": 42}, "description"),
+        ({"parameters": ["not", "an", "object"]}, "parameters"),
+        ({"parameters": {"value": float("nan")}}, "JSON-serializable"),
+        ({"parameters": {"value": object()}}, "JSON-serializable"),
+    ],
+)
+def test_an_invalid_tool_definition_is_rejected(overrides, message):
+    with pytest.raises(ValueError, match=message):
+        _tool(**overrides)
+
+
+def test_a_selected_tool_call_keeps_its_raw_argument_string():
+    call = _call(arguments='{"query": "Alien"')
+
+    assert call.call_id == "call_1"
+    assert call.name == "search_movie"
+    assert call.arguments == '{"query": "Alien"'
+    with pytest.raises(FrozenInstanceError):
+        call.arguments = "{}"
+
+
+@pytest.mark.parametrize(
+    ("overrides", "message"),
+    [
+        ({"call_id": ""}, "call_id"),
+        ({"call_id": "   "}, "call_id"),
+        ({"name": ""}, "tool call name"),
+        ({"name": "   "}, "tool call name"),
+        ({"arguments": None}, "raw string"),
+        ({"arguments": 42}, "raw string"),
+        ({"arguments": {"query": "Alien"}}, "raw string"),
+    ],
+)
+def test_a_malformed_selected_tool_call_is_rejected(overrides, message):
+    with pytest.raises(ValueError, match=message):
+        _call(**overrides)
+
+
+def test_a_tool_result_carries_its_call_id_and_content():
+    result = LLMToolResult(call_id="call_1", content='{"results": []}')
+
+    assert result.call_id == "call_1"
+    assert result.content == '{"results": []}'
+
+
+@pytest.mark.parametrize(
+    ("overrides", "message"),
+    [
+        ({"call_id": ""}, "call_id"),
+        ({"call_id": "   "}, "call_id"),
+        ({"content": 42}, "content"),
+    ],
+)
+def test_an_invalid_tool_result_is_rejected(overrides, message):
+    values = {"call_id": "call_1", "content": "{}"}
+    values.update(overrides)
+    with pytest.raises(ValueError, match=message):
+        LLMToolResult(**values)
+
+
+def test_an_assistant_tool_call_message_keeps_the_calls_and_optional_text():
+    calls = (_call("call_1"), _call("call_2", name="other_tool"))
+    tool_only = LLMAssistantToolCalls(tool_calls=calls)
+    with_text = LLMAssistantToolCalls(tool_calls=calls, content="Let me look it up.")
+
+    assert tool_only.content == ""
+    assert tool_only.tool_calls == calls
+    assert with_text.content == "Let me look it up."
+
+
+@pytest.mark.parametrize(
+    ("kwargs", "message"),
+    [
+        ({"tool_calls": ()}, "non-empty tuple"),
+        ({"tool_calls": [_call()]}, "non-empty tuple"),
+        ({"tool_calls": ("call_1",)}, "LLMToolCall"),
+        ({"tool_calls": (_call(),), "content": 42}, "content"),
+    ],
+)
+def test_an_invalid_assistant_tool_call_message_is_rejected(kwargs, message):
+    with pytest.raises(ValueError, match=message):
+        LLMAssistantToolCalls(**kwargs)
+
+
+def test_a_text_only_request_keeps_its_original_shape():
+    request = LLMRequest(
+        "You research carefully.",
+        "Summarize the history of Prague.",
+        "deepseek/deepseek-v4.1-flash-1214",
+        512,
+        0.2,
+    )
+
+    assert request.temperature == 0.2
+    assert request.tools == ()
+    assert request.continuation == ()
+
+
+def test_a_request_with_tools_and_a_completed_continuation_is_valid():
+    tool = _tool()
+    first = _call("call_1")
+    second = _call("call_2", name="other_tool")
+    continuation = (
+        LLMAssistantToolCalls(tool_calls=(first, second), content="Looking it up."),
+        LLMToolResult(call_id="call_1", content='{"id": 1}'),
+        LLMToolResult(call_id="call_2", content='{"error": "not found"}'),
+    )
+
+    request = _request(tools=(tool,), continuation=continuation)
+
+    assert request.tools == (tool,)
+    assert request.continuation == continuation
+
+
+def test_a_second_tool_round_is_accepted_after_the_first_is_resolved():
+    first = _call("call_1")
+    second = _call("call_2")
+    continuation = (
+        LLMAssistantToolCalls(tool_calls=(first,)),
+        LLMToolResult(call_id="call_1", content="{}"),
+        LLMAssistantToolCalls(tool_calls=(second,)),
+        LLMToolResult(call_id="call_2", content="{}"),
+    )
+
+    request = _request(continuation=continuation)
+
+    assert request.continuation == continuation
+
+
+@pytest.mark.parametrize(
+    "tools",
+    [
+        pytest.param((_tool(), _tool()), id="duplicate-name"),
+        pytest.param(("search_movie",), id="not-a-definition"),
+        pytest.param([_tool()], id="not-a-tuple"),
+    ],
+)
+def test_an_invalid_tool_declaration_list_is_rejected(tools):
+    with pytest.raises(ValueError):
+        _request(tools=tools)
+
+
+@pytest.mark.parametrize(
+    "continuation",
+    [
+        pytest.param(
+            (LLMToolResult(call_id="call_1", content="{}"),),
+            id="orphan-result",
+        ),
+        pytest.param(
+            (LLMAssistantToolCalls(tool_calls=(_call("call_1"),)),),
+            id="unresolved-call",
+        ),
+        pytest.param(
+            (
+                LLMAssistantToolCalls(tool_calls=(_call("call_1"),)),
+                LLMToolResult(call_id="call_2", content="{}"),
+            ),
+            id="result-for-another-call",
+        ),
+        pytest.param(
+            (
+                LLMAssistantToolCalls(tool_calls=(_call("call_1"),)),
+                LLMToolResult(call_id="call_1", content="a"),
+                LLMToolResult(call_id="call_1", content="b"),
+            ),
+            id="duplicate-result",
+        ),
+        pytest.param(
+            (LLMAssistantToolCalls(tool_calls=(_call("call_1"), _call("call_1"))),),
+            id="duplicate-call-id-in-a-message",
+        ),
+        pytest.param(
+            (
+                LLMAssistantToolCalls(tool_calls=(_call("call_1"),)),
+                LLMToolResult(call_id="call_1", content="{}"),
+                LLMAssistantToolCalls(tool_calls=(_call("call_1"),)),
+                LLMToolResult(call_id="call_1", content="{}"),
+            ),
+            id="duplicate-call-id-across-messages",
+        ),
+        pytest.param(
+            (
+                LLMAssistantToolCalls(tool_calls=(_call("call_1"),)),
+                "not-a-message",
+            ),
+            id="unknown-entry",
+        ),
+        pytest.param(
+            (
+                LLMAssistantToolCalls(tool_calls=(_call("call_1"),)),
+                LLMAssistantToolCalls(tool_calls=(_call("call_2"),)),
+            ),
+            id="call-before-previous-result",
+        ),
+    ],
+)
+def test_an_invalid_continuation_is_rejected(continuation):
+    with pytest.raises(ValueError):
+        _request(continuation=continuation)
+
+
+def test_a_tool_only_result_is_valid_and_preserves_the_calls():
+    calls = (_call("call_1"), _call("call_2", name="other_tool"))
+    result = LLMResult(
+        content="",
+        provider="fake",
+        duration_ms=5,
+        actual_model="deepseek/deepseek-v4.1-flash-1214",
+        tool_calls=calls,
+    )
+
+    assert result.content == ""
+    assert result.tool_calls == calls
+    assert result.actual_model == "deepseek/deepseek-v4.1-flash-1214"
+
+
+def test_a_mixed_text_and_tool_call_result_is_valid():
+    calls = (_call("call_1"),)
+    result = LLMResult(content="Let me check.", provider="fake", duration_ms=5, tool_calls=calls)
+
+    assert result.content == "Let me check."
+    assert result.tool_calls == calls
+
+
+@pytest.mark.parametrize("content", ["", "   ", "\n\t"])
+def test_a_result_without_text_or_tool_calls_is_rejected(content):
+    with pytest.raises(ValueError, match="usable text or at least one tool call"):
+        LLMResult(content=content, provider="fake", duration_ms=1)
+
+
+@pytest.mark.parametrize(
+    ("overrides", "message"),
+    [
+        ({"tool_calls": [_call()]}, "tuple of LLMToolCall"),
+        ({"tool_calls": ("not-a-call",)}, "tuple of LLMToolCall"),
+        ({"content": None}, "content"),
+    ],
+)
+def test_a_malformed_tool_call_result_is_rejected(overrides, message):
+    values = {"content": "An answer.", "provider": "fake", "duration_ms": 1}
+    values.update(overrides)
+    with pytest.raises(ValueError, match=message):
+        LLMResult(**values)
+
+
+def test_the_fake_plays_scripted_outcomes_in_order():
+    call = _call("call_1")
+    tool_result = LLMResult(
+        content="",
+        provider="fake",
+        duration_ms=3,
+        actual_model="deepseek/deepseek-v4.1-flash-1214",
+        tool_calls=(call,),
+    )
+    final = LLMResult(content="The answer.", provider="fake", duration_ms=4)
+    provider = FakeLLMProvider(outcomes=(tool_result, final))
+    first_request = _request(tools=(_tool(),))
+    second_request = _request(
+        tools=(_tool(),),
+        continuation=(
+            LLMAssistantToolCalls(tool_calls=(call,)),
+            LLMToolResult(call_id="call_1", content='{"results": []}'),
+        ),
+    )
+
+    assert provider.generate(first_request) is tool_result
+    assert provider.generate(second_request) is final
+    assert provider.requests == [first_request, second_request]
+
+
+def test_the_fake_raises_a_scripted_failure_and_continues_the_script():
+    final = LLMResult(content="Recovered.", provider="fake", duration_ms=1)
+    provider = FakeLLMProvider(outcomes=(LLMErrorCategory.RATE_LIMITED, final))
+
+    with pytest.raises(LLMProviderError) as raised:
+        provider.generate(_request())
+
+    assert raised.value.category is LLMErrorCategory.RATE_LIMITED
+    assert provider.generate(_request()) is final
+    assert len(provider.requests) == 2
+
+
+def test_an_exhausted_script_fails_deterministically():
+    final = LLMResult(content="Only answer.", provider="fake", duration_ms=1)
+    provider = FakeLLMProvider(outcomes=(final,))
+
+    assert provider.generate(_request()) is final
+    for _ in range(2):
+        with pytest.raises(LLMProviderError) as raised:
+            provider.generate(_request())
+        assert raised.value.category is LLMErrorCategory.UNAVAILABLE
+        assert str(raised.value) == SAFE_MESSAGES[LLMErrorCategory.UNAVAILABLE]
+
+    assert len(provider.requests) == 3
+
+
+def test_the_scripted_fake_satisfies_the_provider_protocol():
+    provider = FakeLLMProvider(
+        outcomes=(LLMResult(content="An answer.", provider="fake", duration_ms=1),)
+    )
+
+    assert isinstance(provider, LLMProvider)
+
+
+@pytest.mark.parametrize(
+    ("kwargs", "message"),
+    [
+        ({"outcomes": ()}, "at least one outcome"),
+        ({"outcomes": ("not-an-outcome",)}, "each outcome"),
+        ({"outcomes": "not-a-sequence"}, "sequence"),
+        (
+            {
+                "outcomes": (LLMResult(content="A.", provider="fake", duration_ms=1),),
+                "result": LLMResult(content="B.", provider="fake", duration_ms=1),
+            },
+            "exactly one of result or failure",
+        ),
+        (
+            {"outcomes": (LLMErrorCategory.TIMEOUT,), "failure": LLMErrorCategory.TIMEOUT},
+            "exactly one of result or failure",
+        ),
+    ],
+)
+def test_an_invalid_scripted_configuration_is_rejected(kwargs, message):
+    with pytest.raises(ValueError, match=message):
+        FakeLLMProvider(**kwargs)

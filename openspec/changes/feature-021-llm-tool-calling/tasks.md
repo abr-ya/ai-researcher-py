@@ -2,8 +2,8 @@
 
 ## 1. Provider-neutral contract and fake
 
-- [ ] 1.1 Add immutable tool declaration, selected-call, assistant-continuation, and tool-result types to `app/core/llm.py`; extend `LLMRequest` and `LLMResult` with optional fields while preserving positional text-only construction. Verify with focused contract tests for old constructors, tool-only results, invalid schemas, and malformed or incomplete continuations.
-- [ ] 1.2 Add ordered scripted outcomes to the offline fake while retaining its repeatable single-outcome behavior. Verify with focused tests for two rounds, request recording, safe scripted failures, and deterministic exhaustion.
+- [x] 1.1 Add immutable tool declaration, selected-call, assistant-continuation, and tool-result types to `app/core/llm.py`; extend `LLMRequest` and `LLMResult` with optional fields while preserving positional text-only construction. Verify with focused contract tests for old constructors, tool-only results, invalid schemas, and malformed or incomplete continuations.
+- [x] 1.2 Add ordered scripted outcomes to the offline fake while retaining its repeatable single-outcome behavior. Verify with focused tests for two rounds, request recording, safe scripted failures, and deterministic exhaustion.
 
 ## 2. Real provider adapter
 
