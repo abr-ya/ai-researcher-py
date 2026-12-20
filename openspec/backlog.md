@@ -83,7 +83,7 @@ one OpenSpec change and one branch.
 | `feature-009-ci-github-actions` | Done | GitHub Actions workflow: install Python, install uv, sync from the lockfile, run Ruff and pytest | `openspec/changes/archive/2026-12-12-feature-009-ci-github-actions/`, `docs/MVP_0.1.md` §14 |
 | `feature-010-llm-provider-contract` | Done | Define a synchronous provider-neutral generation contract, safe result and failure types, and a deterministic offline fake; no public AI endpoint or real adapter | `openspec/changes/archive/2026-12-20-feature-010-llm-provider-contract/`, `docs/MVP_0.2_BACKLOG.md` §0.2.2 |
 | `feature-011-first-adapter` | Done | Add the first production LLM adapter using the selected gateway and OpenAI SDK, with safe configuration and offline tests | `openspec/changes/archive/2026-12-20-feature-011-first-adapter/`, `docs/MVP_0.2_BACKLOG.md` §0.2.2 |
-| `feature-021-llm-tool-calling` | In Progress | Extend the provider-neutral LLM contract, real adapter and offline fake for model-selected tool calls and correlated continuation; no Movie execution or public route | `openspec/changes/feature-021-llm-tool-calling/`, `docs/adr/0002-movie-research-integration.md` |
+| `feature-021-llm-tool-calling` | Done | Extend the provider-neutral LLM contract, real adapter and offline fake for model-selected tool calls and correlated continuation; no Movie execution or public route | `openspec/changes/archive/2026-12-20-feature-021-llm-tool-calling/`, `docs/adr/0002-movie-research-integration.md` |
 
 Row template:
 
