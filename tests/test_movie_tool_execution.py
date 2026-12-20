@@ -5,6 +5,7 @@ movie-data service is a real ``MovieDataService`` over ``httpx.MockTransport``.
 """
 
 import json
+from pathlib import Path
 from types import SimpleNamespace
 
 import httpx
@@ -42,6 +43,7 @@ from app.services.movie_tool_execution import (
 
 ORIGIN = "https://tmdb.test"
 TOKEN = "tmdb-test-token"
+ROOT = Path(__file__).resolve().parents[1]
 MODEL = "deepseek/deepseek-v4.1-flash-1214"
 QUESTION = "Which film is about a hacker learning the truth?"
 FINAL_TEXT = "The Matrix (1999) is about a hacker learning the truth."
@@ -777,3 +779,23 @@ def test_a_movie_data_failure_stops_before_the_final_generation(handler, categor
     assert "tmdb.test" not in str(error.value)
     assert len(provider.requests) == 1
     assert len(calls) == 1
+
+
+def test_the_documented_examples_match_the_service_outputs():
+    document = (ROOT / "docs" / "architecture" / "movie-tool-execution.md").read_text(
+        encoding="utf-8"
+    )
+
+    assert (
+        '{"results":['
+        '{"movie_id":603,"title":"The Matrix","release_date":"1999-03-31"},'
+        '{"movie_id":604,"title":"The Matrix Reloaded","release_date":"2003-05-15"}'
+        "]}"
+    ) in document
+    assert FINAL_TEXT in document
+    assert QUESTION in document
+    assert SYSTEM_INSTRUCTION in document
+    for message in MESSAGES.values():
+        assert message in document
+    for limit in ("4096", "500", "10 seconds", "5 seconds", "25 seconds", "200 characters"):
+        assert limit in document
