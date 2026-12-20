@@ -6,11 +6,38 @@ tests is the proof that a caller satisfies the boundary without provider
 types.
 """
 
+import socket
 from dataclasses import FrozenInstanceError
 
 import pytest
 
-from app.core.llm import LLMProvider, LLMRequest, LLMResult, LLMUsage
+from app.core.llm import (
+    FakeLLMProvider,
+    LLMErrorCategory,
+    LLMProvider,
+    LLMProviderError,
+    LLMRequest,
+    LLMResult,
+    LLMUsage,
+)
+
+SAFE_MESSAGES = {
+    LLMErrorCategory.AUTHENTICATION: (
+        "The LLM provider rejected the configured credentials"
+    ),
+    LLMErrorCategory.RATE_LIMITED: (
+        "The LLM provider refused the call because of rate limiting"
+    ),
+    LLMErrorCategory.TIMEOUT: "The LLM provider did not answer in time",
+    LLMErrorCategory.INVALID_REQUEST: "The LLM provider rejected the request as invalid",
+    LLMErrorCategory.INVALID_RESPONSE: (
+        "The LLM provider returned a response that cannot be used"
+    ),
+    LLMErrorCategory.UNAVAILABLE: "The LLM provider is unavailable",
+}
+
+UPSTREAM_BODY = '{"error":{"message":"401 sk-live-secret-of-the-gateway"}}'
+SECRET = "sk-live-secret-of-the-gateway"
 
 
 def _request(**overrides) -> LLMRequest:
@@ -123,3 +150,105 @@ def test_a_call_through_the_protocol_returns_the_typed_result():
     assert result.actual_model is None
     assert result.usage is None
     assert result.finish_reason is None
+
+
+class FailingProvider:
+    """A provider whose call fails with one normalized category."""
+
+    def __init__(self, category: LLMErrorCategory) -> None:
+        self.category = category
+
+    def generate(self, request: LLMRequest) -> LLMResult:
+        raise LLMProviderError(self.category)
+
+
+@pytest.mark.parametrize("category", list(LLMErrorCategory))
+def test_every_failure_category_is_distinct_and_safe(category):
+    error = LLMProviderError(category)
+
+    assert error.category is category
+    assert str(error) == SAFE_MESSAGES[category]
+    assert SECRET not in str(error)
+    assert UPSTREAM_BODY not in str(error)
+
+
+@pytest.mark.parametrize(
+    "category",
+    [
+        pytest.param(LLMErrorCategory.AUTHENTICATION, id="authentication"),
+        pytest.param(LLMErrorCategory.RATE_LIMITED, id="rate-limited"),
+        pytest.param(LLMErrorCategory.TIMEOUT, id="timeout"),
+        pytest.param(LLMErrorCategory.INVALID_REQUEST, id="invalid-request"),
+        pytest.param(LLMErrorCategory.INVALID_RESPONSE, id="invalid-response"),
+        pytest.param(LLMErrorCategory.UNAVAILABLE, id="unexpected-failure"),
+    ],
+)
+def test_a_failing_call_raises_one_categorized_safe_failure(category):
+    provider: LLMProvider = FailingProvider(category)
+
+    with pytest.raises(LLMProviderError) as raised:
+        provider.generate(_request())
+
+    assert raised.value.category is category
+    assert str(raised.value) == SAFE_MESSAGES[category]
+
+
+def test_the_failure_message_is_stable_across_constructions():
+    first = LLMProviderError(LLMErrorCategory.TIMEOUT)
+    second = LLMProviderError(LLMErrorCategory.TIMEOUT)
+
+    assert str(first) == str(second) == SAFE_MESSAGES[LLMErrorCategory.TIMEOUT]
+
+
+def test_a_fake_configured_with_a_result_returns_it_and_records_the_request():
+    configured = LLMResult(
+        content="A deterministic answer.",
+        provider="fake",
+        duration_ms=7,
+    )
+    provider = FakeLLMProvider(result=configured)
+    first_request = _request(max_output_tokens=64)
+    second_request = _request(max_output_tokens=128, temperature=None)
+
+    assert provider.generate(first_request) is configured
+    assert provider.generate(second_request) is configured
+    assert provider.requests == [first_request, second_request]
+
+
+def test_a_fake_configured_with_a_failure_raises_it_and_records_the_request():
+    provider = FakeLLMProvider(failure=LLMErrorCategory.RATE_LIMITED)
+    request = _request()
+
+    with pytest.raises(LLMProviderError) as raised:
+        provider.generate(request)
+
+    assert raised.value.category is LLMErrorCategory.RATE_LIMITED
+    assert provider.requests == [request]
+
+
+def test_the_fake_satisfies_the_provider_protocol():
+    assert isinstance(FakeLLMProvider(result=LLMResult(
+        content="An answer.", provider="fake", duration_ms=1
+    )), LLMProvider)
+
+
+def test_a_fake_without_exactly_one_outcome_is_rejected():
+    with pytest.raises(ValueError, match="exactly one of result or failure"):
+        FakeLLMProvider()
+    with pytest.raises(ValueError, match="exactly one of result or failure"):
+        FakeLLMProvider(
+            result=LLMResult(content="An answer.", provider="fake", duration_ms=1),
+            failure=LLMErrorCategory.TIMEOUT,
+        )
+
+
+def test_the_fake_works_even_when_the_network_is_unreachable(monkeypatch):
+    def refuse_open_socket(*args, **kwargs):
+        raise AssertionError("the fake must not open a socket")
+
+    monkeypatch.setattr(socket, "socket", refuse_open_socket)
+    provider = FakeLLMProvider(result=LLMResult(
+        content="An offline answer.", provider="fake", duration_ms=1
+    ))
+
+    assert provider.generate(_request()).content == "An offline answer."

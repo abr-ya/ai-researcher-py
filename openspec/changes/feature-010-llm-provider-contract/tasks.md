@@ -7,8 +7,8 @@
 
 ## 2. Safe failures and offline fake
 
-- [ ] 2.1 Add stable provider-error categories and safe exception text; verify timeout, authentication, rate limiting, invalid input/response and unexpected-failure cases in `tests/test_llm_contract.py`, including no raw secret or upstream body in the exception string.
-- [ ] 2.2 Add `FakeLLMProvider` with configured success/failure and request recording; verify deterministic results, unknown metadata, recorded calls and no network dependency in `tests/test_llm_contract.py`.
+- [x] 2.1 Add stable provider-error categories and safe exception text; verify timeout, authentication, rate limiting, invalid input/response and unexpected-failure cases in `tests/test_llm_contract.py`, including no raw secret or upstream body in the exception string.
+- [x] 2.2 Add `FakeLLMProvider` with configured success/failure and request recording; verify deterministic results, unknown metadata, recorded calls and no network dependency in `tests/test_llm_contract.py`.
 
 ## 3. Integration checks
 
