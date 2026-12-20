@@ -5,20 +5,30 @@ movie-data service is a real ``MovieDataService`` over ``httpx.MockTransport``.
 """
 
 import json
+from types import SimpleNamespace
 
 import httpx
 import pytest
 
+from app.core.config import Settings
 from app.core.llm import (
     FakeLLMProvider,
     LLMAssistantToolCalls,
+    LLMErrorCategory,
+    LLMProviderError,
     LLMResult,
     LLMToolCall,
     LLMUsage,
 )
-from app.services.movie_data import MovieDataService, MovieSummary
+from app.services.movie_data import (
+    MovieDataError,
+    MovieDataErrorCategory,
+    MovieDataService,
+    MovieSummary,
+)
 from app.services.movie_tool_execution import (
     MAX_ARGUMENT_BYTES,
+    MAX_OUTPUT_TOKENS,
     MAX_QUESTION_LENGTH,
     SEARCH_MOVIES_TOOL,
     SYSTEM_INSTRUCTION,
@@ -27,6 +37,7 @@ from app.services.movie_tool_execution import (
     MovieToolExecutionErrorCategory,
     MovieToolExecutionResult,
     MovieToolExecutionService,
+    create_movie_tool_execution,
 )
 
 ORIGIN = "https://tmdb.test"
@@ -374,3 +385,395 @@ def test_a_first_response_with_text_and_a_call_keeps_its_text_in_the_continuatio
         tool_calls=(call,), content="Let me search."
     )
 
+
+class _TrackingProvider:
+    """A provider that records its generated requests and whether it was closed."""
+
+    def __init__(self, outcomes=None) -> None:
+        self._inner = FakeLLMProvider(outcomes=outcomes) if outcomes is not None else None
+        self.requests = self._inner.requests if self._inner is not None else []
+        self.closed = False
+
+    def generate(self, request):
+        if self._inner is None:
+            raise AssertionError("no outcome configured")
+        return self._inner.generate(request)
+
+    def close(self) -> None:
+        self.closed = True
+
+
+class _TrackingMovieData:
+    """A movie-data client that records searches and whether it was closed."""
+
+    def __init__(self, candidates=()) -> None:
+        self._candidates = list(candidates)
+        self.calls: list[tuple[str, int | None]] = []
+        self.closed = False
+
+    def search_movies(self, title: str, year: int | None = None) -> list[MovieSummary]:
+        self.calls.append((title, year))
+        return list(self._candidates)
+
+    def close(self) -> None:
+        self.closed = True
+
+
+class _RawProvider:
+    """A minimal provider returning prepared outcomes without LLMResult validation."""
+
+    def __init__(self, outcomes) -> None:
+        self._outcomes = list(outcomes)
+        self.requests = []
+        self.closed = False
+
+    def generate(self, request):
+        self.requests.append(request)
+        return self._outcomes.pop(0)
+
+    def close(self) -> None:
+        self.closed = True
+
+
+def _enabled_settings(**overrides: object) -> Settings:
+    values: dict[str, object] = {
+        "llm_enabled": True,
+        "llm_api_key": "llm-test-key",
+        "llm_timeout_seconds": 30.0,
+        "llm_max_output_tokens": 2000,
+        "tmdb_enabled": True,
+        "tmdb_read_access_token": "tmdb-test-token",
+        "tmdb_timeout_seconds": 20.0,
+    }
+    values.update(overrides)
+    return Settings(**values)
+
+
+@pytest.mark.parametrize(
+    (
+        "llm_timeout",
+        "tmdb_timeout",
+        "max_tokens",
+        "expected_llm",
+        "expected_tmdb",
+        "expected_tokens",
+    ),
+    [
+        pytest.param(30.0, 20.0, 2000, 10.0, 5.0, MAX_OUTPUT_TOKENS, id="clamped-to-caps"),
+        pytest.param(10.0, 5.0, 500, 10.0, 5.0, MAX_OUTPUT_TOKENS, id="at-the-caps"),
+        pytest.param(4.0, 2.0, 300, 4.0, 2.0, 300, id="below-the-caps"),
+    ],
+)
+def test_the_factory_clamps_deadlines_and_caps_output_tokens(
+    monkeypatch,
+    llm_timeout,
+    tmdb_timeout,
+    max_tokens,
+    expected_llm,
+    expected_tmdb,
+    expected_tokens,
+):
+    captured: dict[str, Settings] = {}
+    provider = _TrackingProvider(outcomes=(_direct(),))
+    movie_data = _TrackingMovieData()
+
+    def fake_provider(settings: Settings) -> _TrackingProvider:
+        captured["llm"] = settings
+        return provider
+
+    def fake_movie_data(settings: Settings) -> _TrackingMovieData:
+        captured["tmdb"] = settings
+        return movie_data
+
+    monkeypatch.setattr(
+        "app.services.movie_tool_execution.create_llm_provider", fake_provider
+    )
+    monkeypatch.setattr(
+        "app.services.movie_tool_execution.create_movie_data_service", fake_movie_data
+    )
+    settings = _enabled_settings(
+        llm_timeout_seconds=llm_timeout,
+        tmdb_timeout_seconds=tmdb_timeout,
+        llm_max_output_tokens=max_tokens,
+        llm_temperature=0.3,
+    )
+
+    service = create_movie_tool_execution(settings)
+    result = service.execute(QUESTION)
+
+    assert result.text == FINAL_TEXT
+    assert captured["llm"].llm_timeout_seconds == expected_llm
+    assert captured["tmdb"].tmdb_timeout_seconds == expected_tmdb
+    assert provider.requests[0].max_output_tokens == expected_tokens
+    assert provider.requests[0].model == settings.llm_model
+    assert provider.requests[0].temperature == 0.3
+    service.close()
+    assert provider.closed is True
+    assert movie_data.closed is True
+
+
+@pytest.mark.parametrize(
+    ("limit", "expected"),
+    [
+        pytest.param(800, MAX_OUTPUT_TOKENS, id="above-the-cap"),
+        pytest.param(MAX_OUTPUT_TOKENS, MAX_OUTPUT_TOKENS, id="at-the-cap"),
+        pytest.param(1, 1, id="below-the-cap"),
+    ],
+)
+def test_the_service_caps_the_output_limit_at_500_tokens(limit, expected):
+    movie_data, _ = _movie_data()
+    service, provider = _service((_direct(),), movie_data, max_output_tokens=limit)
+
+    service.execute(QUESTION)
+
+    assert provider.requests[0].max_output_tokens == expected
+
+
+@pytest.mark.parametrize(
+    "overrides",
+    [
+        pytest.param({"model": ""}, id="blank-model"),
+        pytest.param({"model": "   "}, id="spaces-model"),
+        pytest.param({"max_output_tokens": 0}, id="zero-tokens"),
+        pytest.param({"max_output_tokens": -1}, id="negative-tokens"),
+        pytest.param({"max_output_tokens": True}, id="boolean-tokens"),
+    ],
+)
+def test_an_invalid_service_configuration_is_rejected(overrides):
+    movie_data, _ = _movie_data()
+    values: dict[str, object] = {"model": MODEL, "max_output_tokens": 500}
+    values.update(overrides)
+
+    with pytest.raises(ValueError):
+        MovieToolExecutionService(
+            FakeLLMProvider(outcomes=(_direct(),)), movie_data, **values
+        )
+
+
+def test_the_service_closes_both_clients_and_is_a_context_manager():
+    provider = _TrackingProvider(outcomes=(_direct(),))
+    movie_data = _TrackingMovieData()
+    service = MovieToolExecutionService(provider, movie_data, model=MODEL)
+
+    with service as entered:
+        assert entered is service
+        assert provider.closed is False
+        assert movie_data.closed is False
+        assert service.execute(QUESTION).text == FINAL_TEXT
+
+    assert provider.closed is True
+    assert movie_data.closed is True
+
+
+def test_a_provider_without_close_does_not_break_cleanup():
+    movie_data = _TrackingMovieData()
+    service = MovieToolExecutionService(
+        FakeLLMProvider(outcomes=(_direct(),)), movie_data, model=MODEL
+    )
+
+    service.close()
+
+    assert movie_data.closed is True
+
+
+def test_the_factory_closes_the_provider_when_movie_data_construction_fails(monkeypatch):
+    provider = _TrackingProvider()
+
+    def failing_movie_data(settings: Settings):
+        raise MovieDataError(MovieDataErrorCategory.UNAVAILABLE)
+
+    monkeypatch.setattr(
+        "app.services.movie_tool_execution.create_llm_provider", lambda settings: provider
+    )
+    monkeypatch.setattr(
+        "app.services.movie_tool_execution.create_movie_data_service", failing_movie_data
+    )
+
+    with pytest.raises(MovieDataError) as error:
+        create_movie_tool_execution(_enabled_settings())
+
+    assert error.value.category is MovieDataErrorCategory.UNAVAILABLE
+    assert provider.closed is True
+
+
+def test_the_factory_propagates_a_disabled_provider_before_movie_data(monkeypatch):
+    movie_data_calls: list[Settings] = []
+
+    def fake_movie_data(settings: Settings) -> _TrackingMovieData:
+        movie_data_calls.append(settings)
+        return _TrackingMovieData()
+
+    monkeypatch.setattr(
+        "app.services.movie_tool_execution.create_movie_data_service", fake_movie_data
+    )
+
+    with pytest.raises(LLMProviderError) as error:
+        create_movie_tool_execution(Settings())
+
+    assert error.value.category is LLMErrorCategory.UNAVAILABLE
+    assert movie_data_calls == []
+
+
+def test_the_factory_closes_the_provider_when_movie_data_is_disabled(monkeypatch):
+    provider = _TrackingProvider()
+    monkeypatch.setattr(
+        "app.services.movie_tool_execution.create_llm_provider", lambda settings: provider
+    )
+    settings = _enabled_settings(tmdb_enabled=False, tmdb_read_access_token="")
+
+    with pytest.raises(MovieDataError) as error:
+        create_movie_tool_execution(settings)
+
+    assert error.value.category is MovieDataErrorCategory.UNAVAILABLE
+    assert provider.closed is True
+
+
+def test_a_failing_execution_still_closes_both_clients_through_the_context_manager():
+    call = _call()
+    provider = _TrackingProvider(outcomes=(_tool_result(call), LLMErrorCategory.TIMEOUT))
+    movie_data = _TrackingMovieData()
+    service = MovieToolExecutionService(provider, movie_data, model=MODEL)
+
+    with pytest.raises(LLMProviderError):
+        with service:
+            service.execute(QUESTION)
+
+    assert provider.closed is True
+    assert movie_data.closed is True
+
+
+def test_a_second_round_tool_call_is_a_limit_failure_without_another_call():
+    call = _call()
+    second_call = _call("call_2", arguments='{"title":"Other"}')
+    extra = LLMResult(
+        content="", provider="fake", duration_ms=1, tool_calls=(second_call,)
+    )
+    movie_data, calls = _movie_data(lambda request: httpx.Response(200, json=MATRIX_RESULTS))
+    service, provider = _service(
+        (_tool_result(call), extra, _direct()), movie_data
+    )
+
+    with pytest.raises(MovieToolExecutionError) as error:
+        service.execute(QUESTION)
+
+    assert error.value.category is MovieToolExecutionErrorCategory.LIMIT_REACHED
+    assert str(error.value) == MESSAGES[MovieToolExecutionErrorCategory.LIMIT_REACHED]
+    assert len(provider.requests) == 2
+    assert len(calls) == 1
+
+
+def test_an_empty_final_text_is_a_safe_invalid_response_without_extra_calls():
+    call = _call()
+    blank = SimpleNamespace(content="   ", tool_calls=())
+    provider = _RawProvider((_tool_result(call), blank))
+    movie_data, calls = _movie_data(lambda request: httpx.Response(200, json={"results": []}))
+    service = MovieToolExecutionService(provider, movie_data, model=MODEL)
+
+    with pytest.raises(LLMProviderError) as error:
+        service.execute(QUESTION)
+
+    assert error.value.category is LLMErrorCategory.INVALID_RESPONSE
+    assert str(error.value) == "The LLM provider returned a response that cannot be used"
+    assert len(provider.requests) == 2
+    assert len(calls) == 1
+
+
+def test_an_empty_first_response_without_calls_is_a_safe_invalid_response():
+    provider = _RawProvider((SimpleNamespace(content="", tool_calls=()),))
+    movie_data, calls = _movie_data()
+    service = MovieToolExecutionService(provider, movie_data, model=MODEL)
+
+    with pytest.raises(LLMProviderError) as error:
+        service.execute(QUESTION)
+
+    assert error.value.category is LLMErrorCategory.INVALID_RESPONSE
+    assert len(provider.requests) == 1
+    assert calls == []
+
+
+@pytest.mark.parametrize("category", list(LLMErrorCategory))
+def test_a_first_generation_failure_is_propagated_without_movie_data(category):
+    movie_data, calls = _movie_data()
+    service, provider = _service((category,), movie_data)
+
+    with pytest.raises(LLMProviderError) as error:
+        service.execute(QUESTION)
+
+    assert error.value.category is category
+    assert len(provider.requests) == 1
+    assert calls == []
+
+
+def test_a_second_generation_failure_is_propagated_without_extra_calls():
+    call = _call()
+    movie_data, calls = _movie_data(lambda request: httpx.Response(200, json=MATRIX_RESULTS))
+    service, provider = _service((_tool_result(call), LLMErrorCategory.TIMEOUT), movie_data)
+
+    with pytest.raises(LLMProviderError) as error:
+        service.execute(QUESTION)
+
+    assert error.value.category is LLMErrorCategory.TIMEOUT
+    assert len(provider.requests) == 2
+    assert len(calls) == 1
+
+
+def _raise_timeout(request: httpx.Request) -> httpx.Response:
+    raise httpx.ReadTimeout("secret upstream detail")
+
+
+def _raise_connect(request: httpx.Request) -> httpx.Response:
+    raise httpx.ConnectError("secret upstream detail")
+
+
+@pytest.mark.parametrize(
+    ("handler", "category"),
+    [
+        pytest.param(
+            lambda request: httpx.Response(401, json={"status_message": "secret upstream detail"}),
+            MovieDataErrorCategory.AUTHENTICATION,
+            id="authentication",
+        ),
+        pytest.param(
+            lambda request: httpx.Response(429, json={"status_message": "secret upstream detail"}),
+            MovieDataErrorCategory.RATE_LIMIT,
+            id="rate-limit",
+        ),
+        pytest.param(
+            lambda request: httpx.Response(500, json={"status_message": "secret upstream detail"}),
+            MovieDataErrorCategory.UNAVAILABLE,
+            id="server-error",
+        ),
+        pytest.param(
+            lambda request: httpx.Response(404, json={"status_message": "secret upstream detail"}),
+            MovieDataErrorCategory.NOT_FOUND,
+            id="not-found",
+        ),
+        pytest.param(
+            lambda request: httpx.Response(200, content=b"{not json"),
+            MovieDataErrorCategory.INVALID_RESPONSE,
+            id="malformed-json",
+        ),
+        pytest.param(
+            lambda request: httpx.Response(200, json={"results": "not-a-list"}),
+            MovieDataErrorCategory.INVALID_RESPONSE,
+            id="malformed-payload",
+        ),
+        pytest.param(_raise_timeout, MovieDataErrorCategory.TIMEOUT, id="timeout"),
+        pytest.param(_raise_connect, MovieDataErrorCategory.UNAVAILABLE, id="transport"),
+    ],
+)
+def test_a_movie_data_failure_stops_before_the_final_generation(handler, category):
+    call = _call()
+    movie_data, calls = _movie_data(handler)
+    service, provider = _service((_tool_result(call), _direct()), movie_data)
+
+    with pytest.raises(MovieDataError) as error:
+        service.execute(QUESTION)
+
+    assert error.value.category is category
+    assert str(error.value) == str(MovieDataError(category))
+    assert "secret upstream detail" not in str(error.value)
+    assert "tmdb-test-token" not in str(error.value)
+    assert "tmdb.test" not in str(error.value)
+    assert len(provider.requests) == 1
+    assert len(calls) == 1

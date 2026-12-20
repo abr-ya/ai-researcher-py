@@ -8,8 +8,8 @@
 
 ## 2. Bound work and preserve failures
 
-- [ ] 2.1 Add the bounded real-client construction path: maximum 500 output tokens, model timeout at most ten seconds, movie-data timeout at most five seconds, and resource cleanup; verify settings clamping and client closure with offline mocks.
-- [ ] 2.2 Stop on a second-round call, empty final text, provider error, or movie-data error without an extra external call; verify safe categorized failures and absence of raw arguments, payloads, URLs, and credentials in focused tests.
+- [x] 2.1 Add the bounded real-client construction path: maximum 500 output tokens, model timeout at most ten seconds, movie-data timeout at most five seconds, and resource cleanup; verify settings clamping and client closure with offline mocks.
+- [x] 2.2 Stop on a second-round call, empty final text, provider error, or movie-data error without an extra external call; verify safe categorized failures and absence of raw arguments, payloads, URLs, and credentials in focused tests.
 - [ ] 2.3 Run Ruff, offline LLM/Movie Data and service tests, the isolated full pytest suite, and OpenSpec strict validation; record commands, results, and any live gate marked `NOT_RUN` in this file before archive.
 
 ## Workflow follow-up

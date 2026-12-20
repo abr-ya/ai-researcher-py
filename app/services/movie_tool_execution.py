@@ -14,9 +14,12 @@ final text alongside the full observed candidates for a later grounded answer.
 import json
 from dataclasses import dataclass
 from enum import Enum
+from types import TracebackType
+from typing import Self
 
 from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_validator, model_validator
 
+from app.core.config import Settings
 from app.core.llm import (
     LLMAssistantToolCalls,
     LLMErrorCategory,
@@ -27,7 +30,12 @@ from app.core.llm import (
     LLMToolDefinition,
     LLMToolResult,
 )
-from app.services.movie_data import MovieDataService, MovieSummary
+from app.core.llm_polza import create_llm_provider
+from app.services.movie_data import (
+    MovieDataService,
+    MovieSummary,
+    create_movie_data_service,
+)
 
 SEARCH_MOVIES_TOOL_NAME = "search_movies"
 MAX_QUESTION_LENGTH = 500
@@ -37,6 +45,8 @@ YEAR_MIN = 1000
 YEAR_MAX = 9999
 TITLE_SNIPPET_LENGTH = 200
 MAX_OUTPUT_TOKENS = 500
+MAX_LLM_TIMEOUT_SECONDS = 10.0
+MAX_TMDB_TIMEOUT_SECONDS = 5.0
 
 SYSTEM_INSTRUCTION = (
     "You help answer questions about films. When the question needs movie data, call the "
@@ -185,6 +195,71 @@ class MovieToolExecutionService:
             tools=(SEARCH_MOVIES_TOOL,),
             continuation=continuation,
         )
+
+    def close(self) -> None:
+        """Close the provider client when it is closable and the movie-data client."""
+        try:
+            provider_close = getattr(self._provider, "close", None)
+            if provider_close is not None:
+                provider_close()
+        finally:
+            self._movie_data.close()
+
+    def __enter__(self) -> Self:
+        return self
+
+    def __exit__(
+        self,
+        exc_type: type[BaseException] | None,
+        exc_value: BaseException | None,
+        traceback: TracebackType | None,
+    ) -> None:
+        self.close()
+
+
+def create_movie_tool_execution(settings: Settings) -> MovieToolExecutionService:
+    """Build the bounded execution service from settings, owning both clients.
+
+    The model deadlines are clamped to at most ten seconds and the movie-data
+    deadline to at most five seconds; with at most two generations and one
+    search the network deadlines sum to at most 25 seconds. A provider created
+    before a failing movie-data client — or any later construction failure — is
+    closed instead of being left open.
+    """
+    effective = settings.model_copy(
+        update={
+            "llm_timeout_seconds": min(settings.llm_timeout_seconds, MAX_LLM_TIMEOUT_SECONDS),
+            "tmdb_timeout_seconds": min(settings.tmdb_timeout_seconds, MAX_TMDB_TIMEOUT_SECONDS),
+        }
+    )
+    provider = create_llm_provider(effective)
+    try:
+        movie_data = create_movie_data_service(effective)
+    except Exception:
+        _close_quietly(provider)
+        raise
+    try:
+        return MovieToolExecutionService(
+            provider,
+            movie_data,
+            model=settings.llm_model,
+            max_output_tokens=settings.llm_max_output_tokens,
+            temperature=settings.llm_temperature,
+        )
+    except Exception:
+        _close_quietly(provider)
+        _close_quietly(movie_data)
+        raise
+
+
+def _close_quietly(resource: object) -> None:
+    close = getattr(resource, "close", None)
+    if close is None:
+        return
+    try:
+        close()
+    except Exception:
+        pass
 
 
 def _clean_question(question: object) -> str:
