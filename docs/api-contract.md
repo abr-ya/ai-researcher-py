@@ -98,6 +98,44 @@ field answers `422`. The route is the title-search mode only: it returns candida
 chooses a film or presents a generated answer. `release_date` and `overview` stay `null` when
 movie data does not report them, and no match answers `{"items": []}`.
 
+### Movie answers
+
+`POST /api/v1/movie-research/query` answers a free-form question about films with `200`:
+
+```json
+{
+  "answer": "The Matrix (1999) is about a hacker learning the truth.",
+  "sources": [
+    {
+      "tool": "search_movies",
+      "movie_id": 603,
+      "title": "The Matrix",
+      "release_date": "1999-03-31"
+    },
+    {
+      "tool": "search_movies",
+      "movie_id": 604,
+      "title": "The Matrix Reloaded",
+      "release_date": "2003-05-15"
+    }
+  ]
+}
+```
+
+The request body is `{"query": "Which film is about a hacker learning the truth?"}`: `query`
+is a non-blank string of at most 500 characters (surrounding spaces are trimmed) and any
+other field answers `422` before a model or movie-data call starts. The answer is the final
+model text in the language of the question, and `sources` is a flat ordered list with one
+entry per movie the executed tools actually returned — `tool` is one of `search_movies`,
+`get_movie_details`, `get_similar_movies`, `movie_id` is a positive integer, `release_date`
+is `null` when movie data does not report it. A call that returns no movies contributes no
+entry, and a direct answer without a tool call answers `"sources": []`. The server builds
+`sources` programmatically from the observed data, so a film the tools never returned cannot
+appear in them. One request is bounded: at most four model generations, three tool calls and
+45 seconds in total; a request that exceeds any budget answers `503` below. The fields
+`trace`, `usage` and `cost` are not part of this answer yet; they arrive as additive fields
+in a later stage and will never replace `answer` or `sources`.
+
 ### Health
 
 `GET /health` answers `200` and does not touch any dependency:
@@ -215,7 +253,10 @@ No driver message, host name or connection string reaches the client.
 
 `POST /api/v1/movie-research` answers this when movie data is disabled or the provider call
 fails: rejected credentials, rate limiting, timeout, transport or upstream error, or a
-response that cannot be normalized. No upstream body, provider URL, token or exception text
+response that cannot be normalized. `POST /api/v1/movie-research/query` answers the same
+envelope when the LLM or movie data is disabled, when the model or movie-data call fails,
+or when the execution budgets (four generations, three tool calls, 45 seconds) are
+exhausted. No upstream body, provider URL, token, raw model arguments or exception text
 reaches the client.
 
 ### What an error never contains
@@ -228,7 +269,7 @@ path or API key. A client can log an error body as it is.
 | Subject | Spec |
 |---|---|
 | Research endpoints, bodies, validation and pagination | [`openspec/specs/research-api/spec.md`](../openspec/specs/research-api/spec.md) |
-| Movie Research search route, candidates and its `503` behavior | [`openspec/specs/movie-research-api/spec.md`](../openspec/specs/movie-research-api/spec.md) |
+| Movie Research search route, Q&A route, candidates, answers and their `503` behavior | [`openspec/specs/movie-research-api/spec.md`](../openspec/specs/movie-research-api/spec.md) |
 | Error envelope, code mapping, validation details, no-internals rule | [`openspec/specs/error-contract/spec.md`](../openspec/specs/error-contract/spec.md) |
 | Health endpoints and readiness bodies | [`openspec/specs/service-health/spec.md`](../openspec/specs/service-health/spec.md) |
 | API key protected endpoints | [`openspec/specs/api-key-authorization/spec.md`](../openspec/specs/api-key-authorization/spec.md) |

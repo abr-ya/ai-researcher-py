@@ -66,6 +66,7 @@ without the key, with a key that differs, or to a service that has no key config
 | `GET` | `/api/v1/research/{id}` | Get one research task, `404` when it does not exist |
 | `DELETE` | `/api/v1/research/{id}` | Delete a research task, `204` or `404` |
 | `POST` | `/api/v1/movie-research` | Search movie candidates by `title` and optional `year`; up to ten items |
+| `POST` | `/api/v1/movie-research/query` | Answer a movie `query` (1–500 characters) with a grounded `answer` and `sources`; bounded execution, `503` when the LLM or movie data is disabled or a budget is exhausted |
 
 A create and a list, against a running service with a migrated database and a configured
 key:

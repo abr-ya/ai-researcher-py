@@ -1,10 +1,11 @@
-"""Wire format of the movie research search."""
+"""Wire format of the movie research search and question-and-answer route."""
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 TITLE_MAX_LENGTH = 255
 YEAR_MIN = 1000
 YEAR_MAX = 9999
+QUERY_MAX_LENGTH = 500
 
 
 class MovieResearchRequest(BaseModel):
@@ -45,3 +46,44 @@ class MovieResearchResponse(BaseModel):
     """The ordered movie candidates; an empty list when nothing matches."""
 
     items: list[MovieSummaryRead]
+
+
+class MovieQueryRequest(BaseModel):
+    """The body of a movie question request.
+
+    Only the free-form question mode is published: unsupported fields are
+    refused and the query is a nonblank string of at most 500 characters
+    after trimming.
+    """
+
+    model_config = ConfigDict(extra="forbid", strict=True)
+
+    query: str
+
+    @field_validator("query")
+    @classmethod
+    def _clean_query(cls, value: str) -> str:
+        cleaned = value.strip()
+        if not cleaned:
+            raise ValueError("query must not be blank")
+        if len(cleaned) > QUERY_MAX_LENGTH:
+            raise ValueError(f"query must be at most {QUERY_MAX_LENGTH} characters")
+        return cleaned
+
+
+class MovieSourceRead(BaseModel):
+    """One movie an executed tool actually returned, in execution order."""
+
+    model_config = ConfigDict(from_attributes=True)
+
+    tool: str
+    movie_id: int = Field(gt=0)
+    title: str
+    release_date: str | None = None
+
+
+class MovieQueryResponse(BaseModel):
+    """The final answer and the observed movie sources; empty when no tool ran."""
+
+    answer: str
+    sources: list[MovieSourceRead]
