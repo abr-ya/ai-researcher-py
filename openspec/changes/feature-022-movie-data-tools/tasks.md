@@ -17,7 +17,11 @@
 
 ## 4. Integration verification
 
-- [ ] 4.1 Run `uv run ruff check .` and the full isolated PostgreSQL suite (`TEST_DATABASE_URL` with `docker/compose.test.yml`), and record both results plus Research/health regression evidence in this file.
+- [x] 4.1 Run `uv run ruff check .` and the full isolated PostgreSQL suite (`TEST_DATABASE_URL` with `docker/compose.test.yml`), and record both results plus Research/health regression evidence in this file.
+  - `uv run ruff check .` — all checks passed (2026-12-20, commit b217bdd tree).
+  - Full suite against `docker/compose.test.yml` PostgreSQL via `TEST_DATABASE_URL`: **555 passed**, 0 failed, 0 skipped (2026-12-20); no live TMDB or LLM call — all HTTP is `httpx.MockTransport`.
+  - Research/health regression: the Research API, integration, service, repository and schema tests plus the health and health-integration tests — **74 passed**; the existing endpoints and error contract are unchanged.
+  - New coverage this change: `tests/test_movie_data.py` — 80 offline tests over the three operations (safe failure categories, fixed messages, single attempt, bearer header, fixed origin, bounded normalized results).
 
 ## Workflow follow-up
 
