@@ -36,10 +36,10 @@
   `git diff --stat` over `app/`, `tests/`, `migrations/`, `openspec/specs/`,
   `.github/`, `docker/`, `ops/` is empty — no application code, current specs,
   credentials or deployment artifacts changed.
-- **H2 owner review: PENDING.** ADR 0002 proposes `GO WITH DEPENDENCIES`
-  (prerequisite: the tool-capable `llm-provider` contract extension as its own
-  platform change). The change archives only after the owner accepts H2, per the
-  workflow follow-up below.
+- **H2 owner review: ACCEPTED.** The owner approved `GO WITH DEPENDENCIES` on
+  2026-12-20 (prerequisite: the tool-capable `llm-provider` contract extension as
+  its own platform change). All tracked tasks are complete; the change is ready to
+  archive per the workflow follow-up below.
 
 ## Workflow follow-up
 

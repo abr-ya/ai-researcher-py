@@ -1,6 +1,6 @@
 # Architecture and Movie Research: Coordination Plan
 
-**Status:** Proposed; no branch, worktree, OpenSpec change, or implementation is created by this plan. The audit step (2) was executed as `research-004-movie-research-architecture-audit` (2026-12-20): see [audit.md](audit.md) and [ADR 0002](../adr/0002-movie-research-integration.md), which proposes H2 `GO WITH DEPENDENCIES` pending owner review.
+**Status:** Proposed; no branch, worktree, OpenSpec change, or implementation is created by this plan. The audit step (2) was executed as `research-004-movie-research-architecture-audit` (2026-12-20): see [audit.md](audit.md) and [ADR 0002](../adr/0002-movie-research-integration.md), whose H2 `GO WITH DEPENDENCIES` was accepted by the owner on 2026-12-20.
 
 **Prepared:** 2026-12-19
 

@@ -2,8 +2,8 @@
 
 Change: `research-004-movie-research-architecture-audit` · Layer: docs (inspection only).
 
-**H2 status:** proposed `GO WITH DEPENDENCIES` in
-[ADR 0002](../adr/0002-movie-research-integration.md) — **pending owner review**.
+**H2 status:** `GO WITH DEPENDENCIES`, accepted by the owner on 2026-12-20 —
+[ADR 0002](../adr/0002-movie-research-integration.md).
 Test results: ruff **PASS**, pytest **384 PASS**, OpenAPI **PASS** at tested SHA
 `083eaf1` (§7).
 

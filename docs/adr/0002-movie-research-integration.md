@@ -1,6 +1,6 @@
 # ADR 0002 — CAP-001 Movie Research integration: separate route, tool-capable provider extension
 
-- Status: **Proposed** — H2 pending owner review
+- Status: **Accepted** — H2 `GO WITH DEPENDENCIES` approved by the owner on 2026-12-20
 - Date: 2026-12-20
 - Change: `research-004-movie-research-architecture-audit`
 - Evidence: [`../architecture/audit.md`](../architecture/audit.md) (base SHA
