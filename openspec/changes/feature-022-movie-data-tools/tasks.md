@@ -12,8 +12,8 @@
 
 ## 3. Details and similar-film operations
 
-- [ ] 3.1 Implement `get_movie_details` with appended credits and optional facts; verify mocked-transport tests for director extraction, explicit zero versus unknown, missing credits, invalid ID, missing film, and malformed identity fields.
-- [ ] 3.2 Implement `get_similar_movies` with the first-page ten-item bound; verify mocked-transport tests for ordered suggestions, empty and partial results, invalid ID, and malformed items without fabricated explanations.
+- [x] 3.1 Implement `get_movie_details` with appended credits and optional facts; verify mocked-transport tests for director extraction, explicit zero versus unknown, missing credits, invalid ID, missing film, and malformed identity fields.
+- [x] 3.2 Implement `get_similar_movies` with the first-page ten-item bound; verify mocked-transport tests for ordered suggestions, empty and partial results, invalid ID, and malformed items without fabricated explanations.
 
 ## 4. Integration verification
 

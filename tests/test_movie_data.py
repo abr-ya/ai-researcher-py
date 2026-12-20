@@ -16,6 +16,7 @@ from app.services.movie_data import (
     MovieDataError,
     MovieDataErrorCategory,
     MovieDataService,
+    MovieDetails,
     MovieSummary,
     create_movie_data_service,
 )
@@ -115,6 +116,45 @@ def _failure(handler) -> MovieDataError:
     finally:
         service.close()
     raise AssertionError("the search was expected to fail")
+
+
+def _details_failure(handler) -> MovieDataError:
+    """The failure of one details lookup over the mocked transport, client closed."""
+    service, _, http_client = _service(handler)
+    try:
+        service.get_movie_details(603)
+    except MovieDataError as error:
+        return error
+    finally:
+        service.close()
+    raise AssertionError("the details lookup was expected to fail")
+
+
+def _details_body(**overrides: object) -> dict:
+    body: dict = {
+        "id": 603,
+        "title": "The Matrix",
+        "release_date": "1999-03-31",
+        "runtime": 136,
+        "vote_average": 8.2,
+        "vote_count": 25000,
+        "overview": "A hacker…",
+        "genres": [{"id": 28, "name": "Action"}, {"id": 878, "name": "Science Fiction"}],
+        "credits": {
+            "crew": [
+                {"id": 933, "name": "Lana Wachowski", "job": "Director"},
+                {"id": 934, "name": "Lilly Wachowski", "job": "Director"},
+                {"id": 933, "name": "Lana Wachowski", "job": "Writer"},
+            ]
+        },
+    }
+    body.update(overrides)
+    return body
+
+
+def _without(body: dict, *keys: str) -> dict:
+    """One details body with the named facts unavailable."""
+    return {key: value for key, value in body.items() if key not in keys}
 
 
 # The safe boundary of every request
@@ -457,3 +497,270 @@ def test_an_item_without_a_usable_identity_is_a_safe_invalid_response(item):
     service.close()
 
     assert error.value.category is MovieDataErrorCategory.INVALID_RESPONSE
+
+# The details operation
+
+
+def test_complete_details_are_normalized_with_their_directors():
+    service, calls, http_client = _service(
+        lambda request: _json_response(_details_body())
+    )
+
+    details = service.get_movie_details(603)
+    service.close()
+
+    assert details == MovieDetails(
+        movie_id=603,
+        title="The Matrix",
+        release_date="1999-03-31",
+        runtime=136,
+        rating=8.2,
+        vote_count=25000,
+        overview="A hacker…",
+        genres=("Action", "Science Fiction"),
+        directors=("Lana Wachowski", "Lilly Wachowski"),
+    )
+    assert len(calls) == 1
+    assert calls[0].url.path == "/3/movie/603"
+    assert dict(calls[0].url.params) == {"append_to_response": "credits"}
+
+
+def test_partial_details_keep_facts_unknown_and_directors_empty():
+    service, _, http_client = _service(
+        lambda request: _json_response(
+            _without(
+                _details_body(),
+                "release_date",
+                "runtime",
+                "vote_average",
+                "vote_count",
+                "overview",
+                "genres",
+                "credits",
+            )
+        )
+    )
+
+    details = service.get_movie_details(603)
+    service.close()
+
+    assert details.movie_id == 603
+    assert details.title == "The Matrix"
+    assert details.release_date is None
+    assert details.runtime is None
+    assert details.rating is None
+    assert details.vote_count is None
+    assert details.overview is None
+    assert details.genres == ()
+    assert details.directors == ()
+
+
+def test_credits_without_a_director_credit_leave_the_list_empty():
+    service, _, http_client = _service(
+        lambda request: _json_response(
+            _details_body(
+                credits={"crew": [{"id": 933, "name": "Lana Wachowski", "job": "Writer"}]}
+            )
+        )
+    )
+
+    details = service.get_movie_details(603)
+    service.close()
+
+    assert details.directors == ()
+
+
+def test_an_explicit_zero_stays_zero_rather_than_unknown():
+    service, _, http_client = _service(
+        lambda request: _json_response(
+            _details_body(runtime=0, vote_average=0.0, vote_count=0)
+        )
+    )
+
+    details = service.get_movie_details(603)
+    service.close()
+
+    assert details.runtime == 0
+    assert details.rating == 0.0
+    assert details.vote_count == 0
+
+
+def test_optional_facts_of_an_unusable_type_stay_unknown():
+    service, _, http_client = _service(
+        lambda request: _json_response(
+            _details_body(runtime="136", vote_average="8.2", vote_count=25000.5)
+        )
+    )
+
+    details = service.get_movie_details(603)
+    service.close()
+
+    assert details.runtime is None
+    assert details.rating is None
+    assert details.vote_count is None
+
+
+@pytest.mark.parametrize("movie_id", [0, -1, "603", None, True])
+def test_an_invalid_movie_identifier_for_details_is_rejected_before_network_io(movie_id):
+    service, calls, http_client = _service(
+        lambda request: _json_response(_details_body())
+    )
+
+    with pytest.raises(MovieDataError) as error:
+        service.get_movie_details(movie_id)
+    service.close()
+
+    assert error.value.category is MovieDataErrorCategory.INVALID_INPUT
+    assert calls == []
+
+
+def test_a_missing_film_is_a_safe_not_found_failure():
+    error = _details_failure(
+        lambda request: _json_response({"error": UPSTREAM_SECRET}, 404)
+    )
+
+    assert error.category is MovieDataErrorCategory.NOT_FOUND
+
+
+def test_a_details_failure_is_tried_exactly_once():
+    service, calls, http_client = _service(
+        lambda request: _json_response({"error": UPSTREAM_SECRET}, 429)
+    )
+
+    with pytest.raises(MovieDataError) as error:
+        service.get_movie_details(603)
+    service.close()
+
+    assert error.value.category is MovieDataErrorCategory.RATE_LIMIT
+    assert len(calls) == 1
+
+
+@pytest.mark.parametrize(
+    "body",
+    [
+        "not-a-dict",
+        _without(_details_body(), "id"),
+        _details_body(id=0),
+        _details_body(title="   "),
+    ],
+)
+def test_details_without_a_usable_identity_are_a_safe_invalid_response(body):
+    error = _details_failure(lambda request: _json_response(body))
+
+    assert error.category is MovieDataErrorCategory.INVALID_RESPONSE
+
+
+@pytest.mark.parametrize(
+    "body",
+    [
+        _details_body(genres="not-a-list"),
+        _details_body(genres=["not-a-dict"]),
+        _details_body(genres=[{"id": 28}]),
+    ],
+)
+def test_a_corrupt_genres_collection_is_a_safe_invalid_response(body):
+    error = _details_failure(lambda request: _json_response(body))
+
+    assert error.category is MovieDataErrorCategory.INVALID_RESPONSE
+
+
+@pytest.mark.parametrize(
+    "credits",
+    [
+        "not-a-dict",
+        {"crew": "not-a-list"},
+        {"crew": ["not-a-dict"]},
+        {"crew": [{"id": 933, "job": "Director"}]},
+    ],
+)
+def test_corrupt_credits_are_a_safe_invalid_response(credits):
+    error = _details_failure(
+        lambda request: _json_response(_details_body(credits=credits))
+    )
+
+    assert error.category is MovieDataErrorCategory.INVALID_RESPONSE
+
+
+# The similar-film operation
+
+
+def test_similar_candidates_are_returned_in_provider_order():
+    service, calls, http_client = _service(
+        lambda request: _json_response(
+            _search_body(
+                _item(11, "Star Wars", release_date="1977-05-25"),
+                _item(603, "The Matrix", overview="A hacker…"),
+                _item(68718, "Inception"),
+            )
+        )
+    )
+
+    summaries = service.get_similar_movies(603)
+    service.close()
+
+    assert summaries == [
+        MovieSummary(movie_id=11, title="Star Wars", release_date="1977-05-25"),
+        MovieSummary(movie_id=603, title="The Matrix", overview="A hacker…"),
+        MovieSummary(movie_id=68718, title="Inception"),
+    ]
+    assert len(calls) == 1
+    assert calls[0].url.path == "/3/movie/603/similar"
+    assert dict(calls[0].url.params) == {"page": "1"}
+
+
+def test_no_similar_candidates_returns_an_empty_collection():
+    service, _, http_client = _service(lambda request: _json_response(_search_body()))
+
+    summaries = service.get_similar_movies(603)
+    service.close()
+
+    assert summaries == []
+
+
+def test_similar_candidates_are_capped_at_ten_in_provider_order():
+    items = [_item(index, f"Film {index}") for index in range(1, 13)]
+    service, _, http_client = _service(lambda request: _json_response(_search_body(*items)))
+
+    summaries = service.get_similar_movies(603)
+    service.close()
+
+    assert [summary.movie_id for summary in summaries] == list(range(1, 11))
+
+
+@pytest.mark.parametrize("movie_id", [0, -1, "603", None, True])
+def test_an_invalid_movie_identifier_for_similar_is_rejected_before_network_io(movie_id):
+    service, calls, http_client = _service(
+        lambda request: _json_response(_search_body(_item(603, "The Matrix")))
+    )
+
+    with pytest.raises(MovieDataError) as error:
+        service.get_similar_movies(movie_id)
+    service.close()
+
+    assert error.value.category is MovieDataErrorCategory.INVALID_INPUT
+    assert calls == []
+
+
+def test_a_corrupt_similar_item_is_a_safe_invalid_response():
+    service, _, http_client = _service(
+        lambda request: _json_response(_search_body(_item(603, "The Matrix"), "not-a-dict"))
+    )
+
+    with pytest.raises(MovieDataError) as error:
+        service.get_similar_movies(603)
+    service.close()
+
+    assert error.value.category is MovieDataErrorCategory.INVALID_RESPONSE
+
+
+def test_a_similar_failure_is_tried_exactly_once():
+    service, calls, http_client = _service(
+        lambda request: _json_response({"error": UPSTREAM_SECRET}, 500)
+    )
+
+    with pytest.raises(MovieDataError) as error:
+        service.get_similar_movies(603)
+    service.close()
+
+    assert error.value.category is MovieDataErrorCategory.UNAVAILABLE
+    assert len(calls) == 1
