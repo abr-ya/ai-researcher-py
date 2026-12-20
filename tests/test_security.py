@@ -17,6 +17,7 @@ from app.main import create_app
 
 CONFIGURED_KEY = "key-of-the-test"
 RESEARCH_PATH = "/api/v1/research"
+MOVIE_PATH = "/api/v1/movie-research"
 UNREACHABLE_URL = "postgresql+psycopg://user:password@127.0.0.1:1/database"
 
 
@@ -91,11 +92,13 @@ def test_an_empty_header_is_rejected(secured_api):
         ("post", RESEARCH_PATH),
         ("get", f"{RESEARCH_PATH}/{uuid.uuid4()}"),
         ("delete", f"{RESEARCH_PATH}/{uuid.uuid4()}"),
+        ("post", MOVIE_PATH),
     ],
 )
 def test_every_versioned_endpoint_needs_the_key(secured_api, method, path):
     if method == "post":
-        response = secured_api.post(path, json={"title": "a", "task": "b"})
+        payload = {"title": "The Matrix"} if path == MOVIE_PATH else {"title": "a", "task": "b"}
+        response = secured_api.post(path, json=payload)
     else:
         response = getattr(secured_api, method)(path)
 
