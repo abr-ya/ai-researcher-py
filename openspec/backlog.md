@@ -81,7 +81,7 @@ one OpenSpec change and one branch.
 | `feature-007-cross-cutting-test-suite` | Done | Test suite covering the full matrix — health, Research CRUD, validation and security — against an isolated test database | `openspec/changes/archive/2026-12-12-feature-007-cross-cutting-test-suite/`, `docs/MVP_0.1.md` §11 |
 | `feature-008-docker-image` | Done | Reproducible `docker/Dockerfile` built from the lockfile, non-root user, clean shutdown, plus `docker-compose.yml` | `openspec/changes/archive/2026-12-12-feature-008-docker-image/`, `docs/MVP_0.1.md` §12 |
 | `feature-009-ci-github-actions` | Done | GitHub Actions workflow: install Python, install uv, sync from the lockfile, run Ruff and pytest | `openspec/changes/archive/2026-12-12-feature-009-ci-github-actions/`, `docs/MVP_0.1.md` §14 |
-| `feature-010-llm-provider-contract` | In Progress | Define a synchronous provider-neutral generation contract, safe result and failure types, and a deterministic offline fake; no public AI endpoint or real adapter | `openspec/changes/feature-010-llm-provider-contract/`, `docs/MVP_0.2_BACKLOG.md` §0.2.2 |
+| `feature-010-llm-provider-contract` | Done | Define a synchronous provider-neutral generation contract, safe result and failure types, and a deterministic offline fake; no public AI endpoint or real adapter | `openspec/changes/archive/2026-12-20-feature-010-llm-provider-contract/`, `docs/MVP_0.2_BACKLOG.md` §0.2.2 |
 
 Row template:
 
