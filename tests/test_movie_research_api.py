@@ -32,8 +32,10 @@ from app.services.movie_data import (
     MovieDataService,
 )
 from app.services.movie_tool_execution import (
+    MovieExecutionUsage,
     MovieToolExecutionResult,
     MovieToolExecutionService,
+    MovieTraceEvent,
 )
 
 MOVIE_PATH = "/api/v1/movie-research"
@@ -688,7 +690,26 @@ class _TrackingExecutionService:
 
     def execute(self, question: str) -> MovieToolExecutionResult:
         self.executed.append(question)
-        return MovieToolExecutionResult(text=FINAL_TEXT, sources=())
+        return MovieToolExecutionResult(
+            text=FINAL_TEXT,
+            sources=(),
+            trace=(
+                MovieTraceEvent(sequence=1, kind="request", outcome="started", duration_ms=None),
+                MovieTraceEvent(
+                    sequence=2, kind="model", outcome="completed", duration_ms=3
+                ),
+                MovieTraceEvent(
+                    sequence=3, kind="completion", outcome="completed", duration_ms=4
+                ),
+            ),
+            usage=MovieExecutionUsage(
+                duration_ms=4,
+                model_calls=1,
+                tool_calls=0,
+                input_tokens=None,
+                output_tokens=None,
+            ),
+        )
 
     def close(self) -> None:
         self.closed = True

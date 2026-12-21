@@ -10,14 +10,25 @@ verified result travels back to the model under the same call identifier, and
 the loop ends with the final text plus the sources — one entry per movie the
 executed tools actually returned, built programmatically so no invented film
 can enter them.
+
+Every execution also records its own safe observations: one event for the
+request, each started model generation and each approved movie-tool call, and
+a completion or failure event, together with the attempt counts and the
+provider-reported token totals. The observations hold only fixed event
+vocabularies, counts and measured milliseconds — never a prompt, a raw
+argument, a tool result, an upstream body or a credential. A failed execution
+keeps them in one bounded server-side diagnostic record before the existing
+categorized error propagates unchanged.
 """
 
 import json
+import logging
+from collections.abc import Callable
 from dataclasses import dataclass
 from enum import Enum
 from time import monotonic
 from types import TracebackType
-from typing import Self
+from typing import Self, TypeVar
 
 from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_validator, model_validator
 
@@ -34,6 +45,7 @@ from app.core.llm import (
 )
 from app.core.llm_polza import create_llm_provider
 from app.services.movie_data import (
+    MovieDataError,
     MovieDataService,
     MovieDetails,
     MovieSummary,
@@ -107,6 +119,17 @@ _TOOL_NAMES = frozenset(
     {SEARCH_MOVIES_TOOL_NAME, GET_MOVIE_DETAILS_TOOL_NAME, GET_SIMILAR_MOVIES_TOOL_NAME}
 )
 
+REQUEST_KIND = "request"
+MODEL_KIND = "model"
+TOOL_KIND = "tool"
+COMPLETION_KIND = "completion"
+STARTED_OUTCOME = "started"
+COMPLETED_OUTCOME = "completed"
+FAILED_OUTCOME = "failed"
+
+_T = TypeVar("_T")
+_LOGGER = logging.getLogger(__name__)
+
 
 class MovieToolExecutionErrorCategory(Enum):
     """The stable categories an execution failure is normalized into."""
@@ -148,11 +171,50 @@ class MovieToolSource:
 
 
 @dataclass(frozen=True, slots=True)
+class MovieTraceEvent:
+    """One safe observation of the bounded execution, in observation order.
+
+    ``sequence`` is the stable one-based position inside one execution.
+    ``duration_ms`` is ``None`` for the request start and measured
+    nonnegative milliseconds for every ended operation. ``tool_name`` appears
+    only on approved movie-tool events. Nothing else — no prompt, raw
+    argument, tool result, movie fact, provider call ID or chain-of-thought —
+    ever enters an event.
+    """
+
+    sequence: int
+    kind: str
+    outcome: str
+    duration_ms: int | None
+    tool_name: str | None = None
+
+
+@dataclass(frozen=True, slots=True)
+class MovieExecutionUsage:
+    """The observed attempts and provider-reported token totals of one execution.
+
+    ``model_calls`` and ``tool_calls`` count started external attempts, not
+    only successful ones. ``input_tokens`` and ``output_tokens`` sum the
+    completed generations' reported counts independently and are ``None``
+    when any completed generation omits or invalidates its count; an observed
+    zero stays zero, and a failed call is never assigned an invented value.
+    """
+
+    duration_ms: int
+    model_calls: int
+    tool_calls: int
+    input_tokens: int | None
+    output_tokens: int | None
+
+
+@dataclass(frozen=True, slots=True)
 class MovieToolExecutionResult:
-    """The final model text plus the sources of every observed movie fact."""
+    """The final model text, its sources and the safe observations of one execution."""
 
     text: str
-    sources: tuple[MovieToolSource, ...] = ()
+    sources: tuple[MovieToolSource, ...]
+    trace: tuple[MovieTraceEvent, ...]
+    usage: MovieExecutionUsage
 
 
 class _MovieSearchArguments(BaseModel):
@@ -188,6 +250,118 @@ class _MovieIdArguments(BaseModel):
     movie_id: int = Field(ge=1)
 
 
+class _ExecutionRecorder:
+    """The request-local collector of one execution's safe observations.
+
+    The recorder is owned by a single ``execute`` call, so its counters
+    describe exactly the operations that call started: a model attempt is
+    counted immediately before each provider call, and a tool attempt only
+    when an approved call is about to start. Every stored value is a fixed
+    event vocabulary, a nonnegative count or measured milliseconds — a
+    prompt, raw argument, tool result, upstream body, provider call ID or
+    credential can never enter it.
+    """
+
+    def __init__(self) -> None:
+        self._started_at = monotonic()
+        self._operation_started_at = self._started_at
+        self._finished_at: float | None = None
+        self._events: list[MovieTraceEvent] = []
+        self._model_calls = 0
+        self._tool_calls = 0
+        self._input_tokens: int | None = 0
+        self._output_tokens: int | None = 0
+        self._add(REQUEST_KIND, STARTED_OUTCOME, None, None)
+
+    @property
+    def started_at(self) -> float:
+        return self._started_at
+
+    @property
+    def events(self) -> tuple[MovieTraceEvent, ...]:
+        return tuple(self._events)
+
+    def model_call_started(self) -> None:
+        self._model_calls += 1
+        self._operation_started_at = monotonic()
+
+    def model_call_completed(self, result: object) -> None:
+        self._absorb_tokens(result)
+        self._add(MODEL_KIND, COMPLETED_OUTCOME, self._operation_ms(), None)
+
+    def model_call_failed(self) -> None:
+        self._add(MODEL_KIND, FAILED_OUTCOME, self._operation_ms(), None)
+
+    def tool_call_started(self) -> None:
+        self._tool_calls += 1
+        self._operation_started_at = monotonic()
+
+    def tool_call_completed(self, tool_name: str) -> None:
+        self._add(TOOL_KIND, COMPLETED_OUTCOME, self._operation_ms(), tool_name)
+
+    def tool_call_failed(self, tool_name: str) -> None:
+        self._add(TOOL_KIND, FAILED_OUTCOME, self._operation_ms(), tool_name)
+
+    def completed(self) -> None:
+        self._finished_at = monotonic()
+        self._add(COMPLETION_KIND, COMPLETED_OUTCOME, self._total_ms(), None)
+
+    def failed(self) -> None:
+        self._finished_at = monotonic()
+        self._add(COMPLETION_KIND, FAILED_OUTCOME, self._total_ms(), None)
+
+    def usage(self) -> MovieExecutionUsage:
+        return MovieExecutionUsage(
+            duration_ms=self._total_ms(),
+            model_calls=self._model_calls,
+            tool_calls=self._tool_calls,
+            input_tokens=self._input_tokens,
+            output_tokens=self._output_tokens,
+        )
+
+    def diagnostics(self, outcome: str) -> dict[str, object]:
+        """Build the one bounded safe record of a failed execution."""
+        return {
+            "outcome": outcome,
+            "events": [_event_payload(event) for event in self._events],
+            "usage": {
+                "duration_ms": self._total_ms(),
+                "model_calls": self._model_calls,
+                "tool_calls": self._tool_calls,
+                "input_tokens": self._input_tokens,
+                "output_tokens": self._output_tokens,
+                "complete": False,
+            },
+        }
+
+    def _absorb_tokens(self, result: object) -> None:
+        usage = getattr(result, "usage", None)
+        self._input_tokens = _merged_total(
+            self._input_tokens, _reported_tokens(getattr(usage, "input_tokens", None))
+        )
+        self._output_tokens = _merged_total(
+            self._output_tokens, _reported_tokens(getattr(usage, "output_tokens", None))
+        )
+
+    def _operation_ms(self) -> int:
+        return _milliseconds(monotonic() - self._operation_started_at)
+
+    def _total_ms(self) -> int:
+        finished = self._finished_at if self._finished_at is not None else monotonic()
+        return _milliseconds(finished - self._started_at)
+
+    def _add(
+        self,
+        kind: str,
+        outcome: str,
+        duration_ms: int | None,
+        tool_name: str | None,
+    ) -> None:
+        self._events.append(
+            MovieTraceEvent(len(self._events) + 1, kind, outcome, duration_ms, tool_name)
+        )
+
+
 class MovieToolExecutionService:
     """Runs the bounded, server-controlled loop of model tool calls."""
 
@@ -219,10 +393,24 @@ class MovieToolExecutionService:
         call, its validation and execution, then the correlated continuation —
         until the model returns usable final text or a budget is exhausted.
         Every budget check happens before the external call it guards, so an
-        exhausted request never starts a call it cannot finish.
+        exhausted request never starts a call it cannot finish. The request's
+        safe observations travel back with the result; a failure keeps them in
+        one bounded server-side diagnostic record before the existing
+        categorized error propagates unchanged.
         """
         cleaned_question = _clean_question(question)
-        deadline = monotonic() + EXECUTION_DEADLINE_SECONDS
+        recorder = _ExecutionRecorder()
+        try:
+            return self._run(cleaned_question, recorder)
+        except (MovieToolExecutionError, LLMProviderError, MovieDataError) as error:
+            recorder.failed()
+            _log_failure(recorder.diagnostics(_failure_outcome(error)))
+            raise
+
+    def _run(
+        self, question: str, recorder: _ExecutionRecorder
+    ) -> MovieToolExecutionResult:
+        deadline = recorder.started_at + EXECUTION_DEADLINE_SECONDS
         generations = 0
         executed_calls = 0
         sources: list[MovieToolSource] = []
@@ -232,13 +420,24 @@ class MovieToolExecutionService:
                 raise MovieToolExecutionError(MovieToolExecutionErrorCategory.LIMIT_REACHED)
             if deadline - monotonic() < MAX_LLM_TIMEOUT_SECONDS:
                 raise MovieToolExecutionError(MovieToolExecutionErrorCategory.LIMIT_REACHED)
-            response = self._provider.generate(
-                self._request(cleaned_question, continuation=tuple(continuation))
-            )
+            recorder.model_call_started()
+            try:
+                response = self._provider.generate(
+                    self._request(question, continuation=tuple(continuation))
+                )
+            except LLMProviderError:
+                recorder.model_call_failed()
+                raise
             generations += 1
+            recorder.model_call_completed(response)
             if not response.tool_calls:
+                text = _usable_text(response.content)
+                recorder.completed()
                 return MovieToolExecutionResult(
-                    text=_usable_text(response.content), sources=tuple(sources)
+                    text=text,
+                    sources=tuple(sources),
+                    trace=recorder.events,
+                    usage=recorder.usage(),
                 )
             if len(response.tool_calls) > 1:
                 raise MovieToolExecutionError(MovieToolExecutionErrorCategory.LIMIT_REACHED)
@@ -247,7 +446,7 @@ class MovieToolExecutionService:
             call = response.tool_calls[0]
             if deadline - monotonic() < MAX_TMDB_TIMEOUT_SECONDS:
                 raise MovieToolExecutionError(MovieToolExecutionErrorCategory.LIMIT_REACHED)
-            payload, call_sources = self._execute_call(call)
+            payload, call_sources = self._execute_call(call, recorder)
             executed_calls += 1
             sources.extend(call_sources)
             continuation.append(
@@ -256,24 +455,34 @@ class MovieToolExecutionService:
             continuation.append(LLMToolResult(call_id=call.call_id, content=payload))
 
     def _execute_call(
-        self, call: LLMToolCall
+        self, call: LLMToolCall, recorder: _ExecutionRecorder
     ) -> tuple[str, tuple[MovieToolSource, ...]]:
         """Validate one selected call and execute it against movie data.
 
         The tool name, the raw argument size and the strict JSON object are
         checked before any TMDB request; an unsupported name or a schema
-        failure is a safe ``invalid_tool_call`` with no movie-data call.
+        failure is a safe ``invalid_tool_call`` with no movie-data call and
+        no counted tool attempt. Only an approved call about to start is
+        counted and timed.
         """
         arguments = _parse_json_arguments(call)
         if call.name == SEARCH_MOVIES_TOOL_NAME:
             parsed = _validate_arguments(_MovieSearchArguments, arguments)
-            results = self._movie_data.search_movies(parsed.title, parsed.year)
+            results = self._run_tool(
+                recorder,
+                SEARCH_MOVIES_TOOL_NAME,
+                lambda: self._movie_data.search_movies(parsed.title, parsed.year),
+            )
             return _serialize_summaries(results), _summary_sources(
                 SEARCH_MOVIES_TOOL_NAME, results
             )
         if call.name == GET_MOVIE_DETAILS_TOOL_NAME:
             parsed = _validate_arguments(_MovieIdArguments, arguments)
-            details = self._movie_data.get_movie_details(parsed.movie_id)
+            details = self._run_tool(
+                recorder,
+                GET_MOVIE_DETAILS_TOOL_NAME,
+                lambda: self._movie_data.get_movie_details(parsed.movie_id),
+            )
             return _serialize_details(details), (
                 MovieToolSource(
                     GET_MOVIE_DETAILS_TOOL_NAME,
@@ -284,11 +493,31 @@ class MovieToolExecutionService:
             )
         if call.name == GET_SIMILAR_MOVIES_TOOL_NAME:
             parsed = _validate_arguments(_MovieIdArguments, arguments)
-            similar = self._movie_data.get_similar_movies(parsed.movie_id)
+            similar = self._run_tool(
+                recorder,
+                GET_SIMILAR_MOVIES_TOOL_NAME,
+                lambda: self._movie_data.get_similar_movies(parsed.movie_id),
+            )
             return _serialize_summaries(similar), _summary_sources(
                 GET_SIMILAR_MOVIES_TOOL_NAME, similar
             )
         raise MovieToolExecutionError(MovieToolExecutionErrorCategory.INVALID_TOOL_CALL)
+
+    def _run_tool(
+        self,
+        recorder: _ExecutionRecorder,
+        tool_name: str,
+        operation: Callable[[], _T],
+    ) -> _T:
+        """Run one approved movie-tool operation inside the recorder's timing."""
+        recorder.tool_call_started()
+        try:
+            result = operation()
+        except MovieDataError:
+            recorder.tool_call_failed(tool_name)
+            raise
+        recorder.tool_call_completed(tool_name)
+        return result
 
     def _request(
         self,
@@ -372,6 +601,59 @@ def _close_quietly(resource: object) -> None:
         close()
     except Exception:
         pass
+
+
+def _failure_outcome(
+    error: MovieToolExecutionError | LLMProviderError | MovieDataError,
+) -> str:
+    """Return the fixed safe outcome of one failed execution.
+
+    Every failure this execution can raise carries a stable category whose
+    value is published vocabulary — the outcome never contains an upstream
+    body, an exception message or a credential.
+    """
+    return error.category.value
+
+
+def _log_failure(record: dict[str, object]) -> None:
+    """Emit the one bounded diagnostic record of a failed execution."""
+    _LOGGER.warning(
+        "movie tool execution failed: %s", json.dumps(record, separators=(",", ":"))
+    )
+
+
+def _event_payload(event: MovieTraceEvent) -> dict[str, object]:
+    """Project one trace event onto its safe wire/log shape."""
+    return {
+        "sequence": event.sequence,
+        "kind": event.kind,
+        "outcome": event.outcome,
+        "duration_ms": event.duration_ms,
+        "tool_name": event.tool_name,
+    }
+
+
+def _reported_tokens(value: object) -> int | None:
+    """Return one reported token count, or ``None`` when it is not a valid count.
+
+    A negative, boolean or non-integer count is treated as unknown — the
+    provider did not report a usable number — and never as zero.
+    """
+    if isinstance(value, bool) or not isinstance(value, int) or value < 0:
+        return None
+    return value
+
+
+def _merged_total(total: int | None, count: int | None) -> int | None:
+    """Sum one reported count into a total that is ``None`` once unknown."""
+    if total is None or count is None:
+        return None
+    return total + count
+
+
+def _milliseconds(seconds: float) -> int:
+    """Return measured elapsed milliseconds, never negative."""
+    return max(0, int(seconds * 1000))
 
 
 def _clean_question(question: object) -> str:
