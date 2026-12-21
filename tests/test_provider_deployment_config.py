@@ -6,6 +6,7 @@ themselves: explicit pass-through with disabled defaults, fail-closed validation
 enabled provider's credential, and a service that still starts with no provider at all.
 """
 
+import re
 from pathlib import Path
 
 import pytest
@@ -101,3 +102,21 @@ def test_the_application_starts_with_every_provider_disabled():
     assert Settings().tmdb_enabled is False
     assert response.status_code == 200
     assert response.json() == {"status": "ok"}
+
+
+@pytest.mark.parametrize("path", COMPOSE_FILES)
+def test_both_deployments_allow_an_in_flight_movie_query_to_finish(path):
+    document = yaml.safe_load(path.read_text(encoding="utf-8"))
+    assert document["services"]["api"]["stop_grace_period"] == "60s"
+
+
+def test_proxy_keeps_a_longer_finite_deadline_only_for_movie_query():
+    config = (ROOT / "ops/nginx/ai-researcher.conf").read_text(encoding="utf-8")
+    query = re.search(r"location = /api/v1/movie-research/query \{([^}]*)\}", config)
+    fallback = re.search(r"location / \{([^}]*)\}", config)
+
+    assert query is not None
+    assert fallback is not None
+    assert "proxy_read_timeout 90s;" in query.group(1)
+    assert "proxy_read_timeout 30s;" in fallback.group(1)
+    assert "proxy_connect_timeout 5s;" in query.group(1)
