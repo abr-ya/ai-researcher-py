@@ -28,6 +28,15 @@ Start the React/TypeScript/Vite module with deterministic mocked API responses, 
 
 Never put the backend key in `VITE_*`, `import.meta.env`, React source, static config, a build argument that is embedded into assets, or a request sent by the browser. Before any hosted release, inspect the built assets and browser Network traffic for the key, and test that the gateway strips a browser-supplied `X-API-Key` before injecting its own. The UI can render `answer` and `sources` now; trace, usage and cost are absent until M5 releases them.
 
+### First implementation slice: local client only
+
+Promote DMO-001–004 as one client-sized OpenSpec change when this work is selected. It may be developed while v0.1 M5–M6 remain open, subject to the repository's one-active-change rule. Its deliverable is a reproducible local browser module and a development-only integration path, not a hosted demo. Keep the browser's API URL relative so the same client can later sit behind a reviewed same-origin gateway; the exact public gateway route is decided in that later change.
+
+1. Freeze fixtures from the current `POST /api/v1/movie-research/query` contract: a valid `{"query": ...}` request, `answer` with ordered `sources`, an empty-source answer, validation failure and safe service failure. Check deployed OpenAPI before a real integration call. Do not treat trace, usage or cost as existing response fields.
+2. Create the React/TypeScript/Vite module with a locked dependency tree and local scripts for development, test and build. Implement a question form, pending state, answer, sources, empty-source state and safe error display against deterministic fixtures. Render model text as text rather than raw HTML; derive film links only from returned positive movie IDs.
+3. Add a loopback-only, server-side development proxy for the approved Q&A method and path. The browser sends no backend credential; the proxy rejects other paths and methods, strips any browser-supplied `X-API-Key`, and injects a development key from a git-ignored server-side environment file. Bound the forwarded request and use an approved budget for paid calls. The production gateway must be designed separately.
+4. Verify the local page, component states, production build and one controlled integration call. Inspect generated assets and browser Network traffic for credentials; record the tested API SHA/digest, URL, date and redacted responses. Mock-only checks validate the UI states but do not complete DMO-004.
+
 ## Proposed scope
 
 - React, TypeScript and Vite browser module in this repository, with a question form, loading, empty and error states, grounded answer, film cards and sources. Add expandable observable trace and usage when the M5 contract is released. Display unknown cost or tokens as unknown, never zero.
@@ -49,20 +58,21 @@ Never put the backend key in `VITE_*`, `import.meta.env`, React source, static c
 1. For the local client change, use the already released `answer`/`sources` Q&A contract and complete its integration check above. Finish M5–M6 and v0.1 final acceptance before the hosted demo release or invited-tester access.
 2. Specify how the existing Nginx serves versioned UI assets and routes requests to the protected gateway on the shared VPS; update the [deployment runbook](../ci-cd/deployment.md). Review credential storage, header stripping, Origin/CSRF checks, coordinated rollback and bypass tests.
 3. Specify quota ownership and atomic enforcement, a defensible paid-usage ceiling, and safe `429` behavior.
-4. Split client, gateway/security and rollout into change-sized OpenSpec proposals. Local client work may be promoted while M5–M6 proceed, under the one-active-change rule; gateway and rollout proposals retain the release gates above. Use the next unused repository `feature-` or `ops-` ID. `DMO-xxx` labels below are planning tasks, not OpenSpec IDs.
+4. Split local client (DMO-001–004), gateway/security (DMO-005–006) and rollout (DMO-007–009) into change-sized OpenSpec proposals. The local client may be promoted while M5–M6 proceed, under the one-active-change rule; gateway and rollout proposals retain the release gates above. Use the next unused repository `feature-` or `ops-` ID. `DMO-xxx` labels below are planning tasks, not OpenSpec IDs.
 
 ## Proposed backlog
 
 | ID | Outcome | Acceptance |
 |---|---|---|
-| DMO-001 | Finalize client integration contract | Deployed OpenAPI, API contract and redacted HTTPS examples agree on today's `answer`/`sources` fields, auth and errors; M5 fields are treated as unavailable until released. |
-| DMO-002 | Build browser module in this repository | Locked build, offline component tests and local page cover question, loading, empty and error states using mocked responses; no backend key enters source or assets. |
-| DMO-003 | Render grounded result | Answer, film cards and source links use contracted fields; missing facts and unknown usage/cost remain explicit. |
-| DMO-004 | Protect UI and gateway; add tester accounts | Nginx guards both surfaces; two accounts succeed; wrong/revoked credentials, direct-backend bypass, header injection and cross-origin POSTs fail; no key appears in the bundle or browser traffic. |
-| DMO-005 | Enforce demo limits | Per-account rate, global concurrency and paid budget gates are tested under concurrent requests; documented safe `429` responses match the spec. |
-| DMO-006 | Add independent UI build and versioned release | UI-only changes do not rebuild or redeploy the Python image; each static release records its Git SHA, switches atomically, passes smoke checks and rolls back to the prior version. The release record pairs the UI SHA with the deployed API digest. |
-| DMO-007 | Run invited-tester acceptance | HTTPS Q&A smoke, auth failure cases, grounded sources, trace/usage presentation and rollback evidence are recorded with release SHA. |
-| DMO-008 | Review answer quality against the execution budgets | Collected tester feedback on answer quality is reviewed against the v0.1 execution budgets (4 generations / 3 tool calls / 45 s per request, set in `feature-025`); if answers are too thin, raising the generation and tool-call budgets is the first lever to evaluate, as a spec delta — this evaluation is only possible once the demo UI delivers real usage. |
+| DMO-001 | Freeze the current client contract and fixtures | Deployed OpenAPI and the API contract agree on `query`, `answer`, ordered `sources`, validation and safe errors; fixtures cover success, empty sources and failures without assuming M5 fields. |
+| DMO-002 | Build the local browser module | React/TypeScript/Vite module has a locked build, offline component tests and local page covering question, pending, answer, empty-source and error states; no backend key enters source or assets. |
+| DMO-003 | Render the grounded result | Answer is rendered as text; film cards and source links use only returned IDs and fields; missing release dates and unknown usage/cost are explicit. |
+| DMO-004 | Integrate through a development-only proxy | Loopback-only proxy allowlists the Q&A request, adds the development key server-side, strips browser-supplied API-key headers and rejects other routes; controlled integration evidence and bundle/Network credential checks pass. |
+| DMO-005 | Protect hosted UI and gateway; add tester accounts | Nginx guards both surfaces; two accounts succeed; wrong/revoked credentials, direct-backend bypass, header injection and cross-origin POSTs fail; no key appears in the bundle or browser traffic. |
+| DMO-006 | Enforce hosted demo limits | Per-account rate, global concurrency and paid budget gates are tested under concurrent requests; documented safe `429` responses match the spec. |
+| DMO-007 | Add independent UI build and versioned release | UI-only changes do not rebuild or redeploy the Python image; each static release records its Git SHA, switches atomically, passes smoke checks and rolls back to the prior version. The release record pairs the UI SHA with the deployed API digest. |
+| DMO-008 | Run invited-tester acceptance | HTTPS Q&A smoke, auth failure cases, grounded sources, trace/usage presentation and rollback evidence are recorded with release SHA. |
+| DMO-009 | Review answer quality against the execution budgets | Collected tester feedback on answer quality is reviewed against the v0.1 execution budgets (4 generations / 3 tool calls / 45 s per request, set in `feature-025`); if answers are too thin, raising the generation and tool-call budgets is the first lever to evaluate, as a spec delta — this evaluation is only possible once the demo UI delivers real usage. |
 
 ## Release and operations
 
