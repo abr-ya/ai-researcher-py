@@ -4,7 +4,7 @@
 
 ### Requirement: Movie Q&A returns a grounded answer with sources
 
-On success the service SHALL answer HTTP 200 with `answer`, the final model text in the language of the question, `sources`, a flat ordered list with one entry per movie the executed tools actually returned, and the additive `trace` and `usage` fields defined below. Each source SHALL contain `tool`, a positive integer `movie_id`, a nonblank `title`, and a nullable `release_date`. No film, identifier, or link that no executed tool returned SHALL appear. The response SHALL NOT contain a `cost` field in this change.
+On success the service SHALL answer HTTP 200 with `answer`, `sources`, and the additive `trace` and `usage` fields defined below. The answer SHALL be the final model text in the language of the question. Each source SHALL carry `tool`, a positive integer `movie_id`, a nonblank `title`, and a nullable `release_date`, and no film no executed tool returned SHALL appear. The response SHALL NOT contain a `cost` field in this change.
 
 #### Scenario: Grounded answer
 - **WHEN** the bounded execution completes after successful tool calls
