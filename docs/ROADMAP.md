@@ -51,15 +51,20 @@ independent numbering and acceptance criteria.
 | Track | Current stage | Goal | Next stage |
 |---|---|---|---|
 | Platform Track | MVP 0.2 — First AI (planned; no active change yet) | Develop reusable Research and service capabilities. | MVP 0.3 — Research Engine. |
-| Product Track | CAP-001 Movie Research v0.1 (in progress) | Answer movie questions through the API using grounded TMDB data. | CAP-001 Movie Research v0.2 UI (proposed), then English Tutor MVP 0.1. |
+| Product Track | CAP-001 Movie Research v0.1 (M5–M6 remain) | Complete observable trace, usage, cost and final acceptance for the already live Movie Q&A API. | CAP-001 Movie Research v0.2 UI (local development may proceed), then English Tutor MVP 0.1. |
 
 The tracks have independent version numbers. CAP-001 need not wait for all of
-Platform MVP 0.3. The title-search contract for `POST /api/v1/movie-research` is
-implemented; the question-and-answer contract still needs its own OpenSpec delta.
+Platform MVP 0.3. Title search at `POST /api/v1/movie-research` and grounded Q&A at
+`POST /api/v1/movie-research/query` are specified, implemented and verified over production
+HTTPS; the Q&A response currently contains `answer` and `sources`. M5 trace, usage and cost
+and M6 final acceptance remain. The passed live gates are recorded in
+[`manual-009` and `manual-010`](manual-testing-backlog.md).
 The [v0.1 backlog](capabilities/cap-001-movie-research-v0.1-backlog.md) owns the API
 product's scope and tests. The proposed [v0.2 backlog](capabilities/cap-001-movie-research-v0.2-ui-backlog.md)
-owns a separate browser demo and protected gateway after v0.1 acceptance; it does
-not add a frontend to the API service or change the v0.1 definition of done.
+owns a separate browser demo and protected gateway. Local React development against the
+current Q&A contract may proceed while M5–M6 continue; hosting the UI and inviting testers
+remain gated on v0.1 acceptance and the reviewed gateway/security checks. This does not add
+a frontend to the API service or change the v0.1 definition of done.
 
 The Platform Track stages are described below.
 
@@ -265,8 +270,8 @@ All clients interact with the Research Agent through the REST API.
 | Platform | MVP 0.1 | Done — deployed at `https://31.187.73.201.sslip.io`; see [mvp-0.1-report-2026-12-13.md](mvp-0.1-report-2026-12-13.md) |
 | Platform | MVP 0.2 | Current planned stage; no active implementation change |
 | Platform | MVP 0.3–0.5 | Planned |
-| Product | CAP-001 Movie Research v0.1 | In progress; title search is implemented, question-and-answer work remains |
-| Product | CAP-001 Movie Research v0.2 UI | Proposed next stage; separate client and gateway after v0.1 release |
+| Product | CAP-001 Movie Research v0.1 | In progress; title search and Q&A are live and verified, M5–M6 remain |
+| Product | CAP-001 Movie Research v0.2 UI | Proposed next stage; local client development can start, hosted demo and gateway release follow v0.1 acceptance |
 | Product | English Tutor MVP 0.1 | Next product; detailed scope not yet planned |
 
 Current planning inputs are [MVP_0.2_BACKLOG.md](MVP_0.2_BACKLOG.md) for

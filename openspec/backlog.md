@@ -88,6 +88,7 @@ one OpenSpec change and one branch.
 | `feature-023-movie-research-search-api` | Done | Expose authorized movie title/year search at the public Movie Research route with safe errors and normalized candidates | `openspec/changes/archive/2026-12-20-feature-023-movie-research-search-api/` |
 | `feature-024-movie-llm-tool-execution` | Done | Add bounded server-controlled execution of one model-selected movie search and correlated final generation | `openspec/changes/archive/2026-12-20-feature-024-movie-llm-tool-execution/` |
 | `feature-025-movie-research-qa-api` | Done | Public movie Q&A route with model-selected tools over a bounded multi-round loop, grounded answers with sources, and agreed budgets (CAP-001 v0.1 M4, MOV-009 + MOV-010) | `openspec/changes/archive/2026-12-20-feature-025-movie-research-qa-api/` |
+| `feature-026-movie-trace-usage` | Proposed | **High priority — next CAP-001 backend change (M5, MOV-011–012).** Add safe observable execution trace and usage metrics from the same Q&A call, including known/unknown token counts and partial observations on failure; decide additive API fields in its OpenSpec proposal. Cost (MOV-013) follows after usage, then M6 acceptance. | `docs/capabilities/cap-001-movie-research-v0.1-backlog.md` §M5 |
 
 Row template:
 
@@ -129,6 +130,7 @@ A refactor must preserve the current API contracts. If it changes behavior, it i
 | `debt-001-bounded-database-calls` | Done | Every database call of a request is unbounded: with no `statement_timeout` and no transaction bound, a database that stalls at the pooler leaves the request hanging instead of answering `503` or `500` (observed on 2026-12-11: `GET /api/v1/research` unanswered after 20 s while the database was degraded) | `openspec/changes/archive/2026-12-15-debt-001-bounded-database-calls/`, `docs/api-contract.md` |
 | `debt-002-reuse-probe-engine` | Done | The readiness probe builds a fresh engine on every call, paying the dialect initialisation on each check (2.3-2.9 s against 1.3 s for a raw connection) and leaving an abandoned worker thread behind when the deadline passes | `openspec/specs/service-health/spec.md`, archived `feature-002-app-foundation` design |
 | `debt-003-shared-host-ssh-hardening` | Proposed | _medium priority._ The production host is shared with other projects and is reached from several machines. Observed baseline: `PermitRootLogin yes`, `PasswordAuthentication yes`, no `AllowUsers`, `ufw` not installed, and another project listens publicly on `*:8800`. Decide a host-wide policy (key-first login, per-account allow-list, `fail2ban`, a firewall that keeps the ports of every project on the machine reachable) and apply it without cutting the other projects off. Re-checked 2026-12-15 during `ops-003`: key login still works, `ss -tlnp` shows only this project's expected listeners (Nginx on 80/443, the container on `127.0.0.1:8000`), 443 is open and 8000 closed from the outside, and the sshd values above are unchanged — the item stays open | `docs/ci-cd/deployment.md` §1 and §4, `docs/MVP_0.1.md` §13 |
+| `debt-004-cap001-planning-sync` | In Progress | Correct stale CAP-001 roadmap/backlog status, make M5 the next backend priority, and allow local React work in parallel while preserving the UI release and API-key gates | `openspec/changes/debt-004-cap001-planning-sync/` |
 
 Row template:
 
@@ -184,10 +186,13 @@ Row template:
 MVP 0.2 has a stage plan — `docs/MVP_0.2_BACKLOG.md` — and `feature-011`
 is complete; `feature-012` is its next Platform candidate. The CAP-001
 architecture audit and `feature-021`–`025` are complete — the Q&A API (M4) is
-delivered and its live gate `manual-009` is passed. M5 (`MOV-011`–`MOV-013`:
-trace, usage, cost) is the next CAP-001 candidate. The stage plan
-holds the remaining candidate changes and their order; rows enter this backlog
-one at a time as each change is promoted. MVP 0.3 through
+delivered and its live gates `manual-009` and `manual-010` are passed. **M5 is the next
+CAP-001 backend stage:** `feature-026-movie-trace-usage` (MOV-011–012) is High priority;
+cost (MOV-013) follows after usage, then M6 final acceptance. The stage plan holds the
+remaining candidate changes and their order; rows enter this backlog one at a time as each
+change is promoted. Local React development may proceed against the existing Q&A contract
+while M5–M6 run, but UI deployment and invited testers wait for v0.1 acceptance and gateway
+security checks. MVP 0.3 through
 MVP 0.5 are described in `docs/ROADMAP.md` but are **not** broken down into changes yet.
 Do not pre-create rows for later stages.
 
