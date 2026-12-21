@@ -37,7 +37,7 @@ H1 and the accepted H2 ADR established the package and API boundaries used by th
 | M5 | MOV-011–013 | Observable trace, usage, and defensible cost. |
 | M6 | MOV-014–015 | Regression, approved release, and remote acceptance. |
 
-M1–M4 are complete, including the controlled live Q&A gate. M5–M6 remain the verification and release order. Promote one OpenSpec change at a time; the next proposed High-priority change is trace plus usage (MOV-011–012), followed by cost (MOV-013) when its pricing contract is ready.
+M1–M4 are complete, including the controlled live Q&A gate. M5–M6 remain the verification and release order. The High-priority `feature-026-movie-trace-usage` change is now active for MOV-011–012; cost (MOV-013) follows when its pricing contract is ready. Keep one OpenSpec change active at a time.
 
 ## Stage tasks and acceptance
 
