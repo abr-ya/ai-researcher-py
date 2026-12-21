@@ -510,7 +510,7 @@ def test_the_multi_round_execution_records_every_generation_and_tool_once():
 
 
 def _final_with_usage(
-    text: str = FINAL_TEXT, input_tokens: int = 7, output_tokens: int = 30
+    *, text: str = FINAL_TEXT, input_tokens: int = 7, output_tokens: int = 30
 ) -> LLMResult:
     return LLMResult(
         content=text,
@@ -571,7 +571,9 @@ def test_a_negative_reported_token_count_is_unknown_and_zero_stays_zero():
         tool_calls=(call,),
     )
     movie_data, _ = _movie_data(lambda request: httpx.Response(200, json={"results": []}))
-    service, _ = _service((invalid, _final_with_usage(0, 30)), movie_data)
+    service, _ = _service(
+        (invalid, _final_with_usage(input_tokens=0, output_tokens=30)), movie_data
+    )
 
     result = service.execute(QUESTION)
 
