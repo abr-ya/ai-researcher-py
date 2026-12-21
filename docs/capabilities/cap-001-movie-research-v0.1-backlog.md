@@ -1,31 +1,31 @@
 # CAP-001 — Movie Research v0.1: Product Backlog
 
-**Status:** Approved first Product Track MVP. M1–M3 are complete through `feature-022` and `feature-023`, and the internal model-selected tool execution slice `feature-024` is complete; the remaining M4 work is proposed.
+**Status:** Approved first Product Track MVP. M1–M4 are implemented; title search and grounded Q&A are live and verified over production HTTPS. **M5 is the next backend stage**, followed by M6 final acceptance. The v0.1 definition of done remains open.
 
 **Prepared:** 2026-12-19
 
 ## Purpose and project fit
 
-Movie Research is the approved first Product Track MVP. Its intended capability accepts a question about a film, obtains film data from TMDB, and uses an LLM to choose allowed movie tools and produce an answer grounded in returned data. A successful demonstration would be available through the REST API and Swagger or curl. The full question-and-answer capability described here is planned; only title search is public today. The internal TMDB data slice is specified in `../../openspec/specs/movie-data/`; the public title-search route is specified in `../../openspec/specs/movie-research-api/`; and the first LLM tool execution slice is complete in `../../openspec/changes/archive/2026-12-20-feature-024-movie-llm-tool-execution/` and specified by `../../openspec/specs/movie-tool-execution/`.
+Movie Research is the approved first Product Track MVP. It accepts a question about a film, obtains film data from TMDB, and uses an LLM to choose allowed movie tools and produce an answer grounded in returned data. Title search and Q&A are public REST routes specified in `../../openspec/specs/movie-research-api/`; internal movie data and execution are specified in `../../openspec/specs/movie-data/` and `../../openspec/specs/movie-tool-execution/`. The Q&A change is archived as [`feature-025-movie-research-qa-api`](../../openspec/changes/archive/2026-12-20-feature-025-movie-research-qa-api/tasks.md); its controlled live gate `manual-009` passed, and the production HTTPS title-search and Q&A checks passed during [`ops-016-production-provider-activation`](../../openspec/changes/archive/2026-12-21-ops-016-production-provider-activation/tasks.md) (`manual-010`). The current Q&A response is `answer` plus `sources`; M5 fields are not yet published.
 
 The repository's [roadmap](../ROADMAP.md) defines a general Research Agent: MVP 0.1 is complete; MVP 0.2 adds the first LLM response; MVP 0.3 adds search and citations; MVP 0.4 adds background work. The [MVP 0.2 backlog](../MVP_0.2_BACKLOG.md) and [current specifications](../../openspec/specs/) take precedence over this proposal. The [architecture audit](../architecture/architecture-audit-backlog.md) and [coordination plan](../architecture/parallel-development-plan.md) describe the proposed integration decision. The [deployment report](../reports/automatic-deployment-completion-2026-12-19.md) and [runbook](../ci-cd/deployment.md) describe the existing release path.
 
-The Product Track has independent versioning: CAP-001 v0.1 is current; the proposed v0.2 demo UI follows it, then English Tutor MVP 0.1. CAP-001 need not wait for completion of Platform MVP 0.3; its specific platform dependencies must be identified by the audit and H2 decision. The original external CAP specification is not present in this repository, so detailed acceptance criteria here require OpenSpec review before implementation. The full CAP-001 scope is split into sequential OpenSpec changes: `feature-022-movie-data-tools` covers the internal TMDB data slice, while later changes will specify and implement the public movie route and LLM orchestration. Assign each later change the next unused repository ID and write its behavior and API spec deltas before implementation. `CAP-001` is a product label; `MOV-xxx` labels below are task IDs, not OpenSpec change IDs. Follow [AGENTS.md](../../AGENTS.md) and the [OpenSpec workflow](../openspec-workflow.md), including one active change at a time.
+The Product Track has independent versioning: CAP-001 v0.1 is current; the proposed v0.2 demo UI follows it, then English Tutor MVP 0.1. CAP-001 need not wait for completion of Platform MVP 0.3. The architecture audit and H2 decision are complete. The original external CAP specification is not present in this repository, so the remaining M5 and M6 acceptance criteria require OpenSpec review before implementation. `CAP-001` is a product label; `MOV-xxx` labels below are task IDs, not OpenSpec change IDs. Follow [AGENTS.md](../../AGENTS.md) and the [OpenSpec workflow](../openspec-workflow.md), including one active change at a time.
 
-## Proposed v0.1 scope
+## v0.1 scope
 
 - Search by title and optional year; show film details when available: director, runtime, genres, TMDB rating and vote count, and overview.
 - Return up to three similar films with an explanation based on retrieved data; support a simple comparison of two films.
 - Use actual model-selected tool calls with server validation, an allowlist, bounded execution, grounded sources, and clear handling of absent or ambiguous data.
 - Expose an authorized REST contract, safe errors, request trace of observable events, usage metrics, and cost only when the values can be supported. Provide deterministic tests and a controlled remote demonstration.
 
-Proposed exclusions: a frontend, saved history, personalization, extra film sources, vector search, multi-agent runtime, billing/payments, and a new queue or database solely for this capability. Any eventual persistence or infrastructure change needs its own design decision. A separate browser demo and protected gateway are proposed for [CAP-001 Movie Research v0.2 UI](cap-001-movie-research-v0.2-ui-backlog.md) after the v0.1 API is accepted; they do not change this stage's definition of done.
+Proposed exclusions: a frontend, saved history, personalization, extra film sources, vector search, multi-agent runtime, billing/payments, and a new queue or database solely for this capability. Any eventual persistence or infrastructure change needs its own design decision. Local development of the separate [CAP-001 Movie Research v0.2 UI](cap-001-movie-research-v0.2-ui-backlog.md) may proceed in parallel; deploying that demo and inviting testers remain after v0.1 acceptance and gateway/security checks. This does not change the v0.1 definition of done.
 
-**Route decision:** CAP-001 uses `POST /api/v1/movie-research` as its own product endpoint. It does not introduce a general `/api/v1/movie/` resource: films are currently external TMDB data used by this product, not records managed through our API. The existing `POST /api/v1/research` continues to accept `{title, task}` and return a Research record with `201`. Its `X-API-Key` authorization and the published [error contract](../api-contract.md) are the compatibility baseline. The earlier `{capability, query}` plus Bearer-token example on the existing Research route is superseded. The question-and-answer mode, including its request/response schemas, success status, error cases, and candidate fields (`request_id`, `sources`, `trace`, `metrics`), still needs a spec delta before implementation. The title-search Movie Research endpoint exists; a question-and-answer mode still needs a spec delta before implementation.
+**Route decision:** CAP-001 uses `POST /api/v1/movie-research` for title search and `POST /api/v1/movie-research/query` for grounded Q&A. It does not introduce a general `/api/v1/movie/` resource: films are external TMDB data used by this product, not records managed through our API. The existing `POST /api/v1/research` continues to accept `{title, task}` and return a Research record with `201`. Its `X-API-Key` authorization and the published [error contract](../api-contract.md) are the compatibility baseline. The earlier `{capability, query}` plus Bearer-token example on the existing Research route is superseded. The current Q&A request/response and errors are specified in OpenSpec and published in the [API contract](../api-contract.md); M5 needs its own additive contract decision.
 
 ## Preconditions and stages
 
-H1 is the audit's early finding on package and API boundaries; H2 is the accepted ADR covering integration of the selected route, tool/provider interfaces, auth, configuration, and any shared dependencies. The [coordination plan](../architecture/parallel-development-plan.md) owns the sequence. A `HOLD` decision prevents integration. Independent fixture and adapter design can continue as planning, but no public route or shared Core/Research/database change is implied by H1 alone.
+H1 and the accepted H2 ADR established the package and API boundaries used by the implemented Movie Research routes. The [coordination plan](../architecture/parallel-development-plan.md) records that integration sequence. M5 is next: trace and usage share execution observations and are the first proposed change; defensible cost follows after usage, then M6 final acceptance.
 
 | Stage | Tasks | Checkpoint |
 |---|---|---|
@@ -37,9 +37,9 @@ H1 is the audit's early finding on package and API boundaries; H2 is the accepte
 | M5 | MOV-011–013 | Observable trace, usage, and defensible cost. |
 | M6 | MOV-014–015 | Regression, approved release, and remote acceptance. |
 
-M1–M3 are complete; the remaining checkpoints are proposed verification order. If the combined work is too large for one OpenSpec change, split it before promotion; keep one active change at a time.
+M1–M4 are complete, including the controlled live Q&A gate. M5–M6 remain the verification and release order. Promote one OpenSpec change at a time; the next proposed High-priority change is trace plus usage (MOV-011–012), followed by cost (MOV-013) when its pricing contract is ready.
 
-## Proposed tasks and acceptance
+## Stage tasks and acceptance
 
 ### M0 — Contract and fixtures
 
@@ -65,7 +65,7 @@ M1–M3 are complete; the remaining checkpoints are proposed verification order.
 
 ### M5 — Trace, usage, and cost
 
-- **MOV-011 — Execution trace.** Record observable request, model, tool, completion, and failure events with order, IDs, timings, and safe summaries; never expose chain-of-thought, secrets, raw sensitive prompts, or untrusted payloads. Trace access must obey auth. **Pass:** events reflect actual calls, errors, and retries in deterministic tests.
+- **MOV-011 — Execution trace (High priority; next backend task).** Record observable request, model, tool, completion, and failure events with order, IDs, timings, and safe summaries; never expose chain-of-thought, secrets, raw sensitive prompts, or untrusted payloads. Trace access must obey auth. **Pass:** events reflect actual calls, errors, and retries in deterministic tests.
 - **MOV-012 — Usage metrics.** Record duration, model calls, tool calls, and input/output tokens from actual operations. Define whether retries count as separate attempts. Preserve partial usage on failure and use `null` for unknown values. **Pass:** metrics reconcile with trace and mocked provider usage.
 - **MOV-013 — Cost.** Prefer provider-reported cost; otherwise estimate from a recorded model, tariff, currency, date, and known token counts. The candidate formula is `(input_tokens × input_price + output_tokens × output_price) / 1,000,000` when prices are per million tokens. Do not treat unknown usage or price as zero, mix currencies, or claim a full external-service bill from LLM cost alone. **Pass:** deterministic known, zero, unknown, multiple-call, and partial-failure tests; estimates are labeled.
 
@@ -97,6 +97,9 @@ M1–M3 are complete; the remaining checkpoints are proposed verification order.
 The T01–T12 numbering is retained from the contributed draft, not verified against the unavailable external CAP specification. CI should use deterministic mocks and the disposable PostgreSQL test environment; live checks are separate. For every gate, record base/tested SHA, environment, redacted command or request, expected and actual result, `PASS`/`FAIL`/`NOT_RUN`, and evidence. A failed gate blocks dependent work; `NOT_RUN` never counts as a pass.
 
 ## Definition of done
+
+This checklist is for final v0.1 acceptance after M5–M6; completed M4 slices alone do not
+close it.
 
 - [ ] The approved product direction is represented by valid backlog/OpenSpec artifacts with accepted technical scope and contracts.
 - [ ] The chosen movie API and existing Research API have passing contract and regression tests.
