@@ -118,7 +118,51 @@ movie data does not report them, and no match answers `{"items": []}`.
       "title": "The Matrix Reloaded",
       "release_date": "2003-05-15"
     }
-  ]
+  ],
+  "trace": [
+    {
+      "sequence": 1,
+      "kind": "request",
+      "outcome": "started",
+      "duration_ms": null,
+      "tool_name": null
+    },
+    {
+      "sequence": 2,
+      "kind": "model",
+      "outcome": "completed",
+      "duration_ms": 2417,
+      "tool_name": null
+    },
+    {
+      "sequence": 3,
+      "kind": "tool",
+      "outcome": "completed",
+      "duration_ms": 380,
+      "tool_name": "search_movies"
+    },
+    {
+      "sequence": 4,
+      "kind": "model",
+      "outcome": "completed",
+      "duration_ms": 1893,
+      "tool_name": null
+    },
+    {
+      "sequence": 5,
+      "kind": "completion",
+      "outcome": "completed",
+      "duration_ms": 4712,
+      "tool_name": null
+    }
+  ],
+  "usage": {
+    "duration_ms": 4712,
+    "model_calls": 2,
+    "tool_calls": 1,
+    "input_tokens": 1436,
+    "output_tokens": 210
+  }
 }
 ```
 
@@ -132,9 +176,26 @@ is `null` when movie data does not report it. A call that returns no movies cont
 entry, and a direct answer without a tool call answers `"sources": []`. The server builds
 `sources` programmatically from the observed data, so a film the tools never returned cannot
 appear in them. One request is bounded: at most four model generations, three tool calls and
-45 seconds in total; a request that exceeds any budget answers `503` below. The fields
-`trace`, `usage` and `cost` are not part of this answer yet; they arrive as additive fields
-in a later stage and will never replace `answer` or `sources`.
+45 seconds in total; a request that exceeds any budget answers `503` below.
+
+`trace` is the sanitized record of the bounded execution: an ordered array with the
+request event, one event per started model generation and executed movie-tool call, and the
+completion event, in execution order. Each event carries `sequence` (a one-based integer),
+`kind` (`request`, `model`, `tool` or `completion`), `outcome` (`started` or `completed`),
+`duration_ms` (nonnegative measured milliseconds, `null` for the request start) and
+`tool_name` (the executed tool on tool events, `null` otherwise). The trace never contains
+the question, the answer, model arguments, tool results, movie facts, provider call IDs or
+any upstream detail.
+
+`usage` reports the observed work of the same request: `duration_ms` from the accepted
+request to the final text, `model_calls` and `tool_calls` counting started external
+attempts, and `input_tokens` / `output_tokens` summing the provider-reported counts of
+every completed generation. A token total is `null` when any completed generation omits or
+invalidates that count — an observed zero stays zero, and an unknown value is never
+replaced by one. A failed request never reaches this shape: it answers the fixed `503`
+envelope below, with no `trace` or `usage` in the error body. The `cost` field is not part
+of this answer yet; it arrives as an additive field in a later stage and will never replace
+`answer` or `sources`.
 
 ### Health
 
