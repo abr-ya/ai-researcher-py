@@ -88,8 +88,8 @@ one OpenSpec change and one branch.
 | `feature-023-movie-research-search-api` | Done | Expose authorized movie title/year search at the public Movie Research route with safe errors and normalized candidates | `openspec/changes/archive/2026-12-20-feature-023-movie-research-search-api/` |
 | `feature-024-movie-llm-tool-execution` | Done | Add bounded server-controlled execution of one model-selected movie search and correlated final generation | `openspec/changes/archive/2026-12-20-feature-024-movie-llm-tool-execution/` |
 | `feature-025-movie-research-qa-api` | Done | Public movie Q&A route with model-selected tools over a bounded multi-round loop, grounded answers with sources, and agreed budgets (CAP-001 v0.1 M4, MOV-009 + MOV-010) | `openspec/changes/archive/2026-12-20-feature-025-movie-research-qa-api/` |
-| `feature-026-movie-trace-usage` | In Progress | **High priority — current CAP-001 backend change (M5, MOV-011–012).** Add safe observable execution trace and usage metrics to successful Q&A, retain partial observations on failure without changing the error envelope. Cost (MOV-013) follows after usage, then M6 acceptance. | `openspec/changes/feature-026-movie-trace-usage/`, `docs/capabilities/cap-001-movie-research-v0.1-backlog.md` §M5 |
-| `feature-027-movie-demo-local-client` | Proposed | CAP-001 v0.2 local React/TypeScript/Vite client (DMO-001–004): current Q&A contract fixtures, question/answer/sources UI, and a loopback-only development proxy that keeps the API key server-side. No VPS hosting, tester access or production gateway in this change. Promote only when selected under the one-active-change rule; `feature-026` remains the High-priority next backend change. | `docs/capabilities/cap-001-movie-research-v0.2-ui-backlog.md` §First implementation slice |
+| `feature-026-movie-trace-usage` | Done | Added a sanitized execution `trace` and observed `usage` to successful movie Q&A responses, kept safe partial diagnostics on failure with the error envelope unchanged, and deferred the local full-suite run to `manual-011` until Docker lands (`ops-014`) (CAP-001 v0.1 M5, MOV-011 + MOV-012; cost MOV-013 follows) | `openspec/changes/archive/2026-12-21-feature-026-movie-trace-usage/`, `docs/manual-testing-backlog.md` |
+| `feature-027-movie-demo-local-client` | Proposed | CAP-001 v0.2 local React/TypeScript/Vite client (DMO-001–004): current Q&A contract fixtures, question/answer/sources UI, and a loopback-only development proxy that keeps the API key server-side. No VPS hosting, tester access or production gateway in this change. Promote only when selected under the one-active-change rule; `feature-026` is complete and the remaining backend candidates are the M5 cost change (MOV-013) and M6 acceptance. | `docs/capabilities/cap-001-movie-research-v0.2-ui-backlog.md` §First implementation slice |
 
 Row template:
 
@@ -186,16 +186,18 @@ Row template:
 
 MVP 0.2 has a stage plan — `docs/MVP_0.2_BACKLOG.md` — and `feature-011`
 is complete; `feature-012` is its next Platform candidate. The CAP-001
-architecture audit and `feature-021`–`025` are complete — the Q&A API (M4) is
-delivered and its live gates `manual-009` and `manual-010` are passed. **M5 is the next
-CAP-001 backend stage:** `feature-026-movie-trace-usage` (MOV-011–012) is the High-priority active change;
-cost (MOV-013) follows after usage, then M6 final acceptance. The stage plan holds the
-remaining candidate changes and their order; only one Proposed row becomes In Progress at a
-time. Proposed `feature-027-movie-demo-local-client` makes the local React slice explicit;
-it may proceed against the existing Q&A contract while M5–M6 run, but UI deployment and
-invited testers wait for v0.1 acceptance and gateway security checks. MVP 0.3 through
-MVP 0.5 are described in `docs/ROADMAP.md` but are **not** broken down into changes yet.
-Do not pre-create rows for later stages.
+architecture audit and `feature-021`–`026` are complete — the Q&A API (M4) is
+delivered with its live gates `manual-009` and `manual-010` passed, and the
+trace/usage observability of M5 (MOV-011–012) is delivered with its local
+full-suite run deferred to `manual-011` until Docker lands (`ops-014`). The next
+backend candidates are cost (MOV-013) and then M6 final acceptance. The stage
+plan holds the remaining candidate changes and their order; only one Proposed
+row becomes In Progress at a time. Proposed `feature-027-movie-demo-local-client`
+makes the local React slice explicit; it may proceed against the existing Q&A
+contract while the remaining M5–M6 backend work runs, but UI deployment and
+invited testers wait for v0.1 acceptance and gateway security checks. MVP 0.3
+through MVP 0.5 are described in `docs/ROADMAP.md` but are **not** broken down
+into changes yet. Do not pre-create rows for later stages.
 
 The approved first Product Track MVP is CAP-001 Movie Research v0.1; its
 [stage backlog](../docs/capabilities/cap-001-movie-research-v0.1-backlog.md) and
