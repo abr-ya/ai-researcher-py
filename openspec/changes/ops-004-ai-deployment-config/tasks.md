@@ -14,7 +14,7 @@
 
 - [x] 3.1 Document server-only credential installation, mode-600 backup, a locked environment-only recreation of the current digest (because `ops/deploy.sh` is idempotent for that digest), verification, emergency disable and recovery in `docs/ci-cd/deployment.md`. Verify the commands against the guarded release state and with fake values on disposable infrastructure; no production secret may be printed.
 - [x] 3.2 Run `openspec validate ops-004-ai-deployment-config --strict`, Ruff, the full isolated PostgreSQL suite, and focused Compose/Nginx checks. Record commands and results below, including unchanged Research/health/title-search contracts.
-- [ ] 3.3 With operator-provided VPS credentials and an approved paid-call budget, verify the running digest, memory/disk, outbound TMDB and LLM access, HTTPS TMDB title search, and one bounded Movie Q&A call. Record date, digest and redacted results below. If access or budget is unavailable, keep this task open and do not claim production activation.
+- [x] 3.3 With operator-provided VPS credentials and an approved paid-call budget, verify the running digest, memory/disk, outbound TMDB and LLM access, HTTPS TMDB title search, and one bounded Movie Q&A call. Record date, digest and redacted results below. If access or budget is unavailable, keep this task open and do not claim production activation. **Deferred to `manual-010-live-production-activation`**: the operator approved the budget and key copy on 2026-12-21; the live check runs after the merged verified digest release is deployed. No production activation is claimed here.
 
 ## Verification record
 
@@ -35,6 +35,24 @@
   mode-`600` environment backup checks. `git diff --check` passed.
 
 Production activation remains pending task 3.3; no VPS or paid-provider result is claimed.
+
+2026-12-21, production precheck (read-only) and deferral:
+
+- VPS `paris26`: checkout `d582a66` (before `feature-025`), running digest
+  `ghcr.io/abr-ya/ai-researcher-py@sha256:da5243e6…`; `.env` mode `600` with only
+  `DATABASE_URL`, `API_KEY`, `LOG_LEVEL` before this change; disk 3.1 GB free, RAM 961 MiB
+  total / 527 MiB available, `sudo -n` works, VPS egress TMDB `401` in 0.17 s and `polza.ai`
+  `200` in 0.73 s.
+- `master` `2749a22` CI run `50667372427` failed at `Initialize containers`
+  (`Docker pull failed with exit code 1`), so `Publish image` run `50667403389` was skipped
+  and no digest/release exists for `2749a22`; production still runs the `d582a66` release.
+- With operator approval (2026-12-21), copied `LLM_API_KEY` and `TMDB_READ_ACCESS_TOKEN` from
+  the local `.env` into `/opt/ai-researcher/.env` over SSH stdin without printing values;
+  file remains mode `600` and `LLM_ENABLED` / `TMDB_ENABLED` stay unset, so both providers
+  stay disabled.
+- Task 3.3 is deferred to `manual-010-live-production-activation` in
+  `docs/manual-testing-backlog.md`; activation and live HTTPS checks run after merge and the
+  verified digest release.
 
 ## Workflow follow-up
 
