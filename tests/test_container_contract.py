@@ -109,6 +109,6 @@ def test_the_stack_publishes_only_on_the_loopback_interface():
 
 def test_the_stack_restarts_and_stops_gracefully():
     assert "restart: unless-stopped" in COMPOSE
-    assert "stop_grace_period: 30s" in COMPOSE
+    assert "stop_grace_period: 60s" in COMPOSE
     assert "init: true" in COMPOSE
     assert "/health/ready" in COMPOSE

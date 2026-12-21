@@ -52,7 +52,7 @@ def test_the_production_stack_publishes_only_on_the_loopback_interface():
 
 def test_the_production_stack_restarts_and_checks_readiness():
     assert SERVICE["restart"] == "unless-stopped"
-    assert SERVICE["stop_grace_period"] == "30s"
+    assert SERVICE["stop_grace_period"] == "60s"
     assert SERVICE["init"] is True
     assert "/health/ready" in SERVICE["healthcheck"]["test"][-1]
 

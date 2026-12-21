@@ -327,6 +327,105 @@ sudo cp ops/nginx/ai-researcher.conf /etc/nginx/sites-available/ai-researcher.co
 sudo nginx -t && sudo systemctl reload nginx
 ```
 
+### Movie Research provider activation
+
+The Movie Q&A application budget is **45 seconds** (at most 10 seconds per model call and
+5 seconds per TMDB call). The exact `/api/v1/movie-research/query` Nginx location has a
+**90-second** read timeout; clients should allow **at least 100 seconds**. Other routes keep
+the **30-second** proxy read timeout. Both Compose modes allow **60 seconds** for an in-flight
+request during container shutdown. All limits are finite. The separate Platform MVP 0.2
+`POST /run` proposal has a 60-second application budget; it does not change this Movie Q&A
+route or its 45-second budget.
+
+Only the VPS operator installs `TMDB_READ_ACCESS_TOKEN` and `LLM_API_KEY`. Keep them in
+`/opt/ai-researcher/.env`, owned by `deploy` with mode `600`; never put them in the image,
+GitHub secrets, a shell command argument, or a displayed `docker compose config` or
+`docker inspect` environment. Apply the tracked Compose and Nginx changes through the normal
+verified digest release while both flags remain false. Confirm sufficient disk and memory
+(`df -h /opt/ai-researcher`, `free -h`) and outbound HTTPS access from the VPS before paid
+calls. If `polza.ai` needs the documented VPS SOCKS route, establish and test that route
+before enabling Q&A; do not change the configured provider origin silently.
+
+For a credentials-only change on the **already running digest**, use one operator shell on
+the VPS. The release script's `already-current` path only verifies the service and does not
+reload `.env`. The following keeps its release lock, checks the recorded image against the
+running container, backs up the old environment at mode `600`, then recreates only `api`:
+
+```bash
+cd /opt/ai-researcher
+set -euo pipefail
+umask 077
+exec 9>.deploy/lock
+flock -n 9 || { echo 'release in progress'; exit 1; }
+IMAGE_DIGEST=$(python3 - <<'PY'
+import json, re
+state = json.load(open('.deploy/release-state.json'))
+assert not state.get('in_progress'), 'finish or reconcile the release first'
+current = state['current']
+assert current['kind'] == 'digest', 'use the normal release procedure for a source image'
+assert re.fullmatch(r'ghcr\.io/abr-ya/ai-researcher-py@sha256:[0-9a-f]{64}', current['ref'])
+print(current['ref'])
+PY
+)
+RECORDED_ID=$(python3 -c "import json; print(json.load(open('.deploy/release-state.json'))['current']['image_id'])")
+RUNNING_ID=$(docker inspect -f '{{.Image}}' ai-researcher-api-1)
+test "$RUNNING_ID" = "$RECORDED_ID" || { echo 'release state differs from container'; exit 1; }
+test "$(stat -c %a .env)" = 600 || { echo 'fix .env permissions first'; exit 1; }
+install -m 600 .env .deploy/provider-env-backup
+${EDITOR:-vi} .env                         # enter provider keys and set intended *_ENABLED flags
+chmod 600 .env
+export IMAGE_DIGEST
+docker compose -p ai-researcher -f compose.prod.yml config --quiet
+docker compose -p ai-researcher -f compose.prod.yml up -d --no-build --force-recreate api
+test "$(docker inspect -f '{{.Image}}' ai-researcher-api-1)" = "$RECORDED_ID"
+curl -fsS --max-time 10 http://127.0.0.1:8000/health/ready >/dev/null
+BASE=https://31.187.73.201.sslip.io ENV_FILE=/opt/ai-researcher/.env ops/smoke-test.sh --release
+exec 9>&-
+```
+
+The smoke checks health and the Research API without printing credentials. Verify the
+configured provider flags by their expected endpoint behavior through HTTPS, not by
+printing container environment: one bounded authenticated TMDB title search and, only with
+an approved paid-call budget, one Movie Q&A request using a client timeout of at least
+100 seconds. Record the date, digest, HTTP statuses and redacted result in the change's
+verification record. Keep `.deploy/provider-env-backup` until these checks pass.
+
+To disable either provider urgently, repeat the locked procedure above with its
+`TMDB_ENABLED=false` or `LLM_ENABLED=false` flag and recreate the same digest. If activation
+or verification fails, **while holding or reacquiring the same lock**, restore the old file
+and recreate the same image, then rerun the release smoke:
+
+```bash
+cd /opt/ai-researcher
+set -euo pipefail
+umask 077
+exec 9>.deploy/lock
+flock -n 9 || { echo 'release in progress'; exit 1; }
+IMAGE_DIGEST=$(python3 - <<'PY'
+import json, re
+state = json.load(open('.deploy/release-state.json'))
+assert not state.get('in_progress'), 'finish or reconcile the release first'
+current = state['current']
+assert current['kind'] == 'digest', 'use the normal release procedure for a source image'
+assert re.fullmatch(r'ghcr\.io/abr-ya/ai-researcher-py@sha256:[0-9a-f]{64}', current['ref'])
+print(current['ref'])
+PY
+)
+export IMAGE_DIGEST
+RECORDED_ID=$(python3 -c "import json; print(json.load(open('.deploy/release-state.json'))['current']['image_id'])")
+test "$(docker inspect -f '{{.Image}}' ai-researcher-api-1)" = "$RECORDED_ID"
+install -m 600 .deploy/provider-env-backup .env
+docker compose -p ai-researcher -f compose.prod.yml config --quiet
+docker compose -p ai-researcher -f compose.prod.yml up -d --no-build --force-recreate api
+BASE=https://31.187.73.201.sslip.io ENV_FILE=/opt/ai-researcher/.env ops/smoke-test.sh --release
+exec 9>&-
+```
+
+This changes no image digest or release record and runs no migration. If the running image
+does not match the recorded digest after recovery, stop and use the state reconciliation in
+§8 instead of invoking another release. Remove the backup only after the new configuration
+has been verified and a restorable copy is no longer needed.
+
 ### 8a. First transition and the emergency route
 
 The stack on the server may still be the source-built `docker-compose.yml` one
