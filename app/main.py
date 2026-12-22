@@ -5,6 +5,7 @@ from importlib.metadata import PackageNotFoundError, version
 
 from fastapi import Depends, FastAPI
 
+from app.api.demo.session import router as demo_router
 from app.api.errors import register_error_handlers
 from app.api.v1.health import router as health_router
 from app.api.v1.router import router as v1_router
@@ -32,6 +33,10 @@ def create_app() -> FastAPI:
     application.include_router(
         v1_router,
         prefix=settings.api_v1_prefix,
+        dependencies=[Depends(require_api_key)],
+    )
+    application.include_router(
+        demo_router,
         dependencies=[Depends(require_api_key)],
     )
     return application

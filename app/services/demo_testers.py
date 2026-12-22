@@ -10,6 +10,7 @@ import base64
 import binascii
 import hashlib
 import hmac
+import json
 import re
 import secrets
 from datetime import datetime, timedelta
@@ -28,6 +29,9 @@ STATUS_ACTIVE = "active"
 STATUS_SUSPENDED = "suspended"
 STATUS_EXPIRED = "expired"
 STATUS_REVOKED = "revoked"
+
+SESSION_COOKIE_NAME = "demo_session"
+SESSION_TTL_SECONDS = 12 * 60 * 60
 
 
 class DemoTesterError(Exception):
@@ -103,6 +107,80 @@ def tester_status(tester: DemoTester, now: datetime | None = None) -> str:
     return STATUS_ACTIVE
 
 
+def _base64url_encode(data: bytes) -> str:
+    return base64.urlsafe_b64encode(data).rstrip(b"=").decode("ascii")
+
+
+def _base64url_decode(value: str) -> bytes:
+    padding = "=" * (-len(value) % 4)
+    return base64.urlsafe_b64decode((value + padding).encode("ascii"))
+
+
+def create_session_token(
+    username: str,
+    secret: str,
+    *,
+    lifetime_seconds: int = SESSION_TTL_SECONDS,
+    now: datetime | None = None,
+) -> str:
+    """Create a signed stateless demo session token with username and expiry."""
+    current_time = now if now is not None else utc_now()
+    expires_at = int(current_time.timestamp()) + lifetime_seconds
+    payload = json.dumps(
+        {"u": username, "exp": expires_at},
+        separators=(",", ":"),
+        sort_keys=True,
+    ).encode("utf-8")
+    encoded_payload = _base64url_encode(payload)
+    signature = hmac.new(
+        secret.encode("utf-8"), encoded_payload.encode("ascii"), hashlib.sha256
+    ).digest()
+    return f"{encoded_payload}.{_base64url_encode(signature)}"
+
+
+def read_session_token(
+    token: str,
+    secret: str,
+    *,
+    now: datetime | None = None,
+) -> str | None:
+    """Verify a demo session token and return its username, or ``None``."""
+    if not isinstance(token, str) or not token or not secret:
+        return None
+    parts = token.split(".")
+    if len(parts) != 2:
+        return None
+    encoded_payload, signature = parts
+    try:
+        expected_signature = hmac.new(
+            secret.encode("utf-8"), encoded_payload.encode("ascii"), hashlib.sha256
+        ).digest()
+        supplied_signature = _base64url_decode(signature)
+    except (binascii.Error, UnicodeEncodeError, ValueError):
+        return None
+    if not hmac.compare_digest(supplied_signature, expected_signature):
+        return None
+    try:
+        payload = json.loads(_base64url_decode(encoded_payload).decode("utf-8"))
+    except (binascii.Error, UnicodeDecodeError, ValueError, TypeError):
+        return None
+    if not isinstance(payload, dict):
+        return None
+    username = payload.get("u")
+    expires_at = payload.get("exp")
+    if (
+        not isinstance(username, str)
+        or not username
+        or isinstance(expires_at, bool)
+        or not isinstance(expires_at, int)
+    ):
+        return None
+    current_time = now if now is not None else utc_now()
+    if expires_at <= int(current_time.timestamp()):
+        return None
+    return username
+
+
 class DemoTesterService:
     """Operator operations over the demo testers repository."""
 
@@ -154,6 +232,25 @@ class DemoTesterService:
     def list(self) -> list[DemoTester]:
         """Return every tester ordered by username."""
         return self._repository.list()
+
+    def get_tester(self, username: str) -> DemoTester | None:
+        """Return one tester by canonical username, or ``None``."""
+        try:
+            normalized = normalize_username(username)
+        except DemoTesterError:
+            return None
+        return self._repository.get_by_username(normalized)
+
+    def authenticate(self, username: str, secret: str) -> DemoTester | None:
+        """Verify credentials and return the tester when active or suspended."""
+        tester = self.get_tester(username)
+        if tester is None:
+            return None
+        if not verify_secret(secret, tester.secret_hash):
+            return None
+        if tester_status(tester) not in (STATUS_ACTIVE, STATUS_SUSPENDED):
+            return None
+        return tester
 
     def _get(self, username: str) -> DemoTester:
         normalized = normalize_username(username)

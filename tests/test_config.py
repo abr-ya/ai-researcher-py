@@ -82,6 +82,7 @@ def test_the_settings_declare_the_whole_configuration_contract():
         "tmdb_base_url",
         "tmdb_read_access_token",
         "tmdb_timeout_seconds",
+        "demo_session_secret",
     }
 
 
@@ -370,3 +371,28 @@ def test_a_rejected_configuration_does_not_print_the_tmdb_token():
 
     assert "tmdb-read-token-of-the-test" not in str(error.value)
 
+
+
+def test_the_demo_session_secret_is_documented_empty_in_the_env_example():
+    assert _env_example_values("DEMO_") == {"DEMO_SESSION_SECRET": ""}
+    assert Settings(demo_session_secret="").demo_session_secret.get_secret_value() == ""
+
+
+def test_a_blank_demo_session_secret_is_allowed():
+    assert Settings().demo_session_secret.get_secret_value() == ""
+    assert Settings(demo_session_secret="   ").demo_session_secret.get_secret_value() == ""
+
+
+def test_a_short_demo_session_secret_is_rejected():
+    with pytest.raises(ValidationError, match="DEMO_SESSION_SECRET"):
+        Settings(demo_session_secret="too-short")
+
+
+def test_a_valid_demo_session_secret_is_accepted_and_masked():
+    secret = "d" * 32
+    settings = Settings(demo_session_secret=f"  {secret}  ")
+
+    assert settings.demo_session_secret.get_secret_value() == secret
+    printed = repr(settings)
+    assert secret not in printed
+    assert "**********" in printed
