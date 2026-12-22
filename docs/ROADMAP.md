@@ -68,12 +68,18 @@ remain gated on v0.1 acceptance and the reviewed gateway/security checks. This d
 a frontend to the API service or change the v0.1 definition of done.
 The [Movie Research vision](capabilities/movie-research/product-vision.md) summarizes its user value.
 
-Math Tutor v0.1 is the next proposed product MVP to bring to a closed production demo quickly.
+The proposed [Math Tutor technical UI sprint](capabilities/math-tutor/technical-ui-sprint.md)
+comes before Math Tutor v0.1: an invited tester signs in, opens a hosted React page,
+receives one bounded model response, and has the interaction attributed in PostgreSQL.
+This verifies the delivery path, not the tutoring product. Math Tutor v0.1 is the next
+proposed product MVP to bring to a closed production demo quickly.
 Its [vision](capabilities/math-tutor/product-vision.md), [scope](capabilities/math-tutor/mvp-0.1.md),
-[draft API](capabilities/math-tutor/api-contract.md), and [backlog](capabilities/math-tutor/backlog.md)
-are planning documents. The local React/Vite foundation proposed for Movie can be reused,
-but its hosted gateway and independent UI release do not exist yet. Math's deterministic
-engine and offline API can be built before those hosting dependencies. English Tutor remains
+[draft API](capabilities/math-tutor/api-contract.md), [backlog](capabilities/math-tutor/backlog.md),
+and [development todo](capabilities/math-tutor/mvp-0.1-todo.md)
+are planning documents. The technical sprint may establish a reusable React/Vite shell;
+Movie can use it later. The hosted gateway and independent UI release do not exist yet.
+Math's deterministic engine and offline API follow the technical sprint under the newly
+chosen priority. English Tutor remains
 planned after this short Math Tutor slice; this priority does not change CAP-001 v0.1 acceptance.
 The [Researcher vision](capabilities/researcher/product-vision.md) summarizes the general
 research product behind the platform stages.

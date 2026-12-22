@@ -333,6 +333,11 @@ belong to the caller (CAP-001 Movie Research).
   release workflow for a verified `master` push may use an Environment-scoped deploy credential;
   application secrets remain on the VPS. Any broader secret use needs an explicit decision.
 - Be careful not to overwrite unrelated user changes in this repository.
+- For a Product Track MVP, keep a short `mvp-<version>-todo.md` in its capability folder to
+  monitor progress across OpenSpec changes: one checkbox per product backlog task, grouped by
+  milestone, with dependencies and a dated evidence/result log. Keep detailed requirements in
+  the product backlog/spec and implementation checkboxes in the active OpenSpec `tasks.md`;
+  mark a product checkbox done only after its outcome has verified evidence.
 
 ### Open questions to settle in a spec, not in code
 

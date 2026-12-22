@@ -89,11 +89,24 @@ one OpenSpec change and one branch.
 | `feature-024-movie-llm-tool-execution` | Done | Add bounded server-controlled execution of one model-selected movie search and correlated final generation | `openspec/changes/archive/2026-12-20-feature-024-movie-llm-tool-execution/` |
 | `feature-025-movie-research-qa-api` | Done | Public movie Q&A route with model-selected tools over a bounded multi-round loop, grounded answers with sources, and agreed budgets (CAP-001 v0.1 M4, MOV-009 + MOV-010) | `openspec/changes/archive/2026-12-20-feature-025-movie-research-qa-api/` |
 | `feature-026-movie-trace-usage` | Done | Added a sanitized execution `trace` and observed `usage` to successful movie Q&A responses, kept safe partial diagnostics on failure with the error envelope unchanged, and deferred the local full-suite run to `manual-011` until Docker lands (`ops-014`) (CAP-001 v0.1 M5, MOV-011 + MOV-012; cost MOV-013 follows) | `openspec/changes/archive/2026-12-21-feature-026-movie-trace-usage/`, `docs/manual-testing-backlog.md` |
-| `feature-027-movie-demo-local-client` | Proposed | CAP-001 v0.2 local React/TypeScript/Vite client (DMO-001–004): current Q&A contract fixtures, question/answer/sources UI, and a loopback-only development proxy that keeps the API key server-side. No VPS hosting, tester access or production gateway in this change. Promote only when selected under the one-active-change rule; `feature-026` is complete and the remaining backend candidates are the M5 cost change (MOV-013) and M6 acceptance. | `docs/capabilities/movie-research/cap-001-movie-research-v0.2-ui-backlog.md` §First implementation slice |
+| `feature-027-movie-demo-local-client` | Proposed | CAP-001 v0.2 local React/TypeScript/Vite client (DMO-001–004): current Q&A contract fixtures, question/answer/sources UI, and a loopback-only development proxy that keeps the API key server-side. Reuse the shared React shell if the Math Tutor technical sprint builds it first. No VPS hosting, tester access or production gateway in this change. Promote only when selected under the one-active-change rule; `feature-026` is complete and the remaining backend candidates are the M5 cost change (MOV-013) and M6 acceptance. | `docs/capabilities/movie-research/cap-001-movie-research-v0.2-ui-backlog.md` §First implementation slice |
+
+### Math Tutor technical UI sprint — proposed first
+
+The [technical UI sprint](../docs/capabilities/math-tutor/technical-ui-sprint.md) validates
+the deployed tester-to-model-to-database path before Math Tutor product work. These
+proposed changes do not become active until their OpenSpec directories exist. Promote
+only one at a time; the final hosted acceptance follows the gateway and model slice.
+
+| ID | Status | Scope | Design reference |
+|---|---|---|---|
+| `feature-034-math-demo-react-shell` | Proposed | Separately built React/TypeScript shell and Math Tutor placeholder page with offline checks (TUI-001). Reuse `feature-027` if already available, without requiring Movie UI work. | `docs/capabilities/math-tutor/technical-ui-sprint.md` |
+| `feature-035-math-demo-access-hosting` | Proposed | Individual temporary tester access, protected same-origin gateway, versioned HTTPS static hosting and bypass checks (TUI-002–003). | `docs/capabilities/math-tutor/technical-ui-sprint.md` |
+| `feature-036-math-demo-model-record` | Proposed | Feature-gated fixed model smoke, server-verified tester attribution, Alembic interaction records, usage display and hosted acceptance (TUI-004–006). | `docs/capabilities/math-tutor/technical-ui-sprint.md` |
 
 ### Math Tutor v0.1 — proposed product changes
 
-The owner prioritizes a closed Math Tutor MVP after the local React foundation. These
+The owner prioritizes a closed Math Tutor MVP after the technical UI sprint. These
 rows are separate change-sized outcomes, not an active change or a new platform version.
 The [product backlog](../docs/capabilities/math-tutor/backlog.md) supplies MATH task
 labels and acceptance. Promote one row at a time; the original temporary draft
@@ -104,8 +117,8 @@ was removed after its product-level content was integrated here and in the produ
 | `feature-028-math-tutor-engine` | Proposed | Restricted exact parser, seeded exercise generator, deterministic step equivalence and completion, with offline tests (MATH-001–003). No public route. | `docs/capabilities/math-tutor/mvp-0.1.md` §Mathematical invariants |
 | `feature-029-math-tutor-session-api` | Proposed | Feature-gated bounded sessions, safe hint policy, schemas and authorized create/read/message routes with tests (MATH-004–005). Resolve token, revision and error mappings in the proposal. | `docs/capabilities/math-tutor/api-contract.md` |
 | `feature-030-math-tutor-question-intents` | Proposed | Reuse the text LLM provider for bounded question intent classification, safe template responses, quotas and privacy-safe observations (MATH-006–007). | `docs/capabilities/math-tutor/mvp-0.1.md` §Tutor and browser behavior |
-| `feature-031-math-tutor-demo-client` | Proposed | Add the Math Tutor page to the React demo module, local protected proxy route, browser recovery and offline client checks (MATH-008 local part). Depends on `feature-027` or an approved equivalent shared shell. | `docs/capabilities/math-tutor/backlog.md` §Fastest dependency path |
-| `feature-032-math-tutor-demo-gateway` | Proposed | Protected same-origin gateway for Tutor routes, tester access, server-held API key, quotas and budget, with bypass and concurrency tests. Reuse Movie gateway infrastructure only after its approved contract includes Tutor. | `docs/capabilities/math-tutor/backlog.md` §Fastest dependency path |
+| `feature-031-math-tutor-demo-client` | Proposed | Extend the technical React Tutor page with the product exercise flow, browser recovery and offline client checks (MATH-008 local part). Reuse the technical sprint shell. | `docs/capabilities/math-tutor/backlog.md` §Fastest dependency path |
+| `feature-032-math-tutor-demo-gateway` | Proposed | Extend the technical same-origin gateway to the product Tutor routes, with session-secret handling, quotas, budget, bypass and concurrency tests. | `docs/capabilities/math-tutor/backlog.md` §Fastest dependency path |
 | `feature-033-math-tutor-demo-release` | Proposed | Independent versioned static UI release and rollback, closed remote browser acceptance, live bounded question smoke, Research/Movie regression and release evidence (MATH-009–010). | `docs/capabilities/math-tutor/mvp-0.1.md` §Acceptance matrix |
 
 Row template:

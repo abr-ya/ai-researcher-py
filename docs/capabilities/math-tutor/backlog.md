@@ -2,6 +2,9 @@
 
 **Status:** Proposed · **Track:** Product · **Prefix:** `MATH`. These are product tasks, not OpenSpec change IDs. The [scope and MT acceptance matrix](mvp-0.1.md) define the product gate. Estimates are rough active hours for a familiar repository, not a release commitment.
 
+For checkbox progress across changes, use the [MVP development todo](mvp-0.1-todo.md).
+The [technical UI sprint](technical-ui-sprint.md) is proposed ahead of this product backlog to validate invited-tester access, hosting, a fixed model call, and attributed persistence. Its acceptance does not satisfy the MT product criteria.
+
 | ID | Outcome | Depends on | Acceptance | Hours |
 |---|---|---|---|---:|
 | MATH-001 | Confirm current code, contracts, topology, priority, and change slot | — | Record SHA, auth/LLM/UI/worker facts, reuse and gaps, baseline | 1–2 |
@@ -19,7 +22,7 @@
 
 ## Fastest dependency path
 
-1. Promote the already proposed `feature-027-movie-demo-local-client` if a shared React/Vite shell and local development proxy will be reused. Its Movie contract and fixtures remain Movie-specific. A Tutor page can follow as a separate feature change, or the shell can be extracted in that change only if the approved proposal explicitly includes it.
+1. Complete the [technical UI sprint](technical-ui-sprint.md) first. Reuse `feature-027-movie-demo-local-client` only if its shell is already available; Movie-specific functionality is not required for the Tutor technical milestone.
 2. Build the pure math engine and offline API in change-sized slices. Keep the existing Research and Movie contracts untouched. The current production container uses one Uvicorn process; verify that the deployed service still has one replica before enabling in-memory sessions.
 3. Implement a production same-origin gateway, authentication, rate limits, budget, static UI release and rollback through reviewed changes. Movie's proposed DMO-005–007 cover similar infrastructure, but their scope is not yet implemented and must explicitly admit Tutor paths before reuse. A local Vite proxy is not a production gateway.
 4. Run closed browser acceptance, bounded paid LLM smoke, and Research/Movie regression. Enable the flag only after these gates pass. Merge to `master` is an explicit owner action and triggers the existing automatic API release.
