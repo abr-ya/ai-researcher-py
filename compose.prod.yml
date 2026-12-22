@@ -35,6 +35,9 @@ services:
       TMDB_BASE_URL: ${TMDB_BASE_URL:-https://api.themoviedb.org/3}
       TMDB_READ_ACCESS_TOKEN: ${TMDB_READ_ACCESS_TOKEN:-}
       TMDB_TIMEOUT_SECONDS: ${TMDB_TIMEOUT_SECONDS:-5}
+      # Demo tester sessions: empty keeps the demo API fail-closed (503) while the rest of the
+      # service runs. Never print the expanded production config: it would show the secret.
+      DEMO_SESSION_SECRET: ${DEMO_SESSION_SECRET:-}
     ports:
       - "127.0.0.1:8000:8000"
     init: true

@@ -94,6 +94,39 @@ request and response contract — successful bodies, the error envelope and the
 status-to-code table — is in [`docs/api-contract.md`](docs/api-contract.md). The
 product-level requirements stay in [`docs/MVP_0.1.md`](docs/MVP_0.1.md) §7.
 
+## Demo client (Math Tutor)
+
+The Math Tutor demo shell lives in [`demo/`](demo/README.md). It is a standalone
+React + TypeScript + Vite client and is not part of the FastAPI application, the API image,
+or `uv.lock`. It builds with the `/demo/` base and calls only same-origin relative paths:
+
+| Method | Path | Purpose |
+|---|---|---|
+| `POST` | `/api/demo/v1/session` | Tester sign-in with `username` and `secret`; sets the HttpOnly `demo_session` cookie |
+| `GET` | `/api/demo/v1/session` | Restore the signed-in or suspended state (protected probe) |
+| `DELETE` | `/api/demo/v1/session` | Sign out and clear the cookie |
+
+Every `/api/demo/*` route requires the service `X-API-Key` in addition to the tester session
+where applicable. The browser never holds that key: in deployment Nginx's `/api/demo/`
+gateway injects it server-side from a host-only snippet. With `DEMO_SESSION_SECRET` empty the
+rest of the service works while every demo route fails closed with `503`.
+
+The demo client is served on the same HTTPS origin: `/demo/login/` and `/demo/assets/` are
+public, while `/demo/` requires a `demo_session` cookie and otherwise redirects to the login
+page. Tester provisioning, the session secret, the gateway snippet and versioned UI
+publishing/rollback are documented in
+[`docs/ci-cd/deployment.md`](docs/ci-cd/deployment.md) (§7a and §10).
+
+Local checks and production build (Node.js and npm, fully offline from the committed
+lockfile):
+
+```bash
+cd demo
+npm ci
+npm test
+npm run build
+```
+
 ## Getting started
 
 ```bash
@@ -181,7 +214,7 @@ Research change.
 
 The suite runs against a disposable PostgreSQL container. The run refuses to start without
 `TEST_DATABASE_URL`, builds the schema with the production Alembic migrations and truncates
-the research table between tests.
+the `research` and `demo_testers` tables between tests.
 
 ```bash
 docker compose -f docker/compose.test.yml up -d
@@ -263,16 +296,17 @@ interface and is never reachable from outside.
 ## Continuous integration
 
 [`.github/workflows/ci.yml`](.github/workflows/ci.yml) runs on every push to `master` and on
-every pull request that targets it. One job on `ubuntu-24.04`:
+every pull request that targets it. The `checks` job on `ubuntu-24.04`:
 
 1. installs uv and Python 3.13, with the uv cache keyed on `pyproject.toml` and `uv.lock`;
 2. runs `uv sync --locked`, so a stale lockfile fails the build instead of resolving versions;
 3. runs `uv run ruff check .`;
 4. runs `uv run pytest` against a `postgres:17-alpine` service container on port 5433.
 
-The CI check pipeline needs no secret: the database is its service container, and the suite
-refuses to start without `TEST_DATABASE_URL`, so CI cannot reach Neon. CI itself does not
-deploy. After a successful `master` push run, the separate
+A second, secret-free `demo-client` job installs Node.js 24, runs `npm ci`, `npm test` and
+`npm run build` in `demo/`. The CI check pipeline needs no secret: the database is its service
+container, and the suite refuses to start without `TEST_DATABASE_URL`, so CI cannot reach
+Neon. CI itself does not deploy. After a successful `master` push run, the separate
 [release workflow](.github/workflows/release.yml) publishes and deploys the verified digest;
 see the [runbook](docs/ci-cd/deployment.md) for the manual fallback and recovery.
 
