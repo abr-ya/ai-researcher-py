@@ -1,5 +1,7 @@
 """Wire format of the movie research search and question-and-answer route."""
 
+from typing import Literal
+
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 TITLE_MAX_LENGTH = 255
@@ -82,8 +84,50 @@ class MovieSourceRead(BaseModel):
     release_date: str | None = None
 
 
+class MovieTraceEventRead(BaseModel):
+    """One sanitized execution event as a client sees it.
+
+    The vocabulary is fixed: ``kind`` is one of the four execution event
+    kinds, ``outcome`` is ``started`` or ``completed`` — a failure never
+    reaches a client body — and ``tool_name`` is an approved movie-tool name
+    on tool events only. ``duration_ms`` is ``null`` for the request start
+    and measured nonnegative milliseconds for every ended operation.
+    """
+
+    model_config = ConfigDict(from_attributes=True)
+
+    sequence: int = Field(ge=1)
+    kind: Literal["request", "model", "tool", "completion"]
+    outcome: Literal["started", "completed"]
+    duration_ms: int | None = Field(default=None, ge=0)
+    tool_name: (
+        Literal["search_movies", "get_movie_details", "get_similar_movies"] | None
+    ) = None
+
+
+class MovieUsageRead(BaseModel):
+    """The observed usage summary as a client sees it.
+
+    ``model_calls`` and ``tool_calls`` count started external attempts. The
+    token totals sum the provider-reported counts of every completed
+    generation and stay ``null`` when any completed generation omits or
+    invalidates its count; a reported zero remains zero, and a failed call is
+    never assigned an invented value.
+    """
+
+    model_config = ConfigDict(from_attributes=True)
+
+    duration_ms: int = Field(ge=0)
+    model_calls: int = Field(ge=0)
+    tool_calls: int = Field(ge=0)
+    input_tokens: int | None = Field(default=None, ge=0)
+    output_tokens: int | None = Field(default=None, ge=0)
+
+
 class MovieQueryResponse(BaseModel):
-    """The final answer and the observed movie sources; empty when no tool ran."""
+    """The final answer, the observed sources, the trace and the usage of one Q&A."""
 
     answer: str
     sources: list[MovieSourceRead]
+    trace: list[MovieTraceEventRead]
+    usage: MovieUsageRead

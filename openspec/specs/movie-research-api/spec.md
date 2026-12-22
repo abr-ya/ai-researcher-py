@@ -79,7 +79,7 @@ The service SHALL expose `POST /api/v1/movie-research/query` under the versioned
 
 ### Requirement: Movie Q&A returns a grounded answer with sources
 
-On success the service SHALL answer HTTP 200 with `answer`, the final model text in the language of the question, and `sources`, a flat ordered list with one entry per movie the executed tools actually returned. Each source SHALL contain `tool`, a positive integer `movie_id`, a nonblank `title`, and a nullable `release_date`. No film, identifier, or link that no executed tool returned SHALL appear, and no trace, usage, or cost field SHALL be included in this change.
+On success the service SHALL answer HTTP 200 with `answer`, `sources`, and the additive `trace` and `usage` fields defined below. The answer SHALL be the final model text in the language of the question. Each source SHALL carry `tool`, a positive integer `movie_id`, a nonblank `title`, and a nullable `release_date`, and no film no executed tool returned SHALL appear. The response SHALL NOT contain a `cost` field in this change.
 
 #### Scenario: Grounded answer
 - **WHEN** the bounded execution completes after successful tool calls
@@ -104,3 +104,31 @@ The service SHALL answer an execution, provider, or movie-data failure of the Q&
 #### Scenario: Dependencies are disabled or fail
 - **WHEN** the server has the LLM or movie data disabled, or a provider, movie-data, or execution failure occurs, including the execution budgets being exhausted
 - **THEN** the service answers HTTP 503 with the fixed safe error and no answer or sources
+
+### Requirement: Movie Q&A exposes a sanitized execution trace
+
+An authorized successful Q&A response SHALL include `trace` as an ordered array of events. Each event SHALL have `sequence` (a one-based integer), `kind` (`request`, `model`, `tool`, or `completion`), `outcome` (`started` or `completed`), `duration_ms` (a nonnegative integer or `null`), and `tool_name` (an approved movie-tool name or `null`). The trace SHALL exclude prompts, answers, raw arguments, tool results, movie facts, provider call IDs, secrets, and chain-of-thought.
+
+#### Scenario: Direct answer trace
+- **WHEN** an authorized Q&A request succeeds without a movie-tool call
+- **THEN** the trace contains request start, one model event, and completion in strictly increasing sequence order, with no tool event
+
+#### Scenario: Multi-round trace
+- **WHEN** an authorized Q&A request succeeds after two approved movie-tool calls
+- **THEN** the trace contains each model and tool event once in observed order, with tool names from the approved allowlist and measured operation durations
+
+### Requirement: Movie Q&A reports observed usage with unknown values intact
+
+An authorized successful Q&A response SHALL include `usage` with nonnegative integer `duration_ms`, `model_calls`, and `tool_calls`, plus nullable nonnegative integer `input_tokens` and `output_tokens`. Call counts SHALL count started external attempts. Token totals SHALL sum provider-reported values only when that count is known for every completed generation; otherwise that total SHALL be `null`. A reported zero SHALL remain zero.
+
+#### Scenario: Fully reported usage
+- **WHEN** every completed generation reports input and output tokens
+- **THEN** the response totals match the observed generations and executed tools, and token totals equal the sums of provider counts
+
+#### Scenario: Incomplete provider usage
+- **WHEN** one completed generation omits its input-token count but every generation reports output tokens
+- **THEN** `input_tokens` is `null`, `output_tokens` is the reported sum, and call and duration metrics remain present
+
+#### Scenario: Failure keeps the existing error body
+- **WHEN** a Q&A execution fails after some operations were observed
+- **THEN** the client still receives only the published safe HTTP 503 error envelope, with no `trace` or `usage` fields in that error body

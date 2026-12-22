@@ -5,8 +5,10 @@ model is the scripted ``FakeLLMProvider``, so every case proves the HTTP contrac
 boundary with TMDB and the LLM without a network call.
 """
 
+import json
 from collections.abc import Iterator
 from contextlib import contextmanager
+from pathlib import Path
 
 import httpx
 import pytest
@@ -26,19 +28,23 @@ from app.core.llm import (
 )
 from app.core.security import API_KEY_HEADER_NAME
 from app.main import create_app
+from app.schemas.movie_research import MovieQueryResponse
 from app.services.movie_data import (
     MovieDataError,
     MovieDataErrorCategory,
     MovieDataService,
 )
 from app.services.movie_tool_execution import (
+    MovieExecutionUsage,
     MovieToolExecutionResult,
     MovieToolExecutionService,
+    MovieTraceEvent,
 )
 
 MOVIE_PATH = "/api/v1/movie-research"
 QUERY_PATH = "/api/v1/movie-research/query"
 TEST_API_KEY = "key-of-the-test"
+ROOT = Path(__file__).resolve().parents[1]
 ORIGIN = "https://tmdb.test"
 TOKEN = "tmdb-test-token"
 MODEL = "deepseek/deepseek-v4.1-flash-1214"
@@ -484,7 +490,15 @@ def _query_api(outcomes, handler=None, *, send_key: bool = True):
         service.close()
 
 
-def test_a_query_returns_the_grounded_answer_and_sources():
+def _trace_shapes(trace: list[dict]) -> list[tuple[int, str, str, str | None]]:
+    """Project a response trace onto its ordered safe shapes, without timings."""
+    return [
+        (event["sequence"], event["kind"], event["outcome"], event["tool_name"])
+        for event in trace
+    ]
+
+
+def test_a_query_returns_the_grounded_answer_sources_trace_and_usage():
     call = _tool_call()
     outcomes = (_tool_outcome(call), _direct_outcome())
 
@@ -494,34 +508,84 @@ def test_a_query_returns_the_grounded_answer_and_sources():
         response = client.post(QUERY_PATH, json={"query": f"  {QUESTION}  "})
 
     assert response.status_code == 200
-    assert response.json() == {
-        "answer": FINAL_TEXT,
-        "sources": [
-            {
-                "tool": "search_movies",
-                "movie_id": 603,
-                "title": "The Matrix",
-                "release_date": "1999-03-31",
-            },
-            {
-                "tool": "search_movies",
-                "movie_id": 604,
-                "title": "The Matrix Reloaded",
-                "release_date": "2003-05-15",
-            },
-        ],
-    }
+    body = response.json()
+    assert body["answer"] == FINAL_TEXT
+    assert body["sources"] == [
+        {
+            "tool": "search_movies",
+            "movie_id": 603,
+            "title": "The Matrix",
+            "release_date": "1999-03-31",
+        },
+        {
+            "tool": "search_movies",
+            "movie_id": 604,
+            "title": "The Matrix Reloaded",
+            "release_date": "2003-05-15",
+        },
+    ]
+    assert _trace_shapes(body["trace"]) == [
+        (1, "request", "started", None),
+        (2, "model", "completed", None),
+        (3, "tool", "completed", "search_movies"),
+        (4, "model", "completed", None),
+        (5, "completion", "completed", None),
+    ]
+    assert body["trace"][0]["duration_ms"] is None
+    for event in body["trace"][1:]:
+        assert isinstance(event["duration_ms"], int)
+        assert event["duration_ms"] >= 0
+    usage = body["usage"]
+    assert usage["model_calls"] == 2
+    assert usage["tool_calls"] == 1
+    assert usage["duration_ms"] >= 0
+    assert usage["input_tokens"] is None
+    assert usage["output_tokens"] is None
     assert len(calls) == 1
     assert len(provider.requests) == 2
     assert provider.requests[0].user_prompt == QUESTION
 
 
-def test_a_direct_answer_returns_the_answer_with_empty_sources():
+def test_a_query_reports_the_summed_usage_of_every_generation():
+    call = _tool_call()
+    final = LLMResult(
+        content=FINAL_TEXT,
+        provider="fake",
+        duration_ms=4,
+        usage=LLMUsage(input_tokens=7, output_tokens=30),
+    )
+
+    with _query_api(
+        (_tool_outcome(call), final), lambda request: _response(QUERY_RESULTS)
+    ) as (client, _, _):
+        response = client.post(QUERY_PATH, json={"query": QUESTION})
+
+    assert response.status_code == 200
+    usage = response.json()["usage"]
+    assert usage["model_calls"] == 2
+    assert usage["tool_calls"] == 1
+    assert usage["input_tokens"] == 20 + 7
+    assert usage["output_tokens"] == 5 + 30
+    assert usage["duration_ms"] >= 0
+
+
+def test_a_direct_answer_returns_the_answer_with_empty_sources_and_no_tool_event():
     with _query_api((_direct_outcome("No lookup was needed."),)) as (client, _, calls):
         response = client.post(QUERY_PATH, json={"query": QUESTION})
 
     assert response.status_code == 200
-    assert response.json() == {"answer": "No lookup was needed.", "sources": []}
+    body = response.json()
+    assert body["answer"] == "No lookup was needed."
+    assert body["sources"] == []
+    assert _trace_shapes(body["trace"]) == [
+        (1, "request", "started", None),
+        (2, "model", "completed", None),
+        (3, "completion", "completed", None),
+    ]
+    usage = body["usage"]
+    assert usage["model_calls"] == 1
+    assert usage["tool_calls"] == 0
+    assert usage["duration_ms"] >= 0
     assert calls == []
 
 
@@ -688,7 +752,26 @@ class _TrackingExecutionService:
 
     def execute(self, question: str) -> MovieToolExecutionResult:
         self.executed.append(question)
-        return MovieToolExecutionResult(text=FINAL_TEXT, sources=())
+        return MovieToolExecutionResult(
+            text=FINAL_TEXT,
+            sources=(),
+            trace=(
+                MovieTraceEvent(sequence=1, kind="request", outcome="started", duration_ms=None),
+                MovieTraceEvent(
+                    sequence=2, kind="model", outcome="completed", duration_ms=3
+                ),
+                MovieTraceEvent(
+                    sequence=3, kind="completion", outcome="completed", duration_ms=4
+                ),
+            ),
+            usage=MovieExecutionUsage(
+                duration_ms=4,
+                model_calls=1,
+                tool_calls=0,
+                input_tokens=None,
+                output_tokens=None,
+            ),
+        )
 
     def close(self) -> None:
         self.closed = True
@@ -743,10 +826,54 @@ def test_the_movie_query_route_is_documented_in_openapi():
         "title",
         "release_date",
     }
-    assert set(schemas["MovieQueryResponse"]["properties"]) == {"answer", "sources"}
+    assert set(schemas["MovieTraceEventRead"]["properties"]) == {
+        "sequence",
+        "kind",
+        "outcome",
+        "duration_ms",
+        "tool_name",
+    }
+    assert set(schemas["MovieUsageRead"]["properties"]) == {
+        "duration_ms",
+        "model_calls",
+        "tool_calls",
+        "input_tokens",
+        "output_tokens",
+    }
+    assert set(schemas["MovieQueryResponse"]["properties"]) == {
+        "answer",
+        "sources",
+        "trace",
+        "usage",
+    }
     search_operation = schema["paths"]["/api/v1/movie-research"]["post"]
     assert search_operation["requestBody"]["content"]["application/json"]["schema"]["$ref"] \
         .endswith("/MovieResearchRequest")
     assert search_operation["responses"]["200"]["content"]["application/json"]["schema"][
         "$ref"
     ].endswith("/MovieResearchResponse")
+
+
+def test_the_published_query_example_matches_the_response_schema():
+    document = (ROOT / "docs" / "api-contract.md").read_text(encoding="utf-8")
+    section = document.split("### Movie answers", 1)[1]
+    block = section.split("```json", 1)[1].split("```", 1)[0]
+    example = json.loads(block)
+
+    response = MovieQueryResponse.model_validate(example)
+
+    assert response.answer == FINAL_TEXT
+    assert [source.movie_id for source in response.sources] == [603, 604]
+    assert [event.sequence for event in response.trace] == [1, 2, 3, 4, 5]
+    assert [event.kind for event in response.trace] == [
+        "request",
+        "model",
+        "tool",
+        "model",
+        "completion",
+    ]
+    assert response.trace[2].tool_name == "search_movies"
+    assert response.usage.model_calls == 2
+    assert response.usage.tool_calls == 1
+    assert response.usage.input_tokens == 1436
+    assert response.usage.output_tokens == 210

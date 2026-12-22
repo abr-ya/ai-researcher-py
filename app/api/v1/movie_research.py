@@ -14,6 +14,8 @@ from app.schemas.movie_research import (
     MovieResearchResponse,
     MovieSourceRead,
     MovieSummaryRead,
+    MovieTraceEventRead,
+    MovieUsageRead,
 )
 from app.services.movie_data import (
     MovieDataError,
@@ -104,7 +106,8 @@ def query_movie_research(
     body: MovieQueryRequest,
     service: MovieToolExecutionServiceDependency,
 ) -> MovieQueryResponse:
-    """Answer with the final model text and the movies the executed tools returned."""
+    """Answer with the final model text, the movies the executed tools returned,
+    and the sanitized trace and usage of the bounded execution."""
     try:
         result = service.execute(body.query)
     except (MovieToolExecutionError, LLMProviderError, MovieDataError):
@@ -112,6 +115,8 @@ def query_movie_research(
     return MovieQueryResponse(
         answer=result.text,
         sources=[MovieSourceRead.model_validate(source) for source in result.sources],
+        trace=[MovieTraceEventRead.model_validate(event) for event in result.trace],
+        usage=MovieUsageRead.model_validate(result.usage),
     )
 
 

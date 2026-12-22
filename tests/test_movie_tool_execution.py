@@ -5,6 +5,7 @@ movie-data service is a real ``MovieDataService`` over ``httpx.MockTransport``.
 """
 
 import json
+import logging
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -28,7 +29,10 @@ from app.services.movie_data import (
     MovieSummary,
 )
 from app.services.movie_tool_execution import (
+    COMPLETED_OUTCOME,
+    COMPLETION_KIND,
     EXECUTION_DEADLINE_SECONDS,
+    FAILED_OUTCOME,
     GET_MOVIE_DETAILS_TOOL,
     GET_SIMILAR_MOVIES_TOOL,
     MAX_ARGUMENT_BYTES,
@@ -37,16 +41,20 @@ from app.services.movie_tool_execution import (
     MAX_OUTPUT_TOKENS,
     MAX_QUESTION_LENGTH,
     MAX_TOOL_CALLS,
+    MODEL_KIND,
     MOVIE_TOOLS,
     OVERVIEW_SNIPPET_LENGTH,
+    REQUEST_KIND,
     SEARCH_MOVIES_TOOL,
+    STARTED_OUTCOME,
     SYSTEM_INSTRUCTION,
     TITLE_SNIPPET_LENGTH,
+    TOOL_KIND,
     MovieToolExecutionError,
     MovieToolExecutionErrorCategory,
-    MovieToolExecutionResult,
     MovieToolExecutionService,
     MovieToolSource,
+    MovieTraceEvent,
     create_movie_tool_execution,
 )
 
@@ -167,14 +175,48 @@ def _service(outcomes, movie_data, **overrides):
     return MovieToolExecutionService(provider, movie_data, **values), provider
 
 
+def _trace_shapes(trace: tuple[MovieTraceEvent, ...]) -> list[tuple[int, str, str, str | None]]:
+    """Project a trace onto its ordered safe shapes, without timings."""
+    return [(event.sequence, event.kind, event.outcome, event.tool_name) for event in trace]
+
+
+def _assert_measured_durations(trace: tuple[MovieTraceEvent, ...]) -> None:
+    """Every event but the request start carries a nonnegative measured duration."""
+    for event in trace:
+        if event.kind == REQUEST_KIND:
+            assert event.duration_ms is None
+        else:
+            assert isinstance(event.duration_ms, int)
+            assert event.duration_ms >= 0
+
+
+def _diagnostic_payloads(caplog) -> list[dict]:
+    """Parse the bounded diagnostic records a failed execution emitted."""
+    return [
+        json.loads(record.getMessage().split("movie tool execution failed: ", 1)[1])
+        for record in caplog.records
+        if record.name == "app.services.movie_tool_execution"
+    ]
+
+
 def test_a_direct_answer_returns_text_without_movie_data():
     movie_data, calls = _movie_data()
     service, provider = _service((_direct(),), movie_data)
 
     result = service.execute(f"  {QUESTION}  ")
 
-    assert result == MovieToolExecutionResult(text=FINAL_TEXT)
+    assert result.text == FINAL_TEXT
     assert result.sources == ()
+    assert _trace_shapes(result.trace) == [
+        (1, REQUEST_KIND, STARTED_OUTCOME, None),
+        (2, MODEL_KIND, COMPLETED_OUTCOME, None),
+        (3, COMPLETION_KIND, COMPLETED_OUTCOME, None),
+    ]
+    _assert_measured_durations(result.trace)
+    assert result.usage.model_calls == 1
+    assert result.usage.tool_calls == 0
+    assert isinstance(result.usage.duration_ms, int)
+    assert result.usage.duration_ms >= 0
     assert calls == []
     assert len(provider.requests) == 1
     request = provider.requests[0]
@@ -406,6 +448,157 @@ def test_the_full_multi_round_loop_returns_text_and_ordered_sources():
     assert params["primary_release_year"] == "1999"
 
 
+def test_one_tool_round_records_each_started_operation_in_order():
+    call = _call()
+    movie_data, _ = _movie_data(lambda request: httpx.Response(200, json=MATRIX_RESULTS))
+    service, _ = _service((_tool_result(call), _direct()), movie_data)
+
+    result = service.execute(QUESTION)
+
+    assert _trace_shapes(result.trace) == [
+        (1, REQUEST_KIND, STARTED_OUTCOME, None),
+        (2, MODEL_KIND, COMPLETED_OUTCOME, None),
+        (3, TOOL_KIND, COMPLETED_OUTCOME, "search_movies"),
+        (4, MODEL_KIND, COMPLETED_OUTCOME, None),
+        (5, COMPLETION_KIND, COMPLETED_OUTCOME, None),
+    ]
+    _assert_measured_durations(result.trace)
+    assert result.usage.model_calls == 2
+    assert result.usage.tool_calls == 1
+
+
+def test_the_multi_round_execution_records_every_generation_and_tool_once():
+    search_call = _call("call_1")
+    details_call = _call("call_2", name="get_movie_details", arguments='{"movie_id":603}')
+    similar_call = _call("call_3", name="get_similar_movies", arguments='{"movie_id":603}')
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        if request.url.path == "/search/movie":
+            return httpx.Response(200, json=MATRIX_RESULTS)
+        if request.url.path == "/movie/603":
+            return httpx.Response(200, json=MATRIX_DETAILS)
+        assert request.url.path == "/movie/603/similar"
+        return httpx.Response(200, json=MATRIX_SIMILAR)
+
+    movie_data, _ = _movie_data(handler)
+    service, _ = _service(
+        (
+            _tool_result(search_call),
+            _tool_result(details_call),
+            _tool_result(similar_call),
+            _direct(MULTI_ROUND_TEXT),
+        ),
+        movie_data,
+    )
+
+    result = service.execute(QUESTION)
+
+    assert _trace_shapes(result.trace) == [
+        (1, REQUEST_KIND, STARTED_OUTCOME, None),
+        (2, MODEL_KIND, COMPLETED_OUTCOME, None),
+        (3, TOOL_KIND, COMPLETED_OUTCOME, "search_movies"),
+        (4, MODEL_KIND, COMPLETED_OUTCOME, None),
+        (5, TOOL_KIND, COMPLETED_OUTCOME, "get_movie_details"),
+        (6, MODEL_KIND, COMPLETED_OUTCOME, None),
+        (7, TOOL_KIND, COMPLETED_OUTCOME, "get_similar_movies"),
+        (8, MODEL_KIND, COMPLETED_OUTCOME, None),
+        (9, COMPLETION_KIND, COMPLETED_OUTCOME, None),
+    ]
+    _assert_measured_durations(result.trace)
+    assert result.usage.model_calls == 4
+    assert result.usage.tool_calls == 3
+
+
+def _final_with_usage(
+    *, text: str = FINAL_TEXT, input_tokens: int = 7, output_tokens: int = 30
+) -> LLMResult:
+    return LLMResult(
+        content=text,
+        provider="fake",
+        duration_ms=4,
+        usage=LLMUsage(input_tokens=input_tokens, output_tokens=output_tokens),
+    )
+
+
+def test_usage_sums_the_reported_tokens_of_every_generation():
+    call = _call()
+    movie_data, _ = _movie_data(lambda request: httpx.Response(200, json={"results": []}))
+    service, _ = _service((_tool_result(call), _final_with_usage()), movie_data)
+
+    result = service.execute(QUESTION)
+
+    assert result.usage.input_tokens == 20 + 7
+    assert result.usage.output_tokens == 5 + 30
+    assert result.usage.model_calls == 2
+    assert result.usage.tool_calls == 1
+
+
+def test_an_omitted_token_count_is_unknown_while_the_other_total_stays_summed():
+    call = _call()
+    partial = LLMResult(
+        content="",
+        provider="fake",
+        duration_ms=10,
+        usage=LLMUsage(input_tokens=20),
+        tool_calls=(call,),
+    )
+    movie_data, _ = _movie_data(lambda request: httpx.Response(200, json={"results": []}))
+    service, _ = _service((partial, _final_with_usage()), movie_data)
+
+    result = service.execute(QUESTION)
+
+    assert result.usage.input_tokens == 20 + 7
+    assert result.usage.output_tokens is None
+
+
+def test_a_generation_without_reported_usage_keeps_both_totals_unknown():
+    movie_data, _ = _movie_data()
+    service, _ = _service((_direct(),), movie_data)
+
+    result = service.execute(QUESTION)
+
+    assert result.usage.input_tokens is None
+    assert result.usage.output_tokens is None
+
+
+def test_a_negative_reported_token_count_is_unknown_and_zero_stays_zero():
+    call = _call()
+    invalid = LLMResult(
+        content="",
+        provider="fake",
+        duration_ms=10,
+        usage=LLMUsage(input_tokens=-5, output_tokens=0),
+        tool_calls=(call,),
+    )
+    movie_data, _ = _movie_data(lambda request: httpx.Response(200, json={"results": []}))
+    service, _ = _service(
+        (invalid, _final_with_usage(input_tokens=0, output_tokens=30)), movie_data
+    )
+
+    result = service.execute(QUESTION)
+
+    assert result.usage.input_tokens is None
+    assert result.usage.output_tokens == 0 + 30
+
+
+def test_a_boolean_reported_token_count_is_treated_as_unknown():
+    call = _call()
+    invalid = LLMResult(
+        content="",
+        provider="fake",
+        duration_ms=10,
+        usage=LLMUsage(input_tokens=True, output_tokens=5),
+        tool_calls=(call,),
+    )
+    movie_data, _ = _movie_data(lambda request: httpx.Response(200, json={"results": []}))
+    service, _ = _service((invalid, _final_with_usage()), movie_data)
+
+    result = service.execute(QUESTION)
+
+    assert result.usage.input_tokens is None
+    assert result.usage.output_tokens == 5 + 30
+
+
 def test_a_details_round_trip_returns_one_source_entry():
     call = _call(name="get_movie_details", arguments='{"movie_id":603}')
     movie_data, calls = _movie_data(
@@ -599,7 +792,7 @@ def test_a_generation_beyond_the_budget_never_happens():
 
 
 def test_a_deadline_too_small_for_the_next_model_call_stops_safely(monkeypatch):
-    ticks = iter([0.0, 0.0, 0.0, 36.0])
+    ticks = iter([0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 36.0, 36.0])
     monkeypatch.setattr(
         "app.services.movie_tool_execution.monotonic", lambda: next(ticks)
     )
@@ -616,7 +809,7 @@ def test_a_deadline_too_small_for_the_next_model_call_stops_safely(monkeypatch):
 
 
 def test_a_deadline_too_small_for_the_next_tool_call_stops_safely(monkeypatch):
-    ticks = iter([0.0, 0.0, 41.0])
+    ticks = iter([0.0, 0.0, 0.0, 0.0, 41.0, 41.0])
     monkeypatch.setattr(
         "app.services.movie_tool_execution.monotonic", lambda: next(ticks)
     )
@@ -948,6 +1141,146 @@ def test_a_later_generation_failure_is_propagated_without_extra_calls():
     assert error.value.category is LLMErrorCategory.TIMEOUT
     assert len(provider.requests) == 2
     assert len(calls) == 1
+
+
+def test_a_provider_failure_keeps_one_safe_partial_diagnostic_record(caplog):
+    question = "Which film quotes sk-prompt-secret-123?"
+    call = _call(arguments='{"title":"sk-args-secret-456"}')
+    movie_data, calls = _movie_data(lambda request: httpx.Response(200, json={"results": []}))
+    service, _ = _service((_tool_result(call), LLMErrorCategory.TIMEOUT), movie_data)
+
+    with caplog.at_level(logging.WARNING):
+        with pytest.raises(LLMProviderError) as error:
+            service.execute(question)
+
+    assert error.value.category is LLMErrorCategory.TIMEOUT
+    assert len(calls) == 1
+    payloads = _diagnostic_payloads(caplog)
+    assert len(payloads) == 1
+    payload = payloads[0]
+    assert payload["outcome"] == "timeout"
+    assert [
+        (event["sequence"], event["kind"], event["outcome"], event["tool_name"])
+        for event in payload["events"]
+    ] == [
+        (1, REQUEST_KIND, STARTED_OUTCOME, None),
+        (2, MODEL_KIND, COMPLETED_OUTCOME, None),
+        (3, TOOL_KIND, COMPLETED_OUTCOME, "search_movies"),
+        (4, MODEL_KIND, FAILED_OUTCOME, None),
+        (5, COMPLETION_KIND, FAILED_OUTCOME, None),
+    ]
+    assert payload["events"][0]["duration_ms"] is None
+    for event in payload["events"][1:]:
+        assert event["duration_ms"] >= 0
+    usage = payload["usage"]
+    assert usage["model_calls"] == 2
+    assert usage["tool_calls"] == 1
+    assert usage["input_tokens"] == 20
+    assert usage["output_tokens"] == 5
+    assert usage["complete"] is False
+    text = caplog.text
+    assert "sk-prompt-secret-123" not in text
+    assert "sk-args-secret-456" not in text
+    assert call.call_id not in text
+    assert TOKEN not in text
+    assert "The Matrix" not in text
+
+
+def test_an_invalid_tool_call_diagnostic_records_no_selected_name_or_arguments(caplog):
+    call = _call(name="movie_details", arguments='{"title":"sk-args-secret-789"}')
+    movie_data, calls = _movie_data()
+    service, _ = _service((_tool_result(call),), movie_data)
+
+    with caplog.at_level(logging.WARNING):
+        with pytest.raises(MovieToolExecutionError) as error:
+            service.execute(QUESTION)
+
+    assert error.value.category is MovieToolExecutionErrorCategory.INVALID_TOOL_CALL
+    assert calls == []
+    payloads = _diagnostic_payloads(caplog)
+    assert len(payloads) == 1
+    payload = payloads[0]
+    assert payload["outcome"] == "invalid_tool_call"
+    assert [
+        (event["kind"], event["outcome"], event["tool_name"])
+        for event in payload["events"]
+    ] == [
+        (REQUEST_KIND, STARTED_OUTCOME, None),
+        (MODEL_KIND, COMPLETED_OUTCOME, None),
+        (COMPLETION_KIND, FAILED_OUTCOME, None),
+    ]
+    assert payload["usage"]["tool_calls"] == 0
+    text = caplog.text
+    assert "movie_details" not in text
+    assert "sk-args-secret-789" not in text
+    assert call.call_id not in text
+
+
+def test_a_movie_data_failure_diagnostic_keeps_the_failed_tool_event(caplog):
+    call = _call()
+    movie_data, _ = _movie_data(
+        lambda request: httpx.Response(500, json={"status_message": "sk-upstream-secret"})
+    )
+    service, _ = _service((_tool_result(call), _direct()), movie_data)
+
+    with caplog.at_level(logging.WARNING):
+        with pytest.raises(MovieDataError) as error:
+            service.execute(QUESTION)
+
+    assert error.value.category is MovieDataErrorCategory.UNAVAILABLE
+    payloads = _diagnostic_payloads(caplog)
+    assert len(payloads) == 1
+    payload = payloads[0]
+    assert payload["outcome"] == "unavailable"
+    assert [
+        (event["kind"], event["outcome"], event["tool_name"])
+        for event in payload["events"]
+    ] == [
+        (REQUEST_KIND, STARTED_OUTCOME, None),
+        (MODEL_KIND, COMPLETED_OUTCOME, None),
+        (TOOL_KIND, FAILED_OUTCOME, "search_movies"),
+        (COMPLETION_KIND, FAILED_OUTCOME, None),
+    ]
+    usage = payload["usage"]
+    assert usage["model_calls"] == 1
+    assert usage["tool_calls"] == 1
+    assert usage["input_tokens"] == 20
+    assert usage["output_tokens"] == 5
+    text = caplog.text
+    assert "sk-upstream-secret" not in text
+    assert "tmdb.test" not in text
+
+
+def test_a_budget_failure_diagnostic_counts_only_started_attempts(caplog):
+    search_one = _call("call_1", arguments='{"title":"The Matrix"}')
+    search_two = _call("call_2", arguments='{"title":"The Matrix Reloaded"}')
+    search_three = _call("call_3", arguments='{"title":"Inception"}')
+    search_four = _call("call_4", arguments='{"title":"Dark City"}')
+    movie_data, _ = _movie_data(lambda request: httpx.Response(200, json={"results": []}))
+    service, _ = _service(
+        (
+            _tool_result(search_one),
+            _tool_result(search_two),
+            _tool_result(search_three),
+            _tool_result(search_four),
+        ),
+        movie_data,
+    )
+
+    with caplog.at_level(logging.WARNING):
+        with pytest.raises(MovieToolExecutionError) as error:
+            service.execute(QUESTION)
+
+    assert error.value.category is MovieToolExecutionErrorCategory.LIMIT_REACHED
+    payloads = _diagnostic_payloads(caplog)
+    assert len(payloads) == 1
+    payload = payloads[0]
+    assert payload["outcome"] == "limit_reached"
+    assert payload["usage"]["model_calls"] == MAX_GENERATIONS
+    assert payload["usage"]["tool_calls"] == MAX_TOOL_CALLS
+    assert len(payload["events"]) == MAX_GENERATIONS + MAX_TOOL_CALLS + 2
+    assert payload["events"][-1]["kind"] == COMPLETION_KIND
+    assert payload["events"][-1]["outcome"] == FAILED_OUTCOME
 
 
 def _raise_timeout(request: httpx.Request) -> httpx.Response:
