@@ -100,7 +100,7 @@ only one at a time; the final hosted acceptance follows the gateway and model sl
 
 | ID | Status | Scope | Design reference |
 |---|---|---|---|
-| `feature-034-math-demo-react-shell` | In Progress | Separately built React/TypeScript shell and Math Tutor placeholder page with offline checks (TUI-001). Reuse `feature-027` if already available, without requiring Movie UI work. | `docs/capabilities/math-tutor/technical-ui-sprint.md` |
+| `feature-034-math-demo-react-shell` | Done | Separately built React/TypeScript shell and Math Tutor placeholder page with offline checks (TUI-001). Reuse `feature-027` if already available, without requiring Movie UI work. | `docs/capabilities/math-tutor/technical-ui-sprint.md` |
 | `feature-035-math-demo-access-hosting` | Proposed | Individual temporary tester access, protected same-origin gateway, versioned HTTPS static hosting and bypass checks (TUI-002–003). | `docs/capabilities/math-tutor/technical-ui-sprint.md` |
 | `feature-036-math-demo-model-record` | Proposed | Feature-gated fixed model smoke, server-verified tester attribution, Alembic interaction records, usage display and hosted acceptance (TUI-004–006). | `docs/capabilities/math-tutor/technical-ui-sprint.md` |
 
