@@ -9,7 +9,7 @@
 ## Context
 
 CAP-001 Movie Research v0.1 is the approved first Product Track MVP
-(`docs/capabilities/cap-001-movie-research-v0.1-backlog.md`). Before committing to
+(`docs/capabilities/movie-research/cap-001-movie-research-v0.1-backlog.md`). Before committing to
 a movie endpoint or a shared tool mechanism, the audit verified what actually exists
 at the base SHA: a proven text-only LLM boundary (`app/core/llm.py`,
 `app/core/llm_polza.py`) that no endpoint uses yet, a green compatibility baseline

@@ -9,11 +9,11 @@ changes; it is not an OpenSpec artifact and is not read by the CLI. The individu
 enter [../openspec/backlog.md](../openspec/backlog.md) one at a time, as each change is
 promoted — until then that backlog remains the planning index and `openspec list` remains
 authoritative for active work. The stage boundaries themselves follow
-[ROADMAP.md](ROADMAP.md) §3 (MVP 0.2).
+[Researcher stage roadmap](capabilities/researcher/roadmap.md) §MVP 0.2.
 
 ## Goal and boundaries
 
-This is the Platform Track stage plan. The approved Product Track CAP-001 Movie Research v0.1 has [its own backlog](capabilities/cap-001-movie-research-v0.1-backlog.md) and may proceed before all of Platform MVP 0.3 is complete. Any shared platform work it needs must be identified and specified; CAP-001 does not silently expand this stage or its API contracts.
+This is the Platform Track stage plan. The approved Product Track CAP-001 Movie Research v0.1 has [its own backlog](capabilities/movie-research/cap-001-movie-research-v0.1-backlog.md) and may proceed before all of Platform MVP 0.3 is complete. Any shared platform work it needs must be identified and specified; CAP-001 does not silently expand this stage or its API contracts.
 
 A working HTTPS API calls an LLM, persists the history of runs and their results in Neon,
 and keeps the costs under control. API 0.1 compatibility is preserved. No web search, no

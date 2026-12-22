@@ -41,7 +41,7 @@ No paid provider or production database is reachable from this setup.
 
 Source documents inspected: `docs/architecture/architecture-audit-backlog.md` (task
 labels PLAT-001…007), `docs/architecture/parallel-development-plan.md`,
-`docs/MVP_0.2_BACKLOG.md`, `docs/capabilities/cap-001-movie-research-v0.1-backlog.md`,
+`docs/MVP_0.2_BACKLOG.md`, `docs/capabilities/movie-research/cap-001-movie-research-v0.1-backlog.md`,
 `docs/adr/0001-llm-provider-polza-openai-sdk.md`, `docs/ROADMAP.md`, `AGENTS.md`,
 and the capabilities under `openspec/specs/`.
 
@@ -152,7 +152,7 @@ new, owned extension; it cannot be reused from existing code.
 **Is a CAP migration necessary?** **No — for CAP-001 v0.1 as scoped.** The approved
 backlog explicitly excludes "a new queue or database solely for this capability" and
 defers any persistence to its own design decision
-(`docs/capabilities/cap-001-movie-research-v0.1-backlog.md`, Proposed exclusions);
+(`docs/capabilities/movie-research/cap-001-movie-research-v0.1-backlog.md`, Proposed exclusions);
 the planned endpoint answers synchronously with `request_id`, `sources`, `trace` and
 `metrics` in the response body, none of which require a table. The existing `research`
 table is the compatibility baseline and must not be altered by the product change.
@@ -259,7 +259,7 @@ was touched.
 
 Actual capabilities (§2–§7) against the Platform MVP 0.2 stage plan
 (`docs/MVP_0.2_BACKLOG.md`) and the CAP-001 v0.1 scope
-(`docs/capabilities/cap-001-movie-research-v0.1-backlog.md`):
+(`docs/capabilities/movie-research/cap-001-movie-research-v0.1-backlog.md`):
 
 | Capability | Platform plan | Actual (evidence) | CAP-001 v0.1 need |
 |---|---|---|---|

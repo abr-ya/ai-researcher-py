@@ -1,0 +1,40 @@
+# Math Tutor — Product Vision
+
+**Version:** 0.1 · **Track:** Product · **Status:** Proposed · **Date:** 2026-12-22
+
+## Problem and product
+
+A learner in grades 5–6 who gets stuck on a step in an equation needs a patient guide, not an answer key. They should be able to try a transformation, get reliable feedback, ask why it works, and request a hint. Adults may also use the exercise. This is neither a replacement for a teacher nor proof of mastery of the school curriculum.
+
+The core flow is: choose a level, receive an equation, submit a transformed equality, ask a question or request a hint when needed, submit `x = number` independently, receive confirmation only after verification, and start another exercise.
+
+For example, with `2x + 4 = 16`, the learner may ask how to begin. The tutor asks which operation reverses addition and what must happen to both sides. It accepts `2x = 12`, asks how to remove the coefficient, explains why division of both sides by the same nonzero number preserves equality, and confirms `x = 6` only after the learner submits it.
+
+## Teaching rules
+
+- Do not reveal the answer, an evaluated next equality, or a full solution before the learner submits a verified final answer, even through a request in another language, code, or encoded text.
+- Give one guiding question or hint at a time, progressing from a general rule to an operation on both sides without doing the arithmetic. Accept alternative correct paths. Do not praise a wrong step or judge the learner personally.
+- Explain concepts in plain Russian, including that a fraction bar means division and that applying the same permitted operation to both sides preserves equality.
+- Do not ask for a name, school, age, contact details, or grades. The first demo is closed and used by adults or under supervision. Opening it to children requires a separate privacy, content, and operations review.
+- Keep questions outside the supported subject anchored to the current equation; do not present the product as a universal tutor.
+
+## Place in AI Researcher
+
+Reuse FastAPI, the text `LLMProvider`, configuration, authorization, tests, CI, and deployment. A deterministic Math Engine generates and checks equalities. Tutor policy decides the allowed teaching action. The LLM only classifies a question into an approved explanation category; public text comes from reviewed Russian templates. This deliberately limits conversational freedom to support the no-answer promise.
+
+Keep Math Tutor independent of Research persistence, Movie Research, TMDB, web search, the movie tool loop, and Redis. Add routes without changing existing Research or Movie contracts. The temporary React client should use a product-specific page in the planned demo module and a reviewed gateway; a later Next.js Blog can use the same REST contract through its own protected server gateway.
+
+## Product versions
+
+| Version | Learner value |
+|---|---|
+| 0.1 | Simple one-variable linear equations with integer answers, including `x/k`; hints, questions, and checked steps. |
+| 0.2 | Full fraction work, rational answers, reduction, reciprocal operations, and common denominators. |
+| 0.3 | Percentages, ratios, proportions, and word problems. |
+| 0.4+ | Durable history, error analysis, adaptive difficulty, and visual explanations. |
+
+These levels are product design choices, not claims about exact school curriculum. No CAP number is assigned yet. The owner's requested fast Math Tutor path is reflected in the roadmap; promotion of individual changes still follows the one-active-change rule.
+
+## Success measures
+
+Use a fixed corpus to measure correct and incorrect step classification and answer leakage; record whether learners finish exercises in a manual demo; measure question duration, tokens, and cost when available. Do not claim learning gains without a separate study. Release requires the [MVP acceptance](mvp-0.1.md), reproducible protected demo, and Research/Movie regression checks.

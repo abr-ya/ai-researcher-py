@@ -13,7 +13,8 @@ This file is the single source of truth for how agents and developers work in th
   specific interface. The Research Agent is the reusable core; the transport is REST.
 - **Current state: Platform MVP 0.1 is complete and deployed.** Platform MVP 0.2 is the
   current planned stage. Movie Research CAP-001 v0.1 is the approved first Product Track MVP.
-  A proposed CAP-001 v0.2 demo UI follows it, then English Tutor MVP 0.1. The tracks
+  A proposed CAP-001 v0.2 demo UI supplies a local React foundation; Math Tutor v0.1 is
+  the next proposed fast product MVP, followed by English Tutor MVP 0.1. The tracks
   have independent numbering. The service runs
   locally and in a container, and it answers publicly at `https://31.187.73.201.sslip.io`: the app factory,
   settings, health endpoints, the database layer with Alembic migrations, the research CRUD API,
@@ -36,13 +37,16 @@ next to an unrelated Node.js/Express service; its files are gone, and nothing fr
 | Question | Source of truth |
 |---|---|
 | What is the product and where is it going? | `docs/ROADMAP.md` |
+| What is the general Researcher vision and stage scope? | `docs/capabilities/researcher/product-vision.md`, `docs/capabilities/researcher/roadmap.md` |
 | What exactly must MVP 0.1 deliver? | `docs/MVP_0.1.md` |
 | How does the system behave today? | `openspec/specs/` |
 | What is being built right now? | `openspec/changes/` (also `openspec list`) |
 | What is queued but not started? | `openspec/backlog.md` |
 | What is planned for Platform MVP 0.2? | `docs/MVP_0.2_BACKLOG.md` |
-| What is planned for Product CAP-001 Movie Research v0.1? | `docs/capabilities/cap-001-movie-research-v0.1-backlog.md` |
-| What is proposed for Product CAP-001 Movie Research v0.2 UI? | `docs/capabilities/cap-001-movie-research-v0.2-ui-backlog.md` |
+| What is planned for Product CAP-001 Movie Research v0.1? | `docs/capabilities/movie-research/cap-001-movie-research-v0.1-backlog.md` |
+| What is Movie Research's product vision? | `docs/capabilities/movie-research/product-vision.md` |
+| What is proposed for Product CAP-001 Movie Research v0.2 UI? | `docs/capabilities/movie-research/cap-001-movie-research-v0.2-ui-backlog.md` |
+| What is proposed for Math Tutor v0.1? | `docs/capabilities/math-tutor/` |
 | What informs CAP-001 integration? | `docs/architecture/architecture-audit-backlog.md`, `docs/architecture/parallel-development-plan.md` |
 | How does internal movie tool execution work? | `docs/architecture/movie-tool-execution.md` |
 | How was automatic deployment built and verified? | `docs/reports/automatic-deployment-completion-2026-12-19.md`, `docs/ci-cd/auto-deploy-roadmap.md`, `docs/ci-cd/auto-deploy-backlog.md` |

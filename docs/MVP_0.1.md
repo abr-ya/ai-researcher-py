@@ -1,7 +1,8 @@
 # MVP 0.1 — First API
 
-Specification of the first stage of the project. The overall picture of the product and the
-later stages are in [ROADMAP.md](ROADMAP.md), the workflow for working with changes is in
+Specification of the first stage of the project. The cross-product picture is in
+[ROADMAP.md](ROADMAP.md), later Researcher stages are in the
+[Researcher stage roadmap](capabilities/researcher/roadmap.md), and the workflow for changes is in
 [openspec-workflow.md](openspec-workflow.md), and the technical rules are in
 [../AGENTS.md](../AGENTS.md).
 

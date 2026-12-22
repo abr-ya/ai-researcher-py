@@ -84,12 +84,29 @@ one OpenSpec change and one branch.
 | `feature-010-llm-provider-contract` | Done | Define a synchronous provider-neutral generation contract, safe result and failure types, and a deterministic offline fake; no public AI endpoint or real adapter | `openspec/changes/archive/2026-12-20-feature-010-llm-provider-contract/`, `docs/MVP_0.2_BACKLOG.md` §0.2.2 |
 | `feature-011-first-adapter` | Done | Add the first production LLM adapter using the selected gateway and OpenAI SDK, with safe configuration and offline tests | `openspec/changes/archive/2026-12-20-feature-011-first-adapter/`, `docs/MVP_0.2_BACKLOG.md` §0.2.2 |
 | `feature-021-llm-tool-calling` | Done | Extend the provider-neutral LLM contract, real adapter and offline fake for model-selected tool calls and correlated continuation; no Movie execution or public route | `openspec/changes/archive/2026-12-20-feature-021-llm-tool-calling/`, `docs/adr/0002-movie-research-integration.md` |
-| `feature-022-movie-data-tools` | Done | Add bounded TMDB-backed search, details, and similar-film operations with safe configuration and offline tests; no public Movie route or LLM orchestration | `openspec/changes/archive/2026-12-20-feature-022-movie-data-tools/`, `docs/capabilities/cap-001-movie-research-v0.1-backlog.md` |
+| `feature-022-movie-data-tools` | Done | Add bounded TMDB-backed search, details, and similar-film operations with safe configuration and offline tests; no public Movie route or LLM orchestration | `openspec/changes/archive/2026-12-20-feature-022-movie-data-tools/`, `docs/capabilities/movie-research/cap-001-movie-research-v0.1-backlog.md` |
 | `feature-023-movie-research-search-api` | Done | Expose authorized movie title/year search at the public Movie Research route with safe errors and normalized candidates | `openspec/changes/archive/2026-12-20-feature-023-movie-research-search-api/` |
 | `feature-024-movie-llm-tool-execution` | Done | Add bounded server-controlled execution of one model-selected movie search and correlated final generation | `openspec/changes/archive/2026-12-20-feature-024-movie-llm-tool-execution/` |
 | `feature-025-movie-research-qa-api` | Done | Public movie Q&A route with model-selected tools over a bounded multi-round loop, grounded answers with sources, and agreed budgets (CAP-001 v0.1 M4, MOV-009 + MOV-010) | `openspec/changes/archive/2026-12-20-feature-025-movie-research-qa-api/` |
 | `feature-026-movie-trace-usage` | Done | Added a sanitized execution `trace` and observed `usage` to successful movie Q&A responses, kept safe partial diagnostics on failure with the error envelope unchanged, and deferred the local full-suite run to `manual-011` until Docker lands (`ops-014`) (CAP-001 v0.1 M5, MOV-011 + MOV-012; cost MOV-013 follows) | `openspec/changes/archive/2026-12-21-feature-026-movie-trace-usage/`, `docs/manual-testing-backlog.md` |
-| `feature-027-movie-demo-local-client` | Proposed | CAP-001 v0.2 local React/TypeScript/Vite client (DMO-001–004): current Q&A contract fixtures, question/answer/sources UI, and a loopback-only development proxy that keeps the API key server-side. No VPS hosting, tester access or production gateway in this change. Promote only when selected under the one-active-change rule; `feature-026` is complete and the remaining backend candidates are the M5 cost change (MOV-013) and M6 acceptance. | `docs/capabilities/cap-001-movie-research-v0.2-ui-backlog.md` §First implementation slice |
+| `feature-027-movie-demo-local-client` | Proposed | CAP-001 v0.2 local React/TypeScript/Vite client (DMO-001–004): current Q&A contract fixtures, question/answer/sources UI, and a loopback-only development proxy that keeps the API key server-side. No VPS hosting, tester access or production gateway in this change. Promote only when selected under the one-active-change rule; `feature-026` is complete and the remaining backend candidates are the M5 cost change (MOV-013) and M6 acceptance. | `docs/capabilities/movie-research/cap-001-movie-research-v0.2-ui-backlog.md` §First implementation slice |
+
+### Math Tutor v0.1 — proposed product changes
+
+The owner prioritizes a closed Math Tutor MVP after the local React foundation. These
+rows are separate change-sized outcomes, not an active change or a new platform version.
+The [product backlog](../docs/capabilities/math-tutor/backlog.md) supplies MATH task
+labels and acceptance. Promote one row at a time; the original temporary draft
+was removed after its product-level content was integrated here and in the product docs.
+
+| ID | Status | Scope | Design reference |
+|---|---|---|---|
+| `feature-028-math-tutor-engine` | Proposed | Restricted exact parser, seeded exercise generator, deterministic step equivalence and completion, with offline tests (MATH-001–003). No public route. | `docs/capabilities/math-tutor/mvp-0.1.md` §Mathematical invariants |
+| `feature-029-math-tutor-session-api` | Proposed | Feature-gated bounded sessions, safe hint policy, schemas and authorized create/read/message routes with tests (MATH-004–005). Resolve token, revision and error mappings in the proposal. | `docs/capabilities/math-tutor/api-contract.md` |
+| `feature-030-math-tutor-question-intents` | Proposed | Reuse the text LLM provider for bounded question intent classification, safe template responses, quotas and privacy-safe observations (MATH-006–007). | `docs/capabilities/math-tutor/mvp-0.1.md` §Tutor and browser behavior |
+| `feature-031-math-tutor-demo-client` | Proposed | Add the Math Tutor page to the React demo module, local protected proxy route, browser recovery and offline client checks (MATH-008 local part). Depends on `feature-027` or an approved equivalent shared shell. | `docs/capabilities/math-tutor/backlog.md` §Fastest dependency path |
+| `feature-032-math-tutor-demo-gateway` | Proposed | Protected same-origin gateway for Tutor routes, tester access, server-held API key, quotas and budget, with bypass and concurrency tests. Reuse Movie gateway infrastructure only after its approved contract includes Tutor. | `docs/capabilities/math-tutor/backlog.md` §Fastest dependency path |
+| `feature-033-math-tutor-demo-release` | Proposed | Independent versioned static UI release and rollback, closed remote browser acceptance, live bounded question smoke, Research/Movie regression and release evidence (MATH-009–010). | `docs/capabilities/math-tutor/mvp-0.1.md` §Acceptance matrix |
 
 Row template:
 
@@ -143,7 +160,7 @@ Row template:
 
 | ID | Status | Scope | Design reference |
 |---|---|---|---|
-| `research-001-search-provider-evaluation` | Proposed | Compare search providers and recommend one for the MVP 0.3 Research Engine stage; no code | `docs/ROADMAP.md` §3 (MVP 0.3) |
+| `research-001-search-provider-evaluation` | Proposed | Compare search providers and recommend one for the MVP 0.3 Research Engine stage; no code | `docs/capabilities/researcher/roadmap.md` §MVP 0.3 |
 | `research-002-llm-provider-evaluation` | Done | Qualified the chosen MVP 0.2 path — polza.ai gateway via the OpenAI SDK, primary model `deepseek/deepseek-v4.1-flash-1214` — with isolated scripts under `experiments/llm` (never a production dependency): system/user messages, JSON mode, usage extraction, timeouts, error behavior, Russian/English; deliverable: `docs/research/llm-provider-evaluation.md` and the provider/SDK/model ADR; httpx-direct, LiteLLM and Ollama recorded as considered and deferred | `openspec/changes/archive/2026-12-14-research-002-llm-provider-evaluation/`, `docs/adr/0001-llm-provider-polza-openai-sdk.md` |
 | `research-004-movie-research-architecture-audit` | Done | Audit CAP-001 integration against the current service and decide the movie route, shared dependencies, and H2 handoff without changing runtime behavior | `openspec/changes/archive/2026-12-20-research-004-movie-research-architecture-audit/`, `docs/architecture/audit.md`, `docs/adr/0002-movie-research-integration.md` |
 
@@ -196,11 +213,11 @@ row becomes In Progress at a time. Proposed `feature-027-movie-demo-local-client
 makes the local React slice explicit; it may proceed against the existing Q&A
 contract while the remaining M5–M6 backend work runs, but UI deployment and
 invited testers wait for v0.1 acceptance and gateway security checks. MVP 0.3
-through MVP 0.5 are described in `docs/ROADMAP.md` but are **not** broken down
+through MVP 0.5 are described in `docs/capabilities/researcher/roadmap.md` but are **not** broken down
 into changes yet. Do not pre-create rows for later stages.
 
 The approved first Product Track MVP is CAP-001 Movie Research v0.1; its
-[stage backlog](../docs/capabilities/cap-001-movie-research-v0.1-backlog.md) and
+[stage backlog](../docs/capabilities/movie-research/cap-001-movie-research-v0.1-backlog.md) and
 [integration audit plan](../docs/architecture/architecture-audit-backlog.md) are planning
 documents. Add change-sized rows here only when their scope and order are ready for
 promotion. The Product Track can start before Platform MVP 0.3 finishes, subject to
