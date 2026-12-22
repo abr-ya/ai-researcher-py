@@ -9,6 +9,7 @@ from alembic import context
 from sqlalchemy import pool
 from sqlalchemy.engine import create_engine
 
+import app.models.demo_tester  # noqa: F401  (registers the table on the metadata)
 import app.models.research  # noqa: F401  (registers the table on the metadata)
 from app.core.config import get_settings
 from app.models.base import Base

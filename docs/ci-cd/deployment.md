@@ -813,6 +813,31 @@ application needs no change either way.
 Run `sudo certbot renew --dry-run` once a month. Nothing alerts on an expiring certificate at
 this stage, so the timer and the dry run are the guard.
 
+### Demo testers
+
+The demo tester accounts live in the `demo_testers` table, added by the Alembic migration of
+the release that includes `feature-035`. Provision testers only after that release has applied
+its migration. All commands run on the VPS from `/opt/ai-researcher` as `deploy`; the wrapper
+runs the CLI in a one-off container from the recorded release digest and refuses to run while
+a release is in progress or when the recorded release is not a digest. No secret is passed in
+an argument.
+
+| Task | Command |
+|---|---|
+| Add a tester (`secret` is printed once; deliver it out of band and store it only in a password manager) | `ops/demo-testers.sh add <username>` |
+| Add a tester with a lifetime | `ops/demo-testers.sh add <username> --days 7` |
+| Suspend protected demo routes for a tester | `ops/demo-testers.sh suspend <username>` |
+| Clear a suspension | `ops/demo-testers.sh activate <username>` |
+| Revoke a tester permanently | `ops/demo-testers.sh revoke <username>` |
+| List testers and their status | `ops/demo-testers.sh list` |
+
+Usernames are normalized to lowercase and accept `a-z`, `0-9`, `.`, `_` and `-` in 1–64
+characters. The table stores only a `pbkdf2_sha256` hash of the secret; the plaintext secret
+printed by `add` is never stored or logged. `suspend` still lets the tester sign in but
+protected demo routes answer the suspended notice; `activate` clears only a suspension;
+`revoke` is terminal. `list` prints `username`, status (`active`, `suspended`, `expired` or
+`revoked`) and the optional expiry; it never prints a hash or secret.
+
 ## 11. Rollback
 
 Order matters: remove the site before deleting the certificate, so Nginx never reloads a

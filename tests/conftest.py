@@ -135,7 +135,7 @@ def empty_research_table(test_engine: Engine) -> Iterator[None]:
 
 def _truncate(engine: Engine) -> None:
     with engine.begin() as connection:
-        connection.execute(text("TRUNCATE TABLE research"))
+        connection.execute(text("TRUNCATE TABLE research, demo_testers"))
 
 
 @pytest.fixture(autouse=True)
