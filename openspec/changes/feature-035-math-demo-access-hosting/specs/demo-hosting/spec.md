@@ -1,0 +1,44 @@
+# Spec Delta
+
+## Purpose
+
+Versioned HTTPS static hosting of the demo client behind the existing host Nginx, with a same-origin gateway that supplies the upstream API key server-side so no tester browser ever holds it.
+
+## ADDED Requirements
+
+### Requirement: Versioned static hosting of the demo page
+The built demo client SHALL be published to a versioned host directory and served at the same HTTPS origin as the API, with the current version selected by an atomic switch, so a page release neither redeploys the API container nor requires a browser-sent API key.
+
+#### Scenario: Publish a new page version
+- **WHEN** the operator runs the documented publish command with a built client
+- **THEN** the assets land under a new versioned directory and the current-version link switches atomically to it
+
+#### Scenario: Roll back the page
+- **WHEN** the operator points the current-version link back to a previous versioned directory
+- **THEN** the previously served page is restored without touching the API service or the database
+
+#### Scenario: Page access requires a session
+- **WHEN** the demo page location is requested without a demo session cookie
+- **THEN** the request is not served the page
+
+### Requirement: Same-origin gateway for demo API routes
+The gateway SHALL forward only the allowlisted demo API prefix to the application container, injecting the upstream `X-API-Key` from a host-only file, and SHALL override any client-sent `X-API-Key` so a browser-supplied key is never accepted as access.
+
+#### Scenario: Gateway supplies the key server-side
+- **WHEN** a signed-in tester's browser calls a demo API route on the same origin
+- **THEN** the gateway forwards the request with the server-side key and the application sees the tester session instead of any browser credential
+
+#### Scenario: Client-sent key is ignored
+- **WHEN** a request to the demo API prefix carries its own `X-API-Key` value
+- **THEN** the gateway overwrites it with the server-side value
+
+### Requirement: Gateway bypass resistance
+Attempts to reach the application's protected behavior outside the verified session SHALL fail: direct calls without a tester session, injected headers, and cross-origin browser calls SHALL NOT grant demo access.
+
+#### Scenario: Direct backend call without a session
+- **WHEN** the application's demo routes are called with the upstream key but without a verified tester session
+- **THEN** the request is refused with the published `401` error envelope
+
+#### Scenario: Cross-origin browser call
+- **WHEN** a page on another origin makes a credentialed browser call to the demo API prefix
+- **THEN** the `SameSite` session cookie is not sent and the request is refused
