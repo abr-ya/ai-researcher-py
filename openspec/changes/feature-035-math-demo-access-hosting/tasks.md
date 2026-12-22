@@ -14,8 +14,8 @@
 
 ## 3. Demo client sign-in
 
-- [ ] 3.1 Set the Vite `base` to `/demo/`, add the sign-in view at `/demo/login/`, the session-restore call to `GET /api/demo/v1/session` on load, the signed-in/suspended/signed-out page states, navigation between login and protected page, and sign-out via `DELETE`; post only `username` and `secret` to the relative session route. Verify offline client tests cover submit, success, refusal, restore, suspended notice and sign-out with a mocked transport, and the production build references `/demo/assets/...`.
-- [ ] 3.2 Keep the credential boundary: no key, cookie-contents or `VITE_*` secret handling in source or built assets; verify the production build inspection stays clean and all client checks pass.
+- [x] 3.1 Set the Vite `base` to `/demo/`, add the sign-in view at `/demo/login/`, the session-restore call to `GET /api/demo/v1/session` on load, the signed-in/suspended/signed-out page states, navigation between login and protected page, and sign-out via `DELETE`; post only `username` and `secret` to the relative session route. Verify offline client tests cover submit, success, refusal, restore, suspended notice and sign-out with a mocked transport, and the production build references `/demo/assets/...`.
+- [x] 3.2 Keep the credential boundary: no key, cookie-contents or `VITE_*` secret handling in source or built assets; verify the production build inspection stays clean and all client checks pass.
 
 ## 4. Hosting and gateway
 
