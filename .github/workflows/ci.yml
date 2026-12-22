@@ -1,5 +1,6 @@
-# The checks of the service: a locked install, Ruff and the suite against a disposable
-# PostgreSQL.
+# The checks of the service and the demo client: a locked install, Ruff and the suite
+# against a disposable PostgreSQL, plus a secret-free npm lockfile install, check, and
+# build of the browser demo.
 #
 # The pipeline needs no secret on purpose: the database is the service container below, so a
 # fork pull request and the maintainer get the same result. Deployment is not part of it —
@@ -69,3 +70,29 @@ jobs:
           # The disposable service above; the suite refuses to start without it and never
           # falls back to DATABASE_URL.
           TEST_DATABASE_URL: postgresql+psycopg://research:research@127.0.0.1:5433/research_test
+
+  demo-client:
+    name: Demo client
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+
+    steps:
+      - name: Check out
+        uses: actions/checkout@v7.0.1
+
+      - name: Install Node
+        uses: actions/setup-node@v7.2.0
+        with:
+          node-version: "24"
+
+      - name: Install the locked client dependencies
+        run: npm ci
+        working-directory: demo
+
+      - name: Check
+        run: npm test
+        working-directory: demo
+
+      - name: Build
+        run: npm run build
+        working-directory: demo
