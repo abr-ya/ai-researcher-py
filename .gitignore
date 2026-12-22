@@ -21,6 +21,9 @@ __pypackages__/
 venv/
 env/
 
+# Demo client (demo/) — installed and built locally from the committed lockfile
+demo/node_modules/
+
 # uv
 .uv/
 uv-cache/

@@ -18,6 +18,16 @@ WORKFLOW = yaml.safe_load(WORKFLOW_TEXT)
 TRIGGERS = WORKFLOW.get("on") or WORKFLOW.get(True)
 JOB = WORKFLOW["jobs"]["checks"]
 STEPS = JOB["steps"]
+DEMO_JOB = WORKFLOW["jobs"]["demo-client"]
+DEMO_STEPS = DEMO_JOB["steps"]
+
+
+def _demo_run_commands() -> list[str]:
+    return [step["run"] for step in DEMO_STEPS if "run" in step]
+
+
+def _demo_uses() -> list[str]:
+    return [step["uses"] for step in DEMO_STEPS if "uses" in step]
 
 
 def _run_commands() -> list[str]:
@@ -97,9 +107,26 @@ def test_the_pipeline_does_not_deploy():
 
 
 def test_the_actions_are_pinned_to_exact_releases():
-    for action in _uses():
+    for action in _uses() + _demo_uses():
         _, version = action.split("@")
         assert version.count(".") == 2, f"{action} is not pinned to an exact release"
+
+
+def test_the_demo_client_job_installs_from_the_lockfile_and_needs_no_service():
+    assert "services" not in DEMO_JOB
+    assert DEMO_JOB["timeout-minutes"] > 0
+
+    commands = _demo_run_commands()
+    assert "npm ci" in commands
+    assert "npm test" in commands
+    assert "npm run build" in commands
+    assert all(step.get("working-directory") == "demo" for step in DEMO_STEPS if "run" in step)
+
+
+def test_the_demo_client_job_carries_no_secret():
+    assert "secrets." not in yaml.safe_dump(DEMO_JOB)
+    for step in DEMO_STEPS:
+        assert "API_KEY" not in step.get("env", {}) or {}
 
 
 def _release_workflows():

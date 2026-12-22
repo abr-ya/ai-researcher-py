@@ -1,6 +1,6 @@
 # Math Tutor — Technical UI Sprint
 
-**Status:** Proposed · **Progress:** 0/6 · **Track:** Technical enabler before Math Tutor v0.1
+**Status:** In progress (`feature-034-math-demo-react-shell` planning) · **Progress:** 0/6 · **Track:** Technical enabler before Math Tutor v0.1
 
 ## Goal
 
@@ -10,7 +10,7 @@ The fixed question is an infrastructure smoke check, not a tutoring conversation
 
 ## Scope and progress
 
-- [ ] **TUI-001 — React foundation.** Build a separately deployable React/TypeScript client with a Math Tutor placeholder page and same-origin API calls. Reuse an existing demo shell if available; do not make Movie functionality a prerequisite.
+- [x] **TUI-001 — React foundation.** Build a separately deployable React/TypeScript client with a Math Tutor placeholder page and same-origin API calls. Reuse an existing demo shell if available; do not make Movie functionality a prerequisite. Verified evidence: `demo/` builds independently of the API image (Vite 8.4.4, React 19.2), 5 offline client tests pass, production bundle inspection finds no credential or browser `X-API-Key`, secret-free `demo-client` CI job added; same-origin boundary documented in `demo/README.md` and archived change `feature-034` (2026-12-22).
 - [ ] **TUI-002 — Tester access.** Create individual revocable temporary credentials for a small invited group. Protect both the page and gateway; keep credentials and the backend API key out of the browser bundle and Git.
 - [ ] **TUI-003 — Protected gateway and hosting.** Deploy versioned static assets to the VPS over HTTPS. Forward only an allowlisted smoke route through a same-origin gateway that supplies the upstream API key server-side. Verify direct-backend, header-injection, and cross-origin bypass attempts fail.
 - [ ] **TUI-004 — Bounded model smoke.** Add a demo-only, feature-gated action for one server-defined, harmless question with a short timeout and output limit. Return the response and provider-reported token usage when available; unknown usage remains unknown. Enforce per-tester request limits and a global spend/run bound before invitations.
@@ -21,7 +21,7 @@ The fixed question is an infrastructure smoke check, not a tutoring conversation
 
 After TUI-006 passes, start the Math Tutor v0.1 [development todo](mvp-0.1-todo.md): exact equation engine, checked steps, hints, safe explanations, and its own MT01–17 acceptance. The technical smoke path is not a public general-purpose prompt endpoint and is retired or kept disabled when product routes replace it. Temporary tester identities and interaction records are not the future platform user model; decide any migration to durable `user_id` in a later change.
 
-Implement this sprint through small OpenSpec changes under the repository's one-active-change rule. No implementation change is active merely because this sprint is proposed.
+Implement this sprint through small OpenSpec changes under the repository's one-active-change rule. `feature-034-math-demo-react-shell` is the current planning change; its checklist item remains open until implementation and verification pass.
 
 ## Evidence log
 
