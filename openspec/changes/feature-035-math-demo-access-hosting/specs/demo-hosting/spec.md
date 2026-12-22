@@ -7,30 +7,38 @@ Versioned HTTPS static hosting of the demo client behind the existing host Nginx
 ## ADDED Requirements
 
 ### Requirement: Versioned static hosting of the demo page
-The built demo client SHALL be published to a versioned host directory and served at the same HTTPS origin as the API, with the current version selected by an atomic switch, so a page release neither redeploys the API container nor requires a browser-sent API key.
+The built demo client SHALL be published under a versioned host directory outside the repository checkout, named by its full source Git SHA and recording that SHA, with the current version selected by an atomic switch, so a page release neither redeploys the API container nor requires a browser-sent API key.
 
 #### Scenario: Publish a new page version
-- **WHEN** the operator runs the documented publish command with a built client
-- **THEN** the assets land under a new versioned directory and the current-version link switches atomically to it
+- **WHEN** the operator runs the documented publish command with a built client from a clean checkout
+- **THEN** the assets and their source-SHA manifest land under a new versioned directory and the current-version link switches atomically to it
 
 #### Scenario: Roll back the page
 - **WHEN** the operator points the current-version link back to a previous versioned directory
 - **THEN** the previously served page is restored without touching the API service or the database
 
 #### Scenario: Page access requires a session
-- **WHEN** the demo page location is requested without a demo session cookie
-- **THEN** the request is not served the page
+- **WHEN** the demo page location `/demo/` is requested without a demo session cookie
+- **THEN** the request is redirected to `/demo/login/` and the protected page is not served
+
+#### Scenario: Sign-in page is reachable without a session
+- **WHEN** a client requests `/demo/login/` or a `/demo/assets/` file without a session cookie
+- **THEN** the static login page or asset is served so a tester can sign in
 
 ### Requirement: Same-origin gateway for demo API routes
-The gateway SHALL forward only the allowlisted demo API prefix to the application container, injecting the upstream `X-API-Key` from a host-only file, and SHALL override any client-sent `X-API-Key` so a browser-supplied key is never accepted as access.
+The gateway SHALL forward only the allowlisted `/api/demo/` prefix to the application container with a finite timeout, injecting the upstream `X-API-Key` from a host-only file and overriding any client-sent value; the application SHALL additionally require that key on every `/api/demo/*` route in addition to the tester session, while deriving identity only from the session.
 
 #### Scenario: Gateway supplies the key server-side
 - **WHEN** a signed-in tester's browser calls a demo API route on the same origin
-- **THEN** the gateway forwards the request with the server-side key and the application sees the tester session instead of any browser credential
+- **THEN** the gateway forwards the request with the server-side key and the application checks both that key and the tester session
 
 #### Scenario: Client-sent key is ignored
 - **WHEN** a request to the demo API prefix carries its own `X-API-Key` value
-- **THEN** the gateway overwrites it with the server-side value
+- **THEN** the gateway overwrites it with the server-side value and no browser-supplied key grants access
+
+#### Scenario: Direct backend call without the key
+- **WHEN** the application's demo routes are called directly without the service key
+- **THEN** the request is refused with the published `401` error envelope even if a session cookie is present
 
 ### Requirement: Gateway bypass resistance
 Attempts to reach the application's protected behavior outside the verified session SHALL fail: direct calls without a tester session, injected headers, and cross-origin browser calls SHALL NOT grant demo access.

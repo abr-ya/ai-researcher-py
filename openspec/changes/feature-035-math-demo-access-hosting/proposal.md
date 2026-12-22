@@ -2,31 +2,60 @@
 
 ## Why
 
-The Math Tutor technical sprint needs invited testers to open the demo page over HTTPS and reach the future smoke route through a protected same-origin path, without the upstream API key ever reaching the browser. The React shell exists (`feature-034`), but it has no hosting, no tester access, and no gateway: the page cannot be reached from the VPS, and there is no identity a later interaction record could be attributed to (TUI-002 + TUI-003).
+The Math Tutor technical sprint needs invited testers to sign in over HTTPS and reach the
+protected demo page through a same-origin path, without the upstream API key ever reaching
+the browser. The React shell exists (`feature-034`), but it has no hosting, no tester access,
+and no gateway: the page cannot be reached from the VPS, and there is no individual identity
+for a later interaction record (TUI-002 + TUI-003).
 
 ## What Changes
 
-- Add individual temporary tester credentials in PostgreSQL via Alembic: username, a stdlib-hash of the secret, expiry, and revocation; an operator command provisions and revokes testers, never storing a plaintext secret.
-- Add an application session for the demo: `POST`/`DELETE /api/demo/v1/session` verifies credentials and sets a signed HttpOnly `SameSite` cookie; demo routes derive the tester identity server-side from the verified session, never from a browser-supplied user ID or `X-API-Key`.
-- Publish the built demo client to a versioned host directory behind the existing host Nginx and gate the page on session-cookie presence; the page is served at `https://31.187.73.201.sslip.io/demo/`.
-- Add the same-origin gateway: an allowlisted `/api/demo/` Nginx location that injects the upstream `X-API-Key` server-side from a host-only file, overriding any client-sent value.
-- Add the tester sign-in form to the demo page so a tester can reach the protected page and future smoke flow without handling any credential beyond their own.
-- Out of scope: the bounded model smoke call and its feature flag (TUI-004, `feature-036`), the interaction record (TUI-005), product tutoring behavior, and any change to the public `/api/v1` REST contracts.
+- Add individual temporary tester credentials in PostgreSQL via Alembic: username, a
+  stdlib-hash of the secret, optional expiry, suspension and revocation; an operator CLI and
+  wrapper provision, suspend, activate, revoke and list testers, never storing or logging a
+  plaintext secret.
+- Add the demo session API under `/api/demo/v1`: `POST /api/demo/v1/session` signs a tester in
+  and sets a signed HttpOnly `Secure` `SameSite=Lax` cookie; `GET /api/demo/v1/session`
+  restores the signed-in/suspended state and serves as the protected probe;
+  `DELETE /api/demo/v1/session` signs out idempotently. Demo routes derive the tester identity
+  server-side from the verified session and recheck the tester row on every request.
+- Require the existing service `X-API-Key` on every `/api/demo/*` route in addition to the
+  tester session; while `DEMO_SESSION_SECRET` is empty the demo API fails closed with `503`
+  without affecting the rest of the service.
+- Publish the built demo client to versioned host directories outside the git checkout and
+  serve it on the existing HTTPS origin: public `/demo/login/` and `/demo/assets/`, and
+  cookie-gated `/demo/` redirecting to `/demo/login/` without a session cookie.
+- Add the same-origin gateway: an allowlisted `/api/demo/` Nginx location that injects the
+  upstream `X-API-Key` from a host-only snippet, overriding any client-sent value.
+- Add tester sign-in, session restore and sign-out to the demo page without handling the
+  upstream API key or reading the HttpOnly cookie.
+- Out of scope: the bounded model smoke call and its feature flag (TUI-004, `feature-036`),
+  interaction records (TUI-005), product tutoring behavior, and changes to the public
+  `/api/v1` REST contracts.
 
 ## Capabilities
 
 ### New Capabilities
 
-- `demo-tester-access`: individual temporary tester credentials and the application session that proves a verified tester identity server-side.
-- `demo-hosting`: versioned HTTPS static hosting of the demo client and the same-origin gateway that supplies the upstream API key server-side.
+- `demo-tester-access`: individual temporary tester credentials, the application session and
+  the protected session probe that proves a verified tester identity server-side.
+- `demo-hosting`: versioned HTTPS static hosting of the demo client and the same-origin
+  gateway that supplies the upstream API key server-side.
 
 ### Modified Capabilities
 
-- `demo-client`: the page gains tester sign-in/sign-out and a signed-in state while keeping the existing offline states and the credential boundary.
+- `demo-client`: the page gains tester sign-in/sign-out, session restore and a signed-in state
+  while keeping the existing offline states and the credential boundary.
 
 ## Impact
 
-- Affected layers: `db` (one Alembic table), `api` + `auth` (session routes and verification), `deploy` (Nginx site file, host-only key snippet, publish script), `docs` (runbook); no `research` change. `ci` gains no new job — the existing Python and demo-client jobs cover the new tests.
-- New settings: `DEMO_SESSION_SECRET` (a `SecretStr`, never logged); `.env.example` gains the empty row.
-- The public `/api/v1` contracts, the API image build, and `uv.lock` are unchanged; the upstream API key never enters Git, the browser, or a built asset.
-- The tracked Nginx file stays identical to the deployed one: the key lives in a host-only snippet file outside the repository.
+- Affected layers: `db` (one Alembic table), `api` + `auth` (session routes, cookie
+  verification and `X-API-Key` gating), `deploy` (Nginx site file, host-only key snippet,
+  publish script, tester CLI wrapper), `docs` (runbook); no `research` change. `ci` gains no
+  new job — the existing Python and demo-client jobs cover the new tests.
+- New settings: `DEMO_SESSION_SECRET` (a `SecretStr`, empty in `.env.example`; empty means demo
+  API answers `503`, a set value must be at least 32 characters and is never logged).
+- The public `/api/v1` contracts, the API image build, and `uv.lock` are unchanged; the
+  upstream API key never enters Git, the browser, or a built asset.
+- The tracked Nginx file stays identical to the deployed one: the key lives in a host-only
+  snippet file outside the repository, and published UI versions live outside the git checkout.

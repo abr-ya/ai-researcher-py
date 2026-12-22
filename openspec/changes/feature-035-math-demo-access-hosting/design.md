@@ -2,45 +2,159 @@
 
 ## Context
 
-See [proposal.md](proposal.md). The React shell from `feature-034` builds to static assets but has nowhere to be served, no way for a tester to prove identity, and no server-side path that carries the upstream key. The VPS already runs: host Nginx (tracked site file), the API container on `127.0.0.1:8000`, secrets in `/opt/ai-researcher/.env`, and a digest release path in `ops/deploy.sh`. The bounded smoke call itself is `feature-036` (TUI-004); this change builds the access, hosting, and gateway it will sit on.
+See [proposal.md](proposal.md). The React shell from `feature-034` builds to static assets
+(`base` is not yet `/demo/`) but has nowhere to be served, no way for a tester to prove
+identity, and no server-side path that carries the upstream key. The VPS already runs: host
+Nginx (tracked site file), the API container on `127.0.0.1:8000`, secrets in
+`/opt/ai-researcher/.env`, and a digest release path in `ops/deploy.sh`. The bounded smoke
+call itself is `feature-036` (TUI-004); this change builds the access, hosting, and gateway
+it will sit on. The decisions below were confirmed during plan review on 2026-12-22.
 
 ## Goals / Non-Goals
 
-**Goals:** minimal application tester sessions with revocation and expiry; the page hosted versioned behind the existing Nginx; a same-origin `/api/demo/` gateway that injects the upstream key server-side; the demo page able to sign a tester in and out.
+**Goals:** minimal application tester sessions with revocation, expiry and suspension; the
+page hosted versioned behind the existing Nginx with a reachable sign-in route; a same-origin
+`/api/demo/` gateway that injects the upstream key server-side and a backend that verifies
+both key and session; the demo page able to sign a tester in, restore the session and sign
+out.
 
-**Non-Goals:** the model smoke call and its feature flag (`feature-036`), interaction records (TUI-005), self-service or invite-flow tester management, refresh tokens, rate limits and budgets (TUI-004), multi-user platform accounts, and any UI beyond the existing single page.
+**Non-Goals:** the model smoke call and its feature flag (`feature-036`), interaction records
+(TUI-005), self-service or invite-flow tester management, refresh tokens, rate limits and
+budgets (TUI-004), multi-user platform accounts, and any UI beyond the single page.
 
 ## Decisions
 
-### Minimal application session, not Nginx basic auth
+### Routes, sign-in reachability and state restore
 
-The user chose an application session over host `htpasswd`. The minimum that still satisfies "individual, temporary, revocable": one Alembic table `demo_testers` (`username` unique, `secret_hash`, an **optional** `expires_at` — unset means valid until manually revoked — `revoked_at`, an **optional** `suspended_at` for per-tester suspension, `created_at`/`updated_at`), a `POST /api/demo/v1/session` route that verifies a submitted secret against a stdlib `hashlib.pbkdf2_hmac` hash with `hmac.compare_digest`, and a stateless HMAC-signed cookie (`username`, `exp`) signed with the new `DEMO_SESSION_SECRET` setting (a `SecretStr`, in `.env` on the host, in `.env.example` empty, never logged). No new dependency, no session table, no refresh flow. Revocation and any set expiry are enforced by rechecking the tester row on every demo request, so a signed cookie alone is never enough.
+The SPA is built with Vite `base: "/demo/"`. Nginx serves `/demo/login/` and `/demo/assets/`
+without a session cookie; `/demo/` (and `/demo/index.html`) checks for the presence of the
+`demo_session` cookie and answers `302 /demo/login/` when it is absent (a shallow gate — every
+API route revalidates fully). This keeps the protected page unserved to anonymous requests
+while making the sign-in form reachable. The same SPA detects `/demo/login/` versus `/demo/`,
+calls `GET /api/demo/v1/session` on load to restore the signed-in/suspended state (HttpOnly
+cookies are not readable by JS), navigates to `/demo/` after sign-in and to `/demo/login/`
+after sign-out. `GET /api/demo/v1/session` is also the demo-protected probe for the session
+dependency tests.
 
-Suspension is a third lever, deliberately softer than revocation: a suspended tester can still sign in and open the page, but every demo route beyond the session answers with a safe `200` suspended notice in the response body instead of executing. This stays inside the published error-contract status set — the demo prefix is not public `/api/v1`, and adding a `403` there would need an error-contract delta for no benefit. Because the tester row is already rechecked per request, suspension and reactivation take effect on the next request with no extra machinery. In full: revoking the account is the "who may enter" lever; suspending is the "this tester's paid flow is paused" lever; the global "do paid calls run at all" lever remains the demo feature flag and budget of TUI-004 (`feature-036`), not account state. The URL pair decided here (deferred from `feature-034`): page at `/demo/`, API prefix `/api/demo/v1/`.
+### Session contract and cookie
 
-### Provisioning through a one-off container
+- `POST /api/demo/v1/session` accepts a strict JSON body `{"username","secret"}` only
+  (`extra="forbid"`, username trimmed 1–64, secret 1–512); invalid bodies are the published
+  `422` envelope. Credentials are verified with stdlib `pbkdf2_hmac` and `hmac.compare_digest`.
+  Success is `200 {"username": "...", "status": "active" | "suspended"}` plus
+  `Set-Cookie: demo_session=<signed>; HttpOnly; Secure; SameSite=Lax; Path=/; Max-Age=43200`.
+  Unknown, wrong, revoked or expired credentials answer `401` with the published envelope
+  `{"error":{"code":"unauthorized","message":"Invalid demo credentials"}}` and set no cookie.
+- `GET /api/demo/v1/session` returns `200 {"username": "...", "status": "active"}` for a valid
+  active session, `200 {"username": "...", "status": "suspended", "notice": "Demo access is
+  suspended"}` for a suspended tester, and `401` with fixed message `Invalid or missing demo
+  session` for any invalid, forged, expired or revoked session.
+- `DELETE /api/demo/v1/session` always answers `204` with no body and clears `demo_session`
+  (`Max-Age=0`, same attributes), even when no valid session cookie is present.
+- The cookie is a stateless HMAC-SHA256-signed token containing `username` and `exp`, signed
+  with `DEMO_SESSION_SECRET`; TTL is a fixed 12 hours (`Max-Age=43200`) with no refresh. No
+  secret is stored in the cookie. The tester row is rechecked on every demo request, so
+  revocation, expiry, suspension and reactivation take effect immediately.
+- Suspended testers can sign in and open the page. Any future demo route beyond the session
+  returns `200 {"status": "suspended", "notice": "Demo access is suspended"}` without
+  executing; in this change `GET /api/demo/v1/session` carries that suspended state.
 
-Following the release-migration pattern, an operator script (`ops/demo-testers.sh`) runs a small CLI module in a one-off container from the current image: `add <username> [--days N]` prints a one-time generated secret for out-of-band delivery; `suspend`/`activate <username>` toggle the per-tester suspension flag; `revoke <username>` sets `revoked_at`; `list` shows status. Plaintext secrets are generated once, printed once, and never stored or logged.
+### Shared API key and fail-closed secret
+
+All `/api/demo/*` routes (sign-in, sign-out, session probe and any future demo route) require
+the existing shared `X-API-Key` via `require_api_key` in addition to the tester session where
+applicable; identity never comes from that key. The gateway injects the key server-side, so
+the browser never sees it; a direct backend call without the key is refused `401` even with a
+cookie. The key itself remains the existing service-wide `API_KEY`; no second key is
+introduced.
+
+`DEMO_SESSION_SECRET` is a `SecretStr` with an empty default in `.env.example`. While it is
+empty, the application still starts and every `/api/demo/*` route answers `503` with the
+fixed `service_unavailable` envelope, so an automatic deploy cannot break the service before
+the operator installs the secret. A non-empty secret must be at least 32 characters; the
+runbook gives the generation and installation steps without printing the value.
+
+### Database and operator provisioning
+
+One Alembic migration adds `demo_testers`: application-generated `id UUID` primary key,
+`username VARCHAR(64)` unique (normalized `strip().lower()`, `[a-z0-9._-]`, 1–64 characters),
+`secret_hash VARCHAR(255)` in the format `pbkdf2_sha256$600000$<salt_b64>$<hash_b64>`
+(`hashlib.pbkdf2_hmac("sha256", secret, 16-byte random salt, 600_000, dklen=32)`),
+`expires_at TIMESTAMPTZ NULL`, `revoked_at NULL`, `suspended_at NULL`, `created_at` and
+`updated_at` UTC. Plaintext secrets are generated once (`secrets.token_urlsafe(32)`) and
+never stored or logged.
+
+A CLI module `app/cli/demo_testers.py` (invoked as `python -m app.cli.demo_testers`) runs in
+a one-off container through `ops/demo-testers.sh` from `/opt/ai-researcher`: the wrapper reads
+the current digest from `.deploy/release-state.json`, exports `IMAGE_DIGEST`, and runs
+`docker compose -p ai-researcher -f compose.prod.yml run --rm --no-deps api python -m
+app.cli.demo_testers "$@"`. Commands: `add <username> [--days N]` (prints the generated
+secret once), `suspend <username>`, `activate <username>` (clears suspension only; revoked is
+terminal), `revoke <username>`, `list` (username, status `active|suspended|expired|revoked`,
+expiry; never hash/secret). Status precedence is revoked, expired, suspended, active;
+migrations are applied by the release before testers are provisioned. The test fixture
+truncation adds `demo_testers`, and the migration head test is updated.
 
 ### Nginx as the gateway, key in a host-only snippet
 
-The tracked `ops/nginx/ai-researcher.conf` gains: a `location /demo/` alias to the host assets directory, gated on the session cookie's *presence* (a shallow gate — every data route revalidates fully in the application); and a `location /api/demo/` that proxies to the container and injects `proxy_set_header X-API-Key` from a host-only include (`/etc/nginx/snippets/ai-researcher-demo-key.conf`, mode `600`, never in Git). `proxy_set_header` overwrites any client-sent value, so browser-supplied keys are ignored by construction. The tracked file remains byte-identical to the deployed one, as the repository rule requires.
+The tracked `ops/nginx/ai-researcher.conf` gains the `/demo/login/` and `/demo/assets/` static
+locations, the cookie-gated `/demo/` redirect, and `location /api/demo/` proxying to
+`http://127.0.0.1:8000` with `proxy_read_timeout 30s` and the tracked proxy headers. The
+upstream key is supplied by `include /etc/nginx/snippets/ai-researcher-demo-key.conf` inside
+that location; the snippet is `root:root`, mode `600`, contains only
+`proxy_set_header X-API-Key "...";` and is created on the host from `.env` without printing
+the value. `proxy_set_header` overrides any client-sent `X-API-Key`. The tracked site file
+stays byte-identical to the deployed one. Build-host verification uses a disposable Nginx
+container with a temporary certificate and a stub snippet carrying a fake key; real
+`nginx -T` output is never printed because it would include the snippet.
 
-### Versioned assets, symlink switch, no API redeploy
+### Versioned assets outside the checkout, symlink switch
 
-`ops/publish-demo.sh` copies `demo/dist/` into `/opt/ai-researcher/demo/<version>/` and atomically repoints a `current` symlink; Nginx aliases the symlink, so publishing and rolling back the page never restart the API container. Versions accumulate for rollback; retention is manual. The publish is an operator action like the manual digest release, not a CI step — the check pipeline stays non-deploying.
+The built `demo/dist/` is published to `/opt/ai-researcher-demo/versions/<full-git-sha>/`
+with a `manifest.json` recording the source SHA and publish time, and the symlink
+`/opt/ai-researcher-demo/current` switches atomically through a temporary symlink plus
+`mv -Tf`. The directory lives outside `/opt/ai-researcher` so publishing never dirties the
+release checkout. `ops/publish-demo.sh` requires a clean checkout and an existing `demo/dist/`
+(it does not build), refuses to overwrite an existing version, copies into a temporary
+directory then moves it into place, uses `deploy:deploy` ownership and `755/644` permissions,
+and supports `--rollback <sha>` to switch `current` back without touching the API container
+or database. Retention is manual. The client build stays outside the API image; publishing
+is an operator action like the manual digest fallback, and the CI check pipeline stays
+non-deploying.
 
-### Cross-origin resistance without new machinery
+### Cross-origin resistance and credential boundary
 
-The cookie is `HttpOnly`, `Secure`, `SameSite=Lax`: cross-site browser calls do not carry it, and no CORS headers are added to demo routes, so a foreign origin gets no usable credentialed access. Direct API calls with the upstream key but no session still fail application-side, because demo routes authorize on the session, never on `X-API-Key`.
+The cookie is `HttpOnly`, `Secure`, `SameSite=Lax`, `Path=/`; cross-site browser calls do not
+carry it and no CORS headers are added to demo routes. The client sends only relative
+same-origin requests and never reads/stores the cookie or any API key. Runbook updates cover
+`DEMO_SESSION_SECRET`, snippet creation, tester CLI order, UI build/publish/rollback and the
+fail-closed state.
 
 ## Risks / Trade-offs
 
-- [The page's cookie-presence gate is shallow] → Document it as a convenience gate only; every demo API route revalidates the signed cookie and the tester row, so nothing protected is reachable without a valid session.
-- [The upstream key moves into an Nginx snippet on the host] → Mode `600`, outside Git and the image, same disclosure surface as `.env`; the snippet is never printed by scripts or logs.
-- [A stateless cookie survives tester revocation until rechecked] → The row is rechecked on every demo request, making revocation immediate; the cookie also carries its own short `exp`.
-- [Hosted static release is a manual operator step] → Consistent with the manual digest fallback; automation can follow later without changing this contract.
+- [The page's cookie-presence gate is shallow] → Document it as a convenience gate only; every
+  demo API route revalidates the signed cookie and the tester row, so nothing protected is
+  reachable without a valid session.
+- [The upstream key moves into an Nginx snippet on the host] → Mode `600` root-owned, outside
+  Git and the image, same disclosure surface as `.env`; never printed and `nginx -T` is not
+  run with the real snippet.
+- [A stateless cookie survives tester revocation until rechecked] → The row is rechecked on
+  every demo request, making revocation immediate; the cookie also carries a 12-hour `exp`.
+- [The shared service API key is reused] → The browser never receives it; demo access still
+  requires an individual session, and a stolen key alone cannot open a demo account.
+- [Each sign-in attempt costs a 600k-iteration hash and no rate limit exists yet] → Accepted
+  for this slice: the group is small and invited, pbkdf2 makes online guessing slow, and
+  per-tester limits plus the global budget arrive with TUI-004 (`feature-036`); the fixed
+  `401` message gives no username enumeration.
+- [The session cookie uses `Path=/`, wider than the demo prefix] → Required so the Nginx
+  `/demo/` presence gate can see it; the application reads it only on `/api/demo/*`, and it
+  carries no secret.
+- [Hosted static release is a manual operator step] → Consistent with the manual digest
+  fallback; automation can follow later without changing this contract.
 
 ## Migration Plan
 
-One Alembic migration adds `demo_testers`; `down` drops it. Rollback of the whole change: remove the two Nginx locations, remove the snippet, run the migration down, delete the assets directories. The API image, public `/api/v1` contracts, and the database schema of existing entities are untouched.
+One Alembic migration adds `demo_testers`; `down` drops it. Rollback of the whole change:
+remove the new Nginx locations and snippet, run the migration down, delete the demo asset
+directories and restore the previous symlink. The API image, public `/api/v1` contracts, and
+the database schema of existing entities are untouched.

@@ -7,7 +7,7 @@ Individual temporary tester access for the invited demo, held as an application 
 ## ADDED Requirements
 
 ### Requirement: Individual temporary tester credentials
-The service SHALL store demo testers as individual records with a hashed secret only, an optional expiry, and a revocation mark, provisioned and revoked by an operator command rather than self-service, and SHALL never store or log a plaintext tester secret. An unset expiry means the tester stays valid until manually revoked.
+The service SHALL store demo testers as individual records with a hashed secret only, an optional expiry, a suspension mark and a revocation mark, provisioned and revoked by an operator command rather than self-service, and SHALL never store or log a plaintext tester secret. An unset expiry means the tester stays valid until manually revoked.
 
 #### Scenario: Operator provisions a tester
 - **WHEN** the operator runs the documented provisioning command with a username, with or without a lifetime
@@ -17,43 +17,72 @@ The service SHALL store demo testers as individual records with a hashed secret 
 - **WHEN** a tester whose record is revoked, or whose optional expiry has passed, submits credentials
 - **THEN** the session route refuses sign-in with the published error envelope and sets no cookie
 
-### Requirement: Application session for the demo
-The service SHALL verify tester credentials at a demo session route and, on success, set a signed HttpOnly `SameSite` cookie whose contents carry no secret, and SHALL derive the tester identity from that verified session on every demo route, never from a browser-supplied user identifier or an `X-API-Key` header.
+### Requirement: Demo session sign-in sets a tester cookie
+The service SHALL expose `POST /api/demo/v1/session` accepting a strict JSON body with `username` and `secret` only and verify the credentials. On success it SHALL answer `200` with `{"username", "status"}` and a signed HttpOnly, Secure, SameSite=Lax cookie named `demo_session` (Path `/`, finite lifetime, no secret). Unknown, wrong, revoked or expired credentials SHALL answer `401` with message `Invalid demo credentials` and set no cookie.
 
 #### Scenario: Successful sign-in
-- **WHEN** a valid username and secret are posted to the demo session route
-- **THEN** the response sets an HttpOnly signed cookie and the tester identity becomes available to demo routes server-side
+- **WHEN** a valid active username and secret are posted to the session route
+- **THEN** the response sets the signed cookie and reports the active status
 
-#### Scenario: Wrong credentials
-- **WHEN** an unknown username or a wrong secret is posted to the demo session route
-- **THEN** the response is the published `401` error envelope and no cookie is set
+#### Scenario: Suspended tester can still sign in
+- **WHEN** a suspended tester submits valid credentials
+- **THEN** the session route accepts the sign-in and reports the suspended status
+
+#### Scenario: Wrong, revoked or expired credentials
+- **WHEN** an unknown username, a wrong secret, a revoked tester or an expired tester is posted
+- **THEN** the response is the published `401` envelope with `Invalid demo credentials` and no cookie is set
+
+#### Scenario: Invalid body
+- **WHEN** the session request body has a missing field, a blank value or an unsupported field
+- **THEN** the response is the published `422` validation envelope and no credential check is performed
+
+### Requirement: Demo session sign-out clears the cookie
+The service SHALL expose `DELETE /api/demo/v1/session`, which SHALL answer `204` with no body and clear the `demo_session` cookie even when no valid session is present.
 
 #### Scenario: Sign-out
 - **WHEN** a signed-in tester requests sign-out
 - **THEN** the session cookie is cleared and further demo route calls are refused
 
+### Requirement: Demo session state probe
+The service SHALL expose `GET /api/demo/v1/session`. A valid active session SHALL answer `200` with the tester username and active status; a suspended session SHALL answer `200` with suspended status and notice `Demo access is suspended`; any invalid session SHALL answer `401` with message `Invalid or missing demo session`.
+
+#### Scenario: Session state probe
+- **WHEN** a request with a valid session cookie calls `GET /api/demo/v1/session`
+- **THEN** the response is `200` with the tester's username and active status
+
+#### Scenario: Suspended session probe
+- **WHEN** a suspended tester calls `GET /api/demo/v1/session` with a valid cookie
+- **THEN** the response is `200` with suspended status and the fixed notice `Demo access is suspended`
+
 ### Requirement: Demo routes require a verified session
-Demo API routes SHALL accept only requests whose session cookie verifies against a current, non-revoked tester record, and SHALL reject every other request with the published `401` error envelope and no secret or stack trace in the body.
+Demo API routes beyond the session route SHALL accept only requests whose session cookie verifies against a current, non-revoked tester record and SHALL reject every other request with the published `401` envelope and message `Invalid or missing demo session`.
 
 #### Scenario: Missing or forged cookie
 - **WHEN** a demo route is called without a cookie or with a cookie that fails signature or tester verification
-- **THEN** the response is the published `401` error envelope
+- **THEN** the response is the published `401` error envelope with `Invalid or missing demo session`
 
 #### Scenario: Session revocation takes effect immediately
 - **WHEN** a tester is revoked after signing in and then calls a demo route
 - **THEN** the request is refused because the tester record is rechecked on every request
 
-### Requirement: Per-tester suspension
-The service SHALL support suspending an individual tester without revoking their access: a suspended tester SHALL still be able to sign in and open the demo page, demo routes beyond the session SHALL answer with a safe suspended notice instead of executing, and reactivation SHALL restore normal behavior immediately.
+### Requirement: Suspended testers receive a safe notice
+A suspended tester SHALL reach the page, but every demo route beyond the session SHALL answer `200` with `{"status": "suspended", "notice": "Demo access is suspended"}` without executing, and reactivation SHALL restore normal behavior immediately.
 
 #### Scenario: Suspended tester can still open the page
-- **WHEN** a suspended tester signs in and requests the demo page
-- **THEN** the session route and the page behave as for an active tester
+- **WHEN** a suspended tester signs in and calls the session probe
+- **THEN** the session route and the page behave as for an active tester and report the suspended notice
 
 #### Scenario: Protected routes answer with a suspended notice
 - **WHEN** a suspended tester calls a demo route beyond the session
-- **THEN** the route returns the documented suspended notice without executing any protected behavior and without changing the published error-contract status codes
+- **THEN** the route returns the documented suspended notice without executing any protected behavior
 
 #### Scenario: Reactivation restores testing
 - **WHEN** the operator reactivates a suspended tester and the tester calls the route again
 - **THEN** the route executes normally because the tester row is rechecked on every request
+
+### Requirement: Empty demo secret fails closed
+While `DEMO_SESSION_SECRET` is empty, every `/api/demo/*` route SHALL answer `503` with the fixed `service_unavailable` envelope and the rest of the service SHALL remain available.
+
+#### Scenario: Demo secret is not configured
+- **WHEN** the demo session secret is empty and any `/api/demo/*` route is called
+- **THEN** the route answers `503` with the fixed `service_unavailable` envelope and the rest of the service remains available
