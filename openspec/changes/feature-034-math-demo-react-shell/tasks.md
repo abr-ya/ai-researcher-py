@@ -2,7 +2,7 @@
 
 ## 1. Reproducible client module
 
-- [ ] 1.1 Create `demo/` with React, TypeScript, Vite, minimal scripts, and a committed npm lockfile; verify `npm ci` and `npm run build` succeed from `demo/` without API or LLM credentials.
+- [x] 1.1 Create `demo/` with React, TypeScript, Vite, minimal scripts, and a committed npm lockfile; verify `npm ci` and `npm run build` succeed from `demo/` without API or LLM credentials.
 - [ ] 1.2 Document the exact local install, development, check, and build commands in `demo/README.md`; verify each documented command runs as written on the build host.
 
 ## 2. Math Tutor technical page
@@ -18,3 +18,7 @@
 ## Workflow follow-up
 
 - After implementation, review and archive this change under the repository OpenSpec workflow, then update TUI-001 and the backlog with verified evidence.
+
+## Verification
+
+- 2026-12-22 — From `demo/`, `npm ci && npm run build` — PASS. User-provided production build output: Vite 8.4.4, 14 modules transformed, `dist/index.html` and JS asset generated, build completed in 131 ms.
