@@ -1,11 +1,9 @@
 import React from "react";
 import ReactDOM from "react-dom/client";
+import { MathTutorPage } from "./MathTutorPage";
 
 ReactDOM.createRoot(document.getElementById("root")!).render(
   <React.StrictMode>
-    <main>
-      <h1>Демо AI Researcher</h1>
-      <p>Техническая страница Math Tutor появится на следующем этапе.</p>
-    </main>
+    <MathTutorPage />
   </React.StrictMode>,
 );
