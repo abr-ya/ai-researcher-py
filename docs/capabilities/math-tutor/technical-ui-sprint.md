@@ -1,6 +1,6 @@
 # Math Tutor — Technical UI Sprint
 
-**Status:** Proposed · **Progress:** 0/6 · **Track:** Technical enabler before Math Tutor v0.1
+**Status:** In progress (`feature-034-math-demo-react-shell` planning) · **Progress:** 0/6 · **Track:** Technical enabler before Math Tutor v0.1
 
 ## Goal
 
@@ -21,7 +21,7 @@ The fixed question is an infrastructure smoke check, not a tutoring conversation
 
 After TUI-006 passes, start the Math Tutor v0.1 [development todo](mvp-0.1-todo.md): exact equation engine, checked steps, hints, safe explanations, and its own MT01–17 acceptance. The technical smoke path is not a public general-purpose prompt endpoint and is retired or kept disabled when product routes replace it. Temporary tester identities and interaction records are not the future platform user model; decide any migration to durable `user_id` in a later change.
 
-Implement this sprint through small OpenSpec changes under the repository's one-active-change rule. No implementation change is active merely because this sprint is proposed.
+Implement this sprint through small OpenSpec changes under the repository's one-active-change rule. `feature-034-math-demo-react-shell` is the current planning change; its checklist item remains open until implementation and verification pass.
 
 ## Evidence log
 
