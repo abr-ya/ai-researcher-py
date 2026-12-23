@@ -203,6 +203,43 @@ describe("MathTutorPage", () => {
     expect(window.location.pathname).toBe("/demo/login/");
   });
 
+  it("shows the expired-access notice when the access period has passed", async () => {
+    window.history.replaceState({}, "", "/demo/login/");
+    mockFetch((url, init) => {
+      const method = init?.method ?? "GET";
+      if (url === SESSION_PATH && method === "GET") {
+        return jsonResponse(401, {
+          error: { code: "unauthorized", message: "Invalid or missing demo session" },
+        });
+      }
+      if (url === SESSION_PATH && method === "POST") {
+        return jsonResponse(401, {
+          error: {
+            code: "unauthorized",
+            message: "Demo access period has expired",
+          },
+        });
+      }
+      return jsonResponse(500, {});
+    });
+
+    render(<MathTutorPage />);
+    fireEvent.change(await screen.findByLabelText("Логин"), {
+      target: { value: "alice" },
+    });
+    fireEvent.change(screen.getByLabelText("Секрет"), {
+      target: { value: "tester-secret" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Войти" }));
+
+    const alert = await screen.findByRole("alert");
+    expect(alert.textContent).toContain("Период демо-доступа истёк");
+    expect(alert.textContent).toContain("перевыпустить ключ");
+    expect(alert.textContent).not.toContain("Не удалось войти");
+    expect(screen.queryByText(/Вы вошли как/)).toBeNull();
+    expect(window.location.pathname).toBe("/demo/login/");
+  });
+
   it("redirects to the login route when the protected page has no session", async () => {
     mockFetch((url) => {
       if (url === SESSION_PATH) {

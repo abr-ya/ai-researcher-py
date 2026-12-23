@@ -3,6 +3,7 @@
 import base64
 import json
 import os
+import re
 import stat
 import subprocess
 from collections.abc import Iterator
@@ -21,9 +22,17 @@ from app.models.base import Base
 from app.models.demo_tester import DemoTester
 from app.repositories.demo_testers import DemoTesterRepository
 from app.services.demo_testers import (
+    AUTH_EXPIRED,
+    AUTH_OK,
+    AUTH_REFUSED,
+    DEFAULT_ACCESS_DAYS,
     HASH_ITERATIONS,
+    THROTTLE_BLOCK_SECONDS,
+    THROTTLE_FAILURE_LIMIT,
     DemoTesterError,
     DemoTesterService,
+    SignInThrottle,
+    generate_secret,
     hash_secret,
     normalize_username,
     verify_secret,
@@ -36,6 +45,7 @@ ROOT = Path(__file__).resolve().parents[1]
 WRAPPER = ROOT / "ops" / "demo-testers.sh"
 FIXED_NOW = datetime(2026, 12, 22, 12, 0, tzinfo=UTC)
 DIGEST_REF = "ghcr.io/abr-ya/ai-researcher-py@sha256:" + "a" * 64
+SECRET_PATTERN = re.compile(r"^[A-Za-z0-9_-]{8}$")
 
 
 @pytest.fixture
@@ -68,7 +78,7 @@ def test_the_demo_tester_columns_match_the_contract():
     assert [column.name for column in columns] == [
         "id",
         "username",
-        "secret_hash",
+        "secret",
         "expires_at",
         "revoked_at",
         "suspended_at",
@@ -82,9 +92,14 @@ def test_the_demo_tester_columns_match_the_contract():
     assert columns["username"].type.length == 64
     assert columns["username"].unique is True
     assert columns["username"].nullable is False
-    assert isinstance(columns["secret_hash"].type, String)
-    assert columns["secret_hash"].type.length == 255
-    for name in ("expires_at", "revoked_at", "suspended_at"):
+    assert isinstance(columns["secret"].type, String)
+    # wide enough for the plaintext key and the pbkdf2 hash of the rehash path
+    assert columns["secret"].type.length == 255
+    assert columns["secret"].nullable is False
+    assert isinstance(columns["expires_at"].type, DateTime)
+    assert columns["expires_at"].type.timezone is True
+    assert columns["expires_at"].nullable is False
+    for name in ("revoked_at", "suspended_at"):
         assert isinstance(columns[name].type, DateTime)
         assert columns[name].type.timezone is True
         assert columns[name].nullable is True
@@ -109,7 +124,7 @@ def test_the_demo_tester_table_has_the_named_constraints():
 
     assert checks == {
         "length(btrim(username)) > 0",
-        "length(btrim(secret_hash)) > 0",
+        "length(btrim(secret)) > 0",
     }
     assert len(unique) == 1
     assert [column.name for column in unique[0].columns] == ["username"]
@@ -121,8 +136,8 @@ def test_the_demo_tester_table_compiles_for_postgresql():
     assert "CREATE TABLE demo_testers" in ddl
     assert "id UUID NOT NULL" in ddl
     assert "username VARCHAR(64) NOT NULL" in ddl
-    assert "secret_hash VARCHAR(255) NOT NULL" in ddl
-    assert "expires_at TIMESTAMP WITH TIME ZONE" in ddl
+    assert "secret VARCHAR(255) NOT NULL" in ddl
+    assert "expires_at TIMESTAMP WITH TIME ZONE NOT NULL" in ddl
     assert "created_at TIMESTAMP WITH TIME ZONE NOT NULL" in ddl
     assert "CONSTRAINT pk_demo_testers PRIMARY KEY (id)" in ddl
     assert "CONSTRAINT uq_demo_testers_username UNIQUE (username)" in ddl
@@ -130,24 +145,27 @@ def test_the_demo_tester_table_compiles_for_postgresql():
         "CONSTRAINT ck_demo_testers_username_not_blank CHECK (length(btrim(username)) > 0)"
     ) in ddl
     assert (
-        "CONSTRAINT ck_demo_testers_secret_hash_not_blank "
-        "CHECK (length(btrim(secret_hash)) > 0)" in ddl
+        "CONSTRAINT ck_demo_testers_secret_not_blank "
+        "CHECK (length(btrim(secret)) > 0)" in ddl
     )
 
 
 @pytest.mark.parametrize(
     ("expires_at", "suspended_at", "revoked_at", "expected"),
     [
-        pytest.param(None, None, None, "active", id="active"),
-        pytest.param(FIXED_NOW + timedelta(days=1), None, None, "active", id="future-expiry"),
+        pytest.param(
+            FIXED_NOW + timedelta(days=1), None, None, "active", id="active"
+        ),
         pytest.param(FIXED_NOW, None, None, "expired", id="expiry-at-now"),
         pytest.param(FIXED_NOW - timedelta(seconds=1), None, None, "expired", id="expired"),
-        pytest.param(None, FIXED_NOW, None, "suspended", id="suspended"),
+        pytest.param(
+            FIXED_NOW + timedelta(days=1), FIXED_NOW, None, "suspended", id="suspended"
+        ),
         pytest.param(
             FIXED_NOW - timedelta(seconds=1), FIXED_NOW, None, "expired", id="expired-wins"
         ),
         pytest.param(
-            None, FIXED_NOW, FIXED_NOW, "revoked", id="revoked-wins"
+            FIXED_NOW + timedelta(days=1), FIXED_NOW, FIXED_NOW, "revoked", id="revoked-wins"
         ),
     ],
 )
@@ -156,7 +174,7 @@ def test_the_tester_status_has_the_documented_precedence(
 ):
     tester = DemoTester(
         username="alice",
-        secret_hash="hash",
+        secret="key12345",
         expires_at=expires_at,
         suspended_at=suspended_at,
         revoked_at=revoked_at,
@@ -187,7 +205,14 @@ def test_an_invalid_username_is_rejected(username):
         normalize_username(username)
 
 
-def test_a_secret_is_stored_as_the_documented_pbkdf2_hash():
+def test_a_generated_secret_is_the_documented_short_key():
+    secret = generate_secret()
+
+    assert len(secret) == 8
+    assert SECRET_PATTERN.fullmatch(secret)
+
+
+def test_a_hash_stays_verifiable_through_the_rehash_branch():
     stored = hash_secret("tester-secret")
 
     algorithm, iterations, salt_text, digest_text = stored.split("$")
@@ -213,7 +238,6 @@ def test_two_hashes_of_the_same_secret_differ():
     "stored",
     [
         pytest.param("", id="empty"),
-        pytest.param("plain", id="plain"),
         pytest.param("pbkdf2_sha256$0$AA==$AA==", id="zero-iterations"),
         pytest.param("other$1000$AA==$AA==", id="unknown-algorithm"),
         pytest.param("pbkdf2_sha256$1000$!!!$AA==", id="bad-base64"),
@@ -225,16 +249,27 @@ def test_verify_secret_rejects_malformed_hashes(stored):
     assert verify_secret("secret", stored) is False
 
 
-def test_a_tester_is_added_with_a_generated_secret_and_a_hash_only(service):
+def test_the_stored_form_is_self_describing():
+    # plaintext storage is the default, the pbkdf2 branch coexists in the column
+    assert verify_secret("key12345", "key12345") is True
+    assert verify_secret("key12345", "other-key") is False
+    assert verify_secret("key12345", hash_secret("key12345")) is True
+
+
+def test_a_tester_is_added_with_a_generated_key_and_the_default_period(
+    service, monkeypatch: pytest.MonkeyPatch
+):
+    monkeypatch.setattr("app.services.demo_testers.utc_now", lambda: FIXED_NOW)
+
     tester, secret = service.add("  Alice  ")
 
     assert tester.username == "alice"
-    assert tester.expires_at is None
+    assert tester.expires_at == FIXED_NOW + timedelta(days=DEFAULT_ACCESS_DAYS)
     assert tester.revoked_at is None
     assert tester.suspended_at is None
-    assert secret not in tester.secret_hash
-    assert verify_secret(secret, tester.secret_hash) is True
-    assert status_of(tester) == "active"
+    assert tester.secret == secret
+    assert len(secret) == 8
+    assert status_of(tester, now=FIXED_NOW) == "active"
 
     with pytest.raises(DemoTesterError, match="username already exists"):
         service.add("alice")
@@ -256,6 +291,103 @@ def test_invalid_lifetimes_are_rejected(service, days):
         service.add("bob", days=days)
 
     assert service.list() == []
+
+
+def test_show_returns_the_stored_key(service):
+    tester, secret = service.add("alice")
+
+    shown = service.show("ALICE")
+
+    assert shown.username == "alice"
+    assert shown.secret == secret
+    with pytest.raises(DemoTesterError, match="unknown tester"):
+        service.show("nobody")
+
+
+def test_reissue_replaces_the_key_and_renews_the_period(
+    service, monkeypatch: pytest.MonkeyPatch
+):
+    monkeypatch.setattr("app.services.demo_testers.utc_now", lambda: FIXED_NOW)
+
+    tester, first = service.add("alice", days=1)
+    assert tester.expires_at == FIXED_NOW + timedelta(days=1)
+
+    reissued, second = service.reissue("alice", days=7)
+
+    assert second != first
+    assert reissued.secret == second
+    assert reissued.expires_at == FIXED_NOW + timedelta(days=7)
+    assert service.verify_credentials("alice", first) == (AUTH_REFUSED, None)
+    assert service.verify_credentials("alice", second)[0] == AUTH_OK
+
+
+def test_reissue_defaults_to_the_14_day_period(service, monkeypatch: pytest.MonkeyPatch):
+    monkeypatch.setattr("app.services.demo_testers.utc_now", lambda: FIXED_NOW)
+
+    tester, _ = service.add("alice", days=1)
+    reissued, _ = service.reissue("alice")
+
+    assert reissued.expires_at == FIXED_NOW + timedelta(days=DEFAULT_ACCESS_DAYS)
+
+
+def test_reissue_refuses_a_revoked_tester_and_keeps_suspension(
+    service, monkeypatch: pytest.MonkeyPatch
+):
+    monkeypatch.setattr("app.services.demo_testers.utc_now", lambda: FIXED_NOW)
+
+    service.add("alice")
+    service.suspend("alice")
+    reissued, _ = service.reissue("alice")
+
+    assert reissued.suspended_at is not None
+    assert status_of(reissued) == "suspended"
+
+    service.revoke("alice")
+    with pytest.raises(DemoTesterError, match="tester is revoked"):
+        service.reissue("alice")
+
+    with pytest.raises(DemoTesterError, match="unknown tester"):
+        service.reissue("nobody")
+
+
+def test_verify_credentials_classifies_the_documented_outcomes(
+    service, monkeypatch: pytest.MonkeyPatch
+):
+    monkeypatch.setattr("app.services.demo_testers.utc_now", lambda: FIXED_NOW)
+
+    _, alice_key = service.add("alice")
+    _, bob_key = service.add("bob", days=1)
+    service.revoke("bob")
+
+    outcome, tester = service.verify_credentials("alice", alice_key)
+    assert outcome == AUTH_OK
+    assert tester is not None and tester.username == "alice"
+    assert service.verify_credentials("nobody", alice_key) == (AUTH_REFUSED, None)
+    assert service.verify_credentials("alice", "wrong-key") == (AUTH_REFUSED, None)
+    assert service.verify_credentials("bob", bob_key) == (AUTH_REFUSED, None)
+
+    _, carol_key = service.add("carol", days=1)
+    expired = service._repository.get_by_username("carol")
+    expired.expires_at = FIXED_NOW - timedelta(seconds=1)
+    service._repository.save(expired)
+    outcome, tester = service.verify_credentials("carol", carol_key)
+    assert outcome == AUTH_EXPIRED
+    assert tester is not None and tester.username == "carol"
+    assert service.verify_credentials("carol", "wrong-key") == (AUTH_REFUSED, None)
+
+
+def test_verify_credentials_accepts_the_hash_form_of_the_stored_key(service):
+    # the rehash escalation stays a data-only rewrite: a hashed row still signs in
+    _, key = service.add("alice")
+    stored_hash = hash_secret(key)
+    tester = service._repository.get_by_username("alice")
+    tester.secret = stored_hash
+    service._repository.save(tester)
+
+    outcome, verified = service.verify_credentials("alice", key)
+    assert outcome == AUTH_OK
+    assert verified is not None and verified.secret == stored_hash
+    assert service.verify_credentials("alice", "wrong-key") == (AUTH_REFUSED, None)
 
 
 def test_suspend_activate_and_revoke_change_the_tester_state(service):
@@ -295,7 +427,7 @@ def test_testers_are_listed_by_username(service):
     assert [tester.username for tester in service.list()] == ["alice", "bob", "carol"]
 
 
-def test_the_cli_prints_the_generated_secret_once_and_stores_only_its_hash(
+def test_the_cli_prints_the_generated_key_once_and_stores_it_plaintext(
     cli_session_factory, capsys
 ):
     code = cli_main(["add", " Alice ", "--days", "7"])
@@ -305,16 +437,68 @@ def test_the_cli_prints_the_generated_secret_once_and_stores_only_its_hash(
     lines = dict(line.split(": ", 1) for line in captured.out.splitlines())
     secret = lines["secret"]
     assert lines["username"] == "alice"
-    assert lines["expires_at"] != "never"
-    assert len(secret) >= 43
+    assert len(secret) == 8
+    assert SECRET_PATTERN.fullmatch(secret)
     assert secret not in captured.err
 
     with cli_session_factory() as session:
         tester = DemoTesterRepository(session).get_by_username("alice")
         assert tester is not None
-        assert tester.secret_hash != secret
-        assert secret not in tester.secret_hash
-        assert verify_secret(secret, tester.secret_hash) is True
+        assert tester.secret == secret
+
+
+def test_the_cli_show_and_reissue_commands_manage_the_key(
+    cli_session_factory, capsys, monkeypatch: pytest.MonkeyPatch
+):
+    monkeypatch.setattr("app.services.demo_testers.utc_now", lambda: FIXED_NOW)
+
+    assert cli_main(["add", "alice", "--days", "1"]) == 0
+    first = dict(
+        line.split(": ", 1) for line in capsys.readouterr().out.splitlines()
+    )["secret"]
+
+    assert cli_main(["show", "ALICE"]) == 0
+    shown = dict(
+        line.split(": ", 1) for line in capsys.readouterr().out.splitlines()
+    )
+    assert shown["username"] == "alice"
+    assert shown["secret"] == first
+    assert shown["expires_at"] == (FIXED_NOW + timedelta(days=1)).isoformat()
+
+    assert cli_main(["reissue", "alice", "--days", "7"]) == 0
+    reissued = dict(
+        line.split(": ", 1) for line in capsys.readouterr().out.splitlines()
+    )
+    assert reissued["secret"] != first
+    assert reissued["expires_at"] == (FIXED_NOW + timedelta(days=7)).isoformat()
+
+    with cli_session_factory() as session:
+        tester = DemoTesterRepository(session).get_by_username("alice")
+        assert tester is not None
+        assert tester.secret == reissued["secret"]
+
+    assert cli_main(["reissue", "alice"]) == 0
+    redefaulted = dict(
+        line.split(": ", 1) for line in capsys.readouterr().out.splitlines()
+    )
+    assert redefaulted["expires_at"] == (
+        FIXED_NOW + timedelta(days=DEFAULT_ACCESS_DAYS)
+    ).isoformat()
+
+
+def test_the_cli_reissue_refuses_a_revoked_tester(cli_session_factory, capsys):
+    assert cli_main(["add", "alice"]) == 0
+    capsys.readouterr()
+    assert cli_main(["revoke", "alice"]) == 0
+    capsys.readouterr()
+
+    assert cli_main(["reissue", "alice"]) == 2
+    captured = capsys.readouterr()
+    assert captured.out == ""
+    assert captured.err.strip() == "error: tester is revoked"
+
+    assert cli_main(["show", "nobody"]) == 2
+    assert capsys.readouterr().err.strip() == "error: unknown tester"
 
 
 def test_the_cli_lists_and_changes_tester_states(cli_session_factory, capsys):
@@ -329,8 +513,9 @@ def test_the_cli_lists_and_changes_tester_states(cli_session_factory, capsys):
     assert cli_main(["list"]) == 0
     listed = capsys.readouterr().out
     assert "username\tstatus\texpires_at" in listed
-    assert "alice\tactive\t-" in listed
-    assert "bob\tsuspended\t-" in listed
+    assert "alice\tactive\t" in listed
+    assert "\t-\n" not in listed
+    assert "bob\tsuspended\t" in listed
 
     assert cli_main(["activate", "bob"]) == 0
     assert "status: active" in capsys.readouterr().out
@@ -339,7 +524,12 @@ def test_the_cli_lists_and_changes_tester_states(cli_session_factory, capsys):
 
     assert cli_main(["list"]) == 0
     listed = capsys.readouterr().out
-    assert "alice\trevoked\t-" in listed
+    assert "alice\trevoked\t" in listed
+    # the stored key never appears in list output
+    with cli_session_factory() as session:
+        tester = DemoTesterRepository(session).get_by_username("alice")
+        assert tester is not None
+        assert tester.secret not in listed
 
 
 def test_the_cli_reports_safe_errors_without_tracebacks(cli_session_factory, capsys):
@@ -469,3 +659,81 @@ def test_the_wrapper_refuses_an_unsafe_release_state(tmp_path, state, message):
     assert result.returncode != 0
     assert message in result.stderr
     assert not (tmp_path / "docker-call.args").exists()
+
+
+def test_the_fifth_consecutive_failure_blocks_the_username():
+    clock = {"now": 0.0}
+    throttle = SignInThrottle(clock=lambda: clock["now"])
+
+    for _ in range(THROTTLE_FAILURE_LIMIT):
+        assert throttle.check("alice") is True
+        throttle.record_failure("alice")
+    assert throttle.check("alice") is False
+
+    # inside the block, further attempts are refused without extending it
+    clock["now"] = THROTTLE_BLOCK_SECONDS - 1
+    assert throttle.check("alice") is False
+    assert throttle._entries["alice"][1] == THROTTLE_BLOCK_SECONDS
+
+    # the block ends 15 minutes after the fifth failure
+    clock["now"] = THROTTLE_BLOCK_SECONDS
+    assert throttle.check("alice") is True
+    assert "alice" not in throttle._entries
+
+
+def test_a_blocked_username_is_reset_by_the_block_end_and_success():
+    clock = {"now": 0.0}
+    throttle = SignInThrottle(clock=lambda: clock["now"])
+
+    for _ in range(THROTTLE_FAILURE_LIMIT):
+        throttle.check("alice")
+        throttle.record_failure("alice")
+    assert throttle.check("alice") is False
+
+    # the end of the block resets the counting: five new failures are needed
+    clock["now"] = THROTTLE_BLOCK_SECONDS
+    assert throttle.check("alice") is True
+    throttle.record_failure("alice")
+    assert throttle.check("alice") is True
+
+    # a success resets the counting mid-way
+    throttle.record_success("alice")
+    assert "alice" not in throttle._entries
+    for _ in range(THROTTLE_FAILURE_LIMIT - 1):
+        throttle.check("alice")
+        throttle.record_failure("alice")
+    assert throttle.check("alice") is True
+
+
+def test_the_throttle_uses_the_same_normalization_as_the_lookup():
+    # the route feeds the throttle through normalize_username, as for the lookup
+    throttle = SignInThrottle()
+
+    for _ in range(THROTTLE_FAILURE_LIMIT):
+        username = normalize_username("  Alice ")
+        assert throttle.check(username) is True
+        throttle.record_failure(username)
+
+    assert throttle.check(normalize_username("ALICE")) is False
+
+
+def test_the_throttle_stays_bounded():
+    clock = {"now": 0.0}
+    throttle = SignInThrottle(max_entries=8, clock=lambda: clock["now"])
+
+    # block user0 first: it stays blocked for 900 seconds unless evicted
+    for _ in range(THROTTLE_FAILURE_LIMIT):
+        throttle.check("user0")
+        throttle.record_failure("user0")
+        clock["now"] += 1
+    assert throttle.check("user0") is False
+
+    for index in range(1, 21):
+        throttle.check(f"user{index}")
+        throttle.record_failure(f"user{index}")
+        clock["now"] += 1
+
+    assert len(throttle._entries) <= 8
+    # user0 was the least recently used entry and was evicted despite its block
+    assert throttle.check("user0") is True
+    assert "user0" not in throttle._entries

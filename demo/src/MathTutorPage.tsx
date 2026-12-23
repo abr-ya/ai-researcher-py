@@ -11,7 +11,10 @@ const SESSION_PATH = "/api/demo/v1/session";
 const LOGIN_PATH = "/demo/login/";
 const APP_PATH = "/demo/";
 const SUSPENDED_NOTICE = "Demo access is suspended";
+const EXPIRED_CREDENTIALS_MESSAGE = "Demo access period has expired";
 const INVALID_LOGIN_MESSAGE = "Не удалось войти. Проверьте логин и секрет.";
+const EXPIRED_LOGIN_MESSAGE =
+  "Период демо-доступа истёк. Попросите оператора перевыпустить ключ.";
 const SIGNOUT_FAILED_MESSAGE = "Не удалось выйти. Повторите попытку.";
 
 type SessionState =
@@ -38,6 +41,26 @@ async function readJson(response: Response): Promise<unknown> {
   } catch {
     return null;
   }
+}
+
+async function extractErrorMessage(response: Response): Promise<string | null> {
+  const body = await readJson(response);
+  if (body && typeof body === "object") {
+    const error = (body as Record<string, unknown>).error;
+    if (error && typeof error === "object") {
+      const message = (error as Record<string, unknown>).message;
+      if (typeof message === "string" && message) {
+        return message;
+      }
+    }
+  }
+  return null;
+}
+
+function loginFailureMessage(message: string | null): string {
+  return message === EXPIRED_CREDENTIALS_MESSAGE
+    ? EXPIRED_LOGIN_MESSAGE
+    : INVALID_LOGIN_MESSAGE;
 }
 
 function parseSession(body: unknown): SessionState | null {
@@ -129,7 +152,7 @@ export function MathTutorPage() {
         body: JSON.stringify({ username, secret }),
       });
       if (!response.ok) {
-        setAuthError(INVALID_LOGIN_MESSAGE);
+        setAuthError(loginFailureMessage(await extractErrorMessage(response)));
         return;
       }
       const parsed = parseSession(await readJson(response));

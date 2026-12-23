@@ -956,19 +956,44 @@ an argument.
 
 | Task | Command |
 |---|---|
-| Add a tester (`secret` is printed once; deliver it out of band and store it only in a password manager) | `ops/demo-testers.sh add <username>` |
-| Add a tester with a lifetime | `ops/demo-testers.sh add <username> --days 7` |
+| Add a tester (`secret`, an 8-character key, is printed; deliver it out of band) | `ops/demo-testers.sh add <username>` |
+| Add a tester with an explicit access period | `ops/demo-testers.sh add <username> --days 7` |
+| Show the stored key again | `ops/demo-testers.sh show <username>` |
+| Replace the key and renew the access period (also for an expired tester) | `ops/demo-testers.sh reissue <username> [--days N]` |
 | Suspend protected demo routes for a tester | `ops/demo-testers.sh suspend <username>` |
 | Clear a suspension | `ops/demo-testers.sh activate <username>` |
 | Revoke a tester permanently | `ops/demo-testers.sh revoke <username>` |
 | List testers and their status | `ops/demo-testers.sh list` |
 
 Usernames are normalized to lowercase and accept `a-z`, `0-9`, `.`, `_` and `-` in 1–64
-characters. The table stores only a `pbkdf2_sha256` hash of the secret; the plaintext secret
-printed by `add` is never stored or logged. `suspend` still lets the tester sign in but
-protected demo routes answer the suspended notice; `activate` clears only a suspension;
-`revoke` is terminal. `list` prints `username`, status (`active`, `suspended`, `expired` or
-`revoked`) and the optional expiry; it never prints a hash or secret.
+characters. Every tester has an access period: `add` applies the 14-day default unless
+`--days N` overrides it, and no unlimited period exists — a tester whose period has passed
+signs in only enough to receive the refusal `Demo access period has expired`, which the page
+shows as a clear notice; `reissue [--days N]` renews the period from the current moment and
+replaces the key, so the previous key stops authenticating immediately. `reissue` refuses a
+revoked tester and leaves suspension to `activate`. `suspend` still lets the tester sign in
+but protected demo routes answer the suspended notice; `revoke` is terminal.
+
+The stored key is plaintext — a deliberate trade-off for a temporary invited demo: a database
+or backup leak exposes usable keys until their expiry, compensated by the structural 14-day
+default, the sign-in throttle and the attempt log. The key is 8 random characters, appears
+only in the output of `add`/`show`/`reissue`, and never in `list` or any log. The same column
+also accepts the `pbkdf2_sha256$...` hash form: if keys ever need to be hashed at rest, the
+stored values are rewritten in place with no code change and no deploy.
+
+Failed sign-ins are throttled per username: the fifth consecutive failure blocks that
+username for 15 minutes, and blocked attempts answer the same `401` as any other refusal. The
+counter is in-memory and resets when the API container restarts. Every attempt that reaches
+credential verification writes one line to the container log
+(`docker compose logs api`):
+
+```
+event=demo_sign_in username=<tester> outcome=<ok|failed> ip=<gateway address> ua="<user agent>"
+```
+
+A chain of `outcome=failed` for one username means someone is guessing credentials;
+`outcome=ok` for one username across different `ip` values means one key is being reused from
+several devices. Neither the submitted nor the stored key ever appears in a log line.
 
 ## 11. Rollback
 

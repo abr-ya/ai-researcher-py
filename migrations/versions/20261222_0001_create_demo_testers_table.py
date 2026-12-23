@@ -23,8 +23,8 @@ def upgrade() -> None:
         "demo_testers",
         sa.Column("id", sa.Uuid(), nullable=False),
         sa.Column("username", sa.String(length=64), nullable=False),
-        sa.Column("secret_hash", sa.String(length=255), nullable=False),
-        sa.Column("expires_at", sa.DateTime(timezone=True), nullable=True),
+        sa.Column("secret", sa.String(length=255), nullable=False),
+        sa.Column("expires_at", sa.DateTime(timezone=True), nullable=False),
         sa.Column("revoked_at", sa.DateTime(timezone=True), nullable=True),
         sa.Column("suspended_at", sa.DateTime(timezone=True), nullable=True),
         sa.Column("created_at", sa.DateTime(timezone=True), nullable=False),
@@ -36,8 +36,8 @@ def upgrade() -> None:
             name=op.f("ck_demo_testers_username_not_blank"),
         ),
         sa.CheckConstraint(
-            "length(btrim(secret_hash)) > 0",
-            name=op.f("ck_demo_testers_secret_hash_not_blank"),
+            "length(btrim(secret)) > 0",
+            name=op.f("ck_demo_testers_secret_not_blank"),
         ),
     )
 

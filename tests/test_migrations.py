@@ -67,8 +67,8 @@ def test_the_upgrade_sql_creates_the_demo_testers_table(config):
     for fragment in (
         "id UUID",
         "username VARCHAR(64)",
-        "secret_hash VARCHAR(255)",
-        "expires_at TIMESTAMP WITH TIME ZONE",
+        "secret VARCHAR(255) NOT NULL",
+        "expires_at TIMESTAMP WITH TIME ZONE NOT NULL",
         "revoked_at TIMESTAMP WITH TIME ZONE",
         "suspended_at TIMESTAMP WITH TIME ZONE",
         "created_at TIMESTAMP WITH TIME ZONE",
@@ -76,7 +76,7 @@ def test_the_upgrade_sql_creates_the_demo_testers_table(config):
         "CONSTRAINT pk_demo_testers PRIMARY KEY (id)",
         "CONSTRAINT uq_demo_testers_username UNIQUE (username)",
         "CONSTRAINT ck_demo_testers_username_not_blank CHECK (length(btrim(username)) > 0)",
-        "CONSTRAINT ck_demo_testers_secret_hash_not_blank CHECK (length(btrim(secret_hash)) > 0)",
+        "CONSTRAINT ck_demo_testers_secret_not_blank CHECK (length(btrim(secret)) > 0)",
     ):
         assert fragment in sql
 

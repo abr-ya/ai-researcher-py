@@ -21,13 +21,13 @@ class DemoTesterRepository:
     def create(
         self,
         username: str,
-        secret_hash: str,
-        expires_at: datetime | None = None,
+        secret: str,
+        expires_at: datetime,
     ) -> DemoTester:
         """Store one tester record and return it with its generated values."""
         tester = DemoTester(
             username=username,
-            secret_hash=secret_hash,
+            secret=secret,
             expires_at=expires_at,
         )
         self._session.add(tester)

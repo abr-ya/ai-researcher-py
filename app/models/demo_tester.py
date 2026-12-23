@@ -1,9 +1,10 @@
 """Temporary demo tester records.
 
-A tester is an individual invited account for the demo: its username, a hash
-of the secret (the plaintext secret is never stored), an optional expiry, a
-suspension mark and a terminal revocation mark. The model carries no plaintext
-credential and opens no connection by itself.
+A tester is an individual invited account for the demo: its username, the stored
+key (plaintext by default, self-describing so the same column can also hold a
+``pbkdf2_sha256$...`` hash of the rehash escalation path), a mandatory access
+period, a suspension mark and a terminal revocation mark. The key is never
+logged, and the model opens no connection by itself.
 """
 
 import uuid
@@ -15,7 +16,7 @@ from sqlalchemy.orm import Mapped, mapped_column
 from app.models.base import Base
 
 USERNAME_LENGTH = 64
-SECRET_HASH_LENGTH = 255
+SECRET_LENGTH = 255
 
 
 def utc_now() -> datetime:
@@ -32,8 +33,8 @@ class DemoTester(Base):
     username: Mapped[str] = mapped_column(
         String(USERNAME_LENGTH), nullable=False, unique=True
     )
-    secret_hash: Mapped[str] = mapped_column(String(SECRET_HASH_LENGTH), nullable=False)
-    expires_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    secret: Mapped[str] = mapped_column(String(SECRET_LENGTH), nullable=False)
+    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
     revoked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     suspended_at: Mapped[datetime | None] = mapped_column(
         DateTime(timezone=True), nullable=True
@@ -47,5 +48,5 @@ class DemoTester(Base):
 
     __table_args__ = (
         CheckConstraint("length(btrim(username)) > 0", name="username_not_blank"),
-        CheckConstraint("length(btrim(secret_hash)) > 0", name="secret_hash_not_blank"),
+        CheckConstraint("length(btrim(secret)) > 0", name="secret_not_blank"),
     )

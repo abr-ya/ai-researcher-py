@@ -1,5 +1,6 @@
-"""Tests of the demo session API, cookie signing and its configuration."""
+"""Tests of the demo session API, cookie signing, throttle and attempt logs."""
 
+import logging
 import re
 from collections.abc import Iterator
 from datetime import UTC, datetime, timedelta
@@ -15,6 +16,9 @@ from app.models.demo_tester import DemoTester
 from app.services.demo_testers import (
     SESSION_COOKIE_NAME,
     SESSION_TTL_SECONDS,
+    THROTTLE_BLOCK_SECONDS,
+    THROTTLE_FAILURE_LIMIT,
+    SignInThrottle,
     create_session_token,
     hash_secret,
     read_session_token,
@@ -24,6 +28,7 @@ SESSION_PATH = "/api/demo/v1/session"
 TEST_API_KEY = "key-of-the-test"
 TEST_DEMO_SECRET = "demo-session-secret-of-the-test-32"
 FIXED_NOW = datetime(2026, 12, 22, 12, 0, tzinfo=UTC)
+LOG_LOGGER = "app.api.demo.session"
 
 
 @pytest.fixture
@@ -36,6 +41,7 @@ def _create_tester(
     username: str = "alice",
     secret: str = "tester-secret",
     *,
+    hashed: bool = False,
     expires_at: datetime | None = None,
     suspended_at: datetime | None = None,
     revoked_at: datetime | None = None,
@@ -43,8 +49,12 @@ def _create_tester(
     with session_factory() as session:
         tester = DemoTester(
             username=username,
-            secret_hash=hash_secret(secret),
-            expires_at=expires_at,
+            secret=hash_secret(secret) if hashed else secret,
+            expires_at=(
+                expires_at
+                if expires_at is not None
+                else datetime.now(UTC) + timedelta(days=1)
+            ),
             suspended_at=suspended_at,
             revoked_at=revoked_at,
         )
@@ -67,6 +77,7 @@ def _make_client(
     *,
     api_key: str = TEST_API_KEY,
     secret: str = TEST_DEMO_SECRET,
+    throttle: SignInThrottle | None = None,
 ) -> TestClient:
     application = create_app()
     settings = Settings(api_key=api_key, demo_session_secret=secret)
@@ -81,7 +92,31 @@ def _make_client(
 
     application.dependency_overrides[get_settings] = lambda: settings
     application.dependency_overrides[get_session] = test_session
+    if throttle is not None:
+        application.state.demo_sign_in_throttle = throttle
     return TestClient(application, base_url="https://testserver", raise_server_exceptions=False)
+
+
+def _sign_in(
+    client: TestClient,
+    username: str = "alice",
+    secret: str = "tester-secret",
+    *,
+    address: str | None = None,
+    user_agent: str | None = None,
+):
+    headers = {"X-API-Key": TEST_API_KEY}
+    if address is not None:
+        headers["X-Real-IP"] = address
+    if user_agent is not None:
+        headers["User-Agent"] = user_agent
+    return client.post(
+        SESSION_PATH, json={"username": username, "secret": secret}, headers=headers
+    )
+
+
+def _sign_in_records(caplog) -> list:
+    return [record for record in caplog.records if record.name == LOG_LOGGER]
 
 
 def _cookie_token(response) -> str:
@@ -146,16 +181,33 @@ def test_a_suspended_tester_can_sign_in_and_sees_the_notice(session_factory):
         }
 
 
-@pytest.mark.parametrize("case", ["wrong-secret", "unknown", "revoked", "expired"])
-def test_bad_credentials_return_401_without_a_cookie(session_factory, case):
+@pytest.mark.parametrize(
+    ("case", "expected_message"),
+    [
+        pytest.param("wrong-secret", "Invalid demo credentials", id="wrong-secret"),
+        pytest.param("unknown", "Invalid demo credentials", id="unknown"),
+        pytest.param("revoked", "Invalid demo credentials", id="revoked"),
+        pytest.param(
+            "expired-correct", "Demo access period has expired", id="expired-correct"
+        ),
+        pytest.param("expired-wrong", "Invalid demo credentials", id="expired-wrong"),
+    ],
+)
+def test_bad_credentials_return_401_without_a_cookie(
+    session_factory, case, expected_message
+):
     username = "nobody" if case == "unknown" else "alice"
     if case != "unknown":
         _create_tester(
             session_factory,
             revoked_at=FIXED_NOW if case == "revoked" else None,
-            expires_at=FIXED_NOW - timedelta(seconds=1) if case == "expired" else None,
+            expires_at=(
+                FIXED_NOW - timedelta(seconds=1) if case.startswith("expired") else None
+            ),
         )
-    secret = "wrong-secret" if case == "wrong-secret" else "tester-secret"
+    secret = (
+        "wrong-secret" if case in ("wrong-secret", "expired-wrong") else "tester-secret"
+    )
 
     with _make_client(session_factory) as client:
         response = client.post(
@@ -166,9 +218,20 @@ def test_bad_credentials_return_401_without_a_cookie(session_factory, case):
 
     assert response.status_code == 401
     assert response.json() == {
-        "error": {"code": "unauthorized", "message": "Invalid demo credentials"}
+        "error": {"code": "unauthorized", "message": expected_message}
     }
     assert "set-cookie" not in response.headers
+
+
+def test_a_hashed_stored_key_still_signs_in(session_factory):
+    # the rehash escalation stays a data-only rewrite of the stored column
+    _create_tester(session_factory, hashed=True)
+
+    with _make_client(session_factory) as client:
+        response = _sign_in(client)
+
+    assert response.status_code == 200
+    assert response.json() == {"username": "alice", "status": "active"}
 
 
 @pytest.mark.parametrize(
@@ -362,3 +425,182 @@ def test_the_session_token_round_trip_and_bounds():
     assert read_session_token("", TEST_DEMO_SECRET, now=FIXED_NOW) is None
     assert read_session_token("a.b", TEST_DEMO_SECRET, now=FIXED_NOW) is None
     assert read_session_token(token, "", now=FIXED_NOW) is None
+
+
+def test_the_fifth_consecutive_failure_blocks_the_username(
+    session_factory, caplog
+):
+    _create_tester(session_factory)
+    clock = {"now": 0.0}
+    throttle = SignInThrottle(clock=lambda: clock["now"])
+
+    with _make_client(session_factory, throttle=throttle) as client, caplog.at_level(
+        logging.INFO, logger=LOG_LOGGER
+    ):
+        for _ in range(THROTTLE_FAILURE_LIMIT):
+            response = _sign_in(client, secret="wrong-secret")
+            assert response.status_code == 401
+            assert (
+                response.json()["error"]["message"] == "Invalid demo credentials"
+            )
+
+        # blocked: even the correct key answers the same 401 and sets no cookie
+        blocked = _sign_in(client)
+        assert blocked.status_code == 401
+        assert blocked.json()["error"]["message"] == "Invalid demo credentials"
+        assert "set-cookie" not in blocked.headers
+        # the blocked attempt never reaches verification and leaves no record
+        assert len(_sign_in_records(caplog)) == THROTTLE_FAILURE_LIMIT
+
+        # further attempts inside the block do not extend it
+        clock["now"] = 60.0
+        assert _sign_in(client).status_code == 401
+
+        # 15 minutes after the fifth failure the username verifies normally
+        clock["now"] = THROTTLE_BLOCK_SECONDS
+        response = _sign_in(client)
+        assert response.status_code == 200
+        assert response.json() == {"username": "alice", "status": "active"}
+
+
+def test_a_successful_sign_in_resets_the_throttle_count(session_factory):
+    _create_tester(session_factory)
+    throttle = SignInThrottle()
+
+    with _make_client(session_factory, throttle=throttle) as client:
+        for _ in range(THROTTLE_FAILURE_LIMIT - 1):
+            assert _sign_in(client, secret="wrong-secret").status_code == 401
+        assert _sign_in(client).status_code == 200
+
+        for _ in range(THROTTLE_FAILURE_LIMIT - 1):
+            assert _sign_in(client, secret="wrong-secret").status_code == 401
+        assert _sign_in(client).status_code == 200
+
+
+def test_the_distinguishable_expired_refusal_does_not_count_as_a_failure(
+    session_factory,
+):
+    _create_tester(session_factory, expires_at=FIXED_NOW - timedelta(seconds=1))
+    throttle = SignInThrottle()
+
+    with _make_client(session_factory, throttle=throttle) as client:
+        for _ in range(THROTTLE_FAILURE_LIMIT * 3):
+            response = _sign_in(client)
+            assert response.status_code == 401
+            assert (
+                response.json()["error"]["message"]
+                == "Demo access period has expired"
+            )
+
+
+def test_the_throttle_bucket_uses_the_normalized_username(session_factory):
+    _create_tester(session_factory)
+    throttle = SignInThrottle()
+
+    with _make_client(session_factory, throttle=throttle) as client:
+        for _ in range(THROTTLE_FAILURE_LIMIT):
+            assert (
+                _sign_in(client, "  ALICE ", secret="wrong-secret").status_code == 401
+            )
+
+        blocked = _sign_in(client, "alice")
+        assert blocked.status_code == 401
+        assert blocked.json()["error"]["message"] == "Invalid demo credentials"
+
+
+def test_every_verified_attempt_writes_one_sanitized_log_line(
+    session_factory, caplog
+):
+    _create_tester(session_factory)
+
+    with _make_client(session_factory) as client, caplog.at_level(
+        logging.INFO, logger=LOG_LOGGER
+    ):
+        failed = _sign_in(
+            client,
+            secret="wrong-secret",
+            address="203.0.113.7",
+            user_agent="TestAgent/1.0",
+        )
+        ok = _sign_in(
+            client, address="198.51.100.9", user_agent="OtherAgent/2.0"
+        )
+
+    assert failed.status_code == 401
+    assert ok.status_code == 200
+    records = _sign_in_records(caplog)
+    assert len(records) == 2
+    assert records[0].getMessage() == (
+        'event=demo_sign_in username=alice outcome=failed '
+        'ip=203.0.113.7 ua="TestAgent/1.0"'
+    )
+    assert records[1].getMessage() == (
+        'event=demo_sign_in username=alice outcome=ok '
+        'ip=198.51.100.9 ua="OtherAgent/2.0"'
+    )
+    # neither the submitted nor the stored secret reaches a log
+    assert "tester-secret" not in caplog.text
+    assert "wrong-secret" not in caplog.text
+
+
+def test_the_log_line_truncates_the_user_agent(session_factory, caplog):
+    _create_tester(session_factory)
+
+    with _make_client(session_factory) as client, caplog.at_level(
+        logging.INFO, logger=LOG_LOGGER
+    ):
+        response = _sign_in(client, user_agent="A" * 200)
+
+    assert response.status_code == 200
+    records = _sign_in_records(caplog)
+    assert len(records) == 1
+    assert f'ua="{"A" * 120}"' in records[0].getMessage()
+
+
+def test_log_injection_is_neutralized(session_factory, caplog):
+    _create_tester(session_factory)
+
+    with _make_client(session_factory) as client, caplog.at_level(
+        logging.INFO, logger=LOG_LOGGER
+    ):
+        response = _sign_in(
+            client,
+            "al\nice",
+            secret="wrong-secret",
+            user_agent="Agent/1.0\r\ninjected: yes",
+        )
+
+    assert response.status_code == 401
+    records = _sign_in_records(caplog)
+    assert len(records) == 1
+    message = records[0].getMessage()
+    assert "\n" not in message
+    assert "\r" not in message
+    # the line break is removed, so nothing can forge a second log line
+    assert message == (
+        'event=demo_sign_in username=alice outcome=failed '
+        'ip=unknown ua="Agent/1.0injected: yes"'
+    )
+
+
+def test_requests_that_never_verify_credentials_leave_no_record(
+    session_factory, caplog
+):
+    _create_tester(session_factory)
+
+    with _make_client(session_factory) as client, caplog.at_level(
+        logging.INFO, logger=LOG_LOGGER
+    ):
+        invalid = client.post(
+            SESSION_PATH,
+            json={"username": "alice"},
+            headers={"X-API-Key": TEST_API_KEY},
+        )
+    with _make_client(session_factory, secret="") as client, caplog.at_level(
+        logging.INFO, logger=LOG_LOGGER
+    ):
+        unavailable = _sign_in(client)
+
+    assert invalid.status_code == 422
+    assert unavailable.status_code == 503
+    assert _sign_in_records(caplog) == []
