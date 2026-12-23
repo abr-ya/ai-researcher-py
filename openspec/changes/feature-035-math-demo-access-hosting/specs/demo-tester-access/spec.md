@@ -7,22 +7,30 @@ Individual temporary tester access for the invited demo, held as an application 
 ## ADDED Requirements
 
 ### Requirement: Individual temporary tester credentials
-The service SHALL store demo testers as individual records with a stored plaintext secret that is never logged, an optional expiry, a suspension mark and a revocation mark, provisioned and reissued by an operator command rather than self-service. The secret SHALL be a short generated value of 8 random characters. An unset expiry means the tester stays valid until manually revoked.
+The service SHALL store demo testers as individual records with a stored plaintext secret that is never logged, a mandatory access period, a suspension mark and a revocation mark, provisioned and reissued by an operator command rather than self-service. The secret SHALL be a short generated value of 8 random characters. Every tester SHALL have an expiry: provisioning applies a default of 14 days unless the operator overrides it with a lifetime option, and no unlimited access period exists.
 
 #### Scenario: Operator provisions a tester
-- **WHEN** the operator runs the documented provisioning command with a username, with or without a lifetime
-- **THEN** the tester exists with a stored plaintext secret and the chosen expiry, and the command prints the one-time generated key for delivery to the tester
+- **WHEN** the operator runs the documented provisioning command with a username, with or without an explicit lifetime
+- **THEN** the tester exists with a stored plaintext secret and an access period of the chosen lifetime or the 14-day default, and the command prints the one-time generated key for delivery to the tester
 
 #### Scenario: Revoked or expired tester cannot sign in
-- **WHEN** a tester whose record is revoked, or whose optional expiry has passed, submits credentials
+- **WHEN** a tester whose record is revoked, or whose access period has passed, submits credentials
 - **THEN** the session route refuses sign-in with the published error envelope and sets no cookie
 
 #### Scenario: Operator re-shows or replaces a secret
 - **WHEN** the operator runs the documented show or reissue command for an existing tester
 - **THEN** `show` prints the stored key, and `reissue` replaces it with a newly generated one printed once so the previous key stops authenticating immediately
 
+#### Scenario: Operator renews an expired access period
+- **WHEN** the operator runs the reissue command for an expired tester, with or without an explicit lifetime
+- **THEN** the access period starts anew from the current moment for the chosen or default lifetime, the new key is printed, and the previous key stops authenticating
+
+#### Scenario: Reissue refuses a revoked tester and ignores suspension
+- **WHEN** the operator runs the reissue command for a revoked or suspended tester
+- **THEN** the command refuses a revoked tester with the documented error, and for a suspended tester it replaces the key and the access period while the suspension remains in force until activation
+
 ### Requirement: Demo session sign-in sets a tester cookie
-The service SHALL expose `POST /api/demo/v1/session` accepting a strict JSON body with `username` and `secret` only and verify the credentials. On success it SHALL answer `200` with `{"username", "status"}` and a signed HttpOnly, Secure, SameSite=Lax cookie named `demo_session` (Path `/`, finite lifetime, no secret). Unknown, wrong, revoked or expired credentials SHALL answer `401` with message `Invalid demo credentials` and set no cookie.
+The service SHALL expose `POST /api/demo/v1/session` accepting a strict JSON body with `username` and `secret` only. On successful verification it SHALL answer `200` with `{"username", "status"}` and a signed HttpOnly, Secure, SameSite=Lax cookie named `demo_session` (Path `/`, finite lifetime, no secret). Every refused sign-in SHALL answer the published `401` envelope and set no cookie.
 
 #### Scenario: Successful sign-in
 - **WHEN** a valid active username and secret are posted to the session route
@@ -32,31 +40,51 @@ The service SHALL expose `POST /api/demo/v1/session` accepting a strict JSON bod
 - **WHEN** a suspended tester submits valid credentials
 - **THEN** the session route accepts the sign-in and reports the suspended status
 
-#### Scenario: Wrong, revoked or expired credentials
-- **WHEN** an unknown username, a wrong secret, a revoked tester or an expired tester is posted
+#### Scenario: Wrong, unknown or revoked credentials
+- **WHEN** an unknown username, a wrong secret or a revoked tester is posted
 - **THEN** the response is the published `401` envelope with `Invalid demo credentials` and no cookie is set
+
+#### Scenario: Expired tester with a correct key
+- **WHEN** a tester whose access period has passed posts the correct secret
+- **THEN** the response is the published `401` envelope with the fixed message `Demo access period has expired` and no cookie is set
 
 #### Scenario: Invalid body
 - **WHEN** the session request body has a missing field, a blank value or an unsupported field
 - **THEN** the response is the published `422` validation envelope and no credential check is performed
 
 ### Requirement: Repeated failed sign-in is throttled
-The service SHALL track failed sign-in attempts per username in the application process and SHALL answer further sign-in attempts for a username with 5 failures within 15 minutes with the same `401` envelope as any other refused sign-in, without revealing that a limit is in effect and without performing a credential check. A successful sign-in for the username and the end of the window SHALL reset the tracking.
+The service SHALL count consecutive failed sign-in attempts per normalized username in a bounded in-process store, and on the fifth consecutive failure SHALL block that username for 15 minutes from that failure. Blocked attempts answer the same `401` envelope as any other refused sign-in, without a credential check and without extending the block. A successful sign-in and the end of the block SHALL reset the counting; a distinguishable expired refusal SHALL not count as a failure.
 
-#### Scenario: Sixth failed attempt within the window
-- **WHEN** a username has 5 failed sign-in attempts within 15 minutes and a sixth attempt arrives inside the same window
+#### Scenario: Fifth consecutive failure blocks the username
+- **WHEN** a username fails sign-in 5 times in a row and a sixth attempt arrives within 15 minutes of the fifth failure
 - **THEN** the response is the published `401` envelope with `Invalid demo credentials` and no cookie is set
 
-#### Scenario: The window passes
-- **WHEN** the 15-minute window has passed since the last failed attempt for a username
+#### Scenario: The block passes
+- **WHEN** 15 minutes have passed since the fifth consecutive failure
 - **THEN** sign-in attempts for that username are verified normally again
 
-### Requirement: Every sign-in attempt is logged
-The service SHALL write one log record per sign-in attempt carrying the submitted username, the outcome, the source address and the user agent, and SHALL never write the submitted or stored secret to any log.
+#### Scenario: The block does not extend itself
+- **WHEN** further attempts arrive while the username is blocked
+- **THEN** each answers the published `401` envelope and the block still ends 15 minutes after the fifth failure
+
+#### Scenario: The store stays bounded
+- **WHEN** many distinct usernames fail sign-in
+- **THEN** entries whose block has ended are dropped on every check and the least recently used entries are evicted at a fixed size cap, and the bucket key uses the same normalization as the stored username
+
+### Requirement: Every credential sign-in attempt is logged
+The service SHALL write one log record per sign-in attempt that reaches credential verification, carrying the normalized username, the outcome, the address from the gateway-set `X-Real-IP`, and a truncated user agent. Each record SHALL be a single sanitized line, and neither the submitted nor the stored secret SHALL ever reach a log.
 
 #### Scenario: Failed attempts are visible
-- **WHEN** a sign-in attempt fails
+- **WHEN** a sign-in attempt fails credential verification
 - **THEN** the log record shows the username with the failed outcome and the source address
+
+#### Scenario: Requests that never verify credentials leave no record
+- **WHEN** a request is refused before credential verification — an invalid body or the fail-closed `503` state
+- **THEN** no demo sign-in record is written for it
+
+#### Scenario: Log injection is neutralized
+- **WHEN** a sign-in attempt carries a username or user agent containing line breaks or control characters
+- **THEN** the log record stays a single line with those characters removed and carries no secret
 
 #### Scenario: Key reuse across devices is visible
 - **WHEN** the same tester signs in successfully from different source addresses

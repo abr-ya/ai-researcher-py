@@ -11,10 +11,12 @@ for a later interaction record (TUI-002 + TUI-003).
 ## What Changes
 
 - Add individual temporary tester credentials in PostgreSQL via Alembic: username, a short
-  stored plaintext secret (never logged), optional expiry, suspension and revocation; an
+  stored plaintext secret (never logged), a mandatory access period (default 14 days,
+  overridable by a lifetime option, no unlimited access), suspension and revocation; an
   operator CLI and wrapper provision, suspend, activate, revoke, list, `show` and `reissue`
   testers — the 8-character generated key is printed once and can be re-displayed or replaced
-  by the operator at any time.
+  at any time, and `reissue [--days N]` renews an expired period in one step. An expired
+  tester submitting a correct key receives a distinguishable refusal the page shows.
 - Throttle repeated failed sign-in per username with an in-process counter answering the same
   `401` (no new status code), and log every sign-in attempt — username, outcome, source
   address, user agent, never the secret — so credential guessing and one key reused across

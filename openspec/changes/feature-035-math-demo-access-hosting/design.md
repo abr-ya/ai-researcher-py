@@ -41,13 +41,20 @@ dependency tests.
 
 - `POST /api/demo/v1/session` accepts a strict JSON body `{"username","secret"}` only
   (`extra="forbid"`, username trimmed 1–64, secret 1–512); invalid bodies are the published
-  `422` envelope. Credentials are verified with `hmac.compare_digest` against the stored
-  plaintext secret; the pbkdf2 helper stays in `app/services/demo_testers.py` unused, kept for
-  the in-place rehash path.
+  `422` envelope. The stored value is self-describing: a value starting with
+  `pbkdf2_sha256$600000$` is verified through the pbkdf2 path, anything else with
+  `hmac.compare_digest` against the plaintext — the rehash escalation is therefore a
+  data-only rewrite with no code change and no deploy, and the hash branch stays covered by
+  tests.
   Success is `200 {"username": "...", "status": "active" | "suspended"}` plus
   `Set-Cookie: demo_session=<signed>; HttpOnly; Secure; SameSite=Lax; Path=/; Max-Age=43200`.
-  Unknown, wrong, revoked or expired credentials answer `401` with the published envelope
-  `{"error":{"code":"unauthorized","message":"Invalid demo credentials"}}` and set no cookie.
+  Unknown, wrong or revoked credentials answer `401` with the published envelope
+  `{"error":{"code":"unauthorized","message":"Invalid demo credentials"}}` and set no
+  cookie. A correct secret whose access period has passed answers `401` with the fixed
+  message `Demo access period has expired`, shown only to the key holder — it creates no
+  username enumeration oracle, and the page displays it as a clear notice. A session whose
+  period expires mid-flight dies on the next row recheck, and the tester learns why at the
+  next sign-in attempt.
 - `GET /api/demo/v1/session` returns `200 {"username": "...", "status": "active"}` for a valid
   active session, `200 {"username": "...", "status": "suspended", "notice": "Demo access is
   suspended"}` for a suspended tester, and `401` with fixed message `Invalid or missing demo
@@ -64,20 +71,29 @@ dependency tests.
 
 ### Sign-in throttle and attempt logging
 
-Failed sign-in attempts are counted per normalized username in the application process:
-5 failures within 15 minutes make further attempts for that username answer the same `401`
-envelope as any other refused sign-in — no `429` is introduced, so the published
-`error-contract` stays untouched and an attacker gets no lockout oracle. A successful
-sign-in and the end of the window reset the counter. The counter is keyed by username, not
-by address: the demo group is small and its usernames are known in advance, so an
-address-based key would only add trust in `X-Forwarded-For` without closing anything. The
-counter lives in the single uvicorn worker and resets on container restart — accepted, since
-the 48-bit keyspace stays out of reach of guessing even without the limit.
+Failed sign-in attempts are counted per normalized username in the application process with
+a bounded store: expired entries are dropped on every check and the least recently used
+entries are evicted at a fixed size cap, so spraying unique usernames cannot grow memory.
+The semantics are deterministic: the fifth consecutive failure blocks the username for
+15 minutes from that failure; attempts inside the block answer the same `401` envelope as any
+other refused sign-in without a credential check and without extending the block; a
+successful sign-in and the end of the block reset the counter; a distinguishable expired
+refusal does not count as a failure. No `429` is introduced, so the published
+`error-contract` stays untouched and an attacker gets no lockout oracle. The counter is
+keyed by the same normalized username the lookup uses (`strip().lower()`), not by address:
+the demo group is small and its usernames are known in advance, so an address-based key
+would only add trust in a client-appendable header without closing anything. The counter
+lives in the single uvicorn worker and resets on container restart — accepted, since the
+48-bit keyspace stays out of reach of guessing even without the limit.
 
-Every sign-in attempt writes one structured line
+Every sign-in attempt that reaches credential verification writes one structured line
 `event=demo_sign_in username=<u> outcome=<ok|failed> ip=<addr> ua="<truncated>"` through the
-application logger; the submitted or stored secret never reaches a log, and the address comes
-from the tracked proxy headers. These lines answer the two operational questions — is someone
+application logger; bodies rejected before verification and the fail-closed `503` state
+produce no record. The username and the user agent are client-controlled, so both are
+sanitized — control characters and line breaks removed, the user agent truncated — keeping
+every record a single injection-safe line, and the address is taken from `X-Real-IP` set by
+the Nginx gateway, never from a client-sent `X-Forwarded-For`. The submitted or stored
+secret never reaches a log. These lines answer the two operational questions — is someone
 guessing credentials (a chain of `failed` for one username), and is one key being used from
 many devices (`ok` for one username across addresses) — without an audit table in the
 database.
@@ -101,25 +117,29 @@ runbook gives the generation and installation steps without printing the value.
 
 One Alembic migration adds `demo_testers`: application-generated `id UUID` primary key,
 `username VARCHAR(64)` unique (normalized `strip().lower()`, `[a-z0-9._-]`, 1–64 characters),
-`secret VARCHAR(64)` storing the plaintext key (`secrets.token_urlsafe(6)` — exactly 8
-base64url characters, ~48 bits, never written to any log), `expires_at TIMESTAMPTZ NULL`,
-`revoked_at NULL`, `suspended_at NULL`, `created_at` and `updated_at` UTC. The stored value
-stays self-describing for the escalation path: a value starting with
-`pbkdf2_sha256$600000$` is a hash, anything else is a plaintext key, so both forms can
-coexist during an in-place rehash migration — plaintext can always become a hash, never the
-reverse.
+`secret VARCHAR(255)` — wide enough for both stored forms: the plaintext key
+(`secrets.token_urlsafe(6)`, exactly 8 base64url characters, ~48 bits, never written to any
+log) and the `pbkdf2_sha256$600000$<salt>$<digest>` hash (~90 characters) of the rehash path —
+and `expires_at TIMESTAMPTZ NOT NULL` (always set: provisioning applies a default of 14 days,
+`--days N` overrides it, and no unlimited access period exists), `revoked_at NULL`,
+`suspended_at NULL`, `created_at` and `updated_at` UTC. A stored value starting with
+`pbkdf2_sha256$600000$` is a hash, anything else is a plaintext key, so both forms can coexist
+during the in-place rehash migration — plaintext can always become a hash, never the reverse.
 
 A CLI module `app/cli/demo_testers.py` (invoked as `python -m app.cli.demo_testers`) runs in
 a one-off container through `ops/demo-testers.sh` from `/opt/ai-researcher`: the wrapper reads
 the current digest from `.deploy/release-state.json`, exports `IMAGE_DIGEST`, and runs
 `docker compose -p ai-researcher -f compose.prod.yml run --rm --no-deps api python -m
 app.cli.demo_testers "$@"`. Commands: `add <username> [--days N]` (prints the generated
-key once), `show <username>` (prints the stored key again), `reissue <username>` (replaces
-the key with a newly generated one and prints it — the old key stops authenticating
-immediately), `suspend <username>`, `activate <username>` (clears suspension only; revoked is
-terminal), `revoke <username>`, `list` (username, status `active|suspended|expired|revoked`,
-expiry; the key appears only in `add`/`show`/`reissue` output, never in `list` or any log).
-Status precedence is revoked, expired, suspended, active;
+key once; the access period is the chosen lifetime or the 14-day default, and no unlimited
+option exists), `show <username>` (prints the stored key again), `reissue <username>
+[--days N]` (replaces the key and starts a fresh access period from the current moment for
+the chosen or default lifetime — the old key stops authenticating immediately; refuses a
+revoked tester and leaves suspension to `activate`), `suspend <username>`, `activate
+<username>` (clears suspension only; revoked is terminal), `revoke <username>`, `list`
+(username, status `active|suspended|expired|revoked`, expiry; the key appears only in
+`add`/`show`/`reissue` output, never in `list` or any log). Status precedence is revoked,
+expired, suspended, active;
 migrations are applied by the release before testers are provisioned. The test fixture
 truncation adds `demo_testers`, and the migration head test is updated.
 
@@ -171,16 +191,23 @@ fail-closed state.
 - [The shared service API key is reused] → The browser never receives it; demo access still
   requires an individual session, and a stolen key alone cannot open a demo account.
 - [Tester secrets are stored plaintext] → A database or backup leak exposes usable keys until
-  their expiry; accepted for a temporary invited demo: every tester gets an expiry, the
-  per-username throttle bounds guessing, every attempt is logged, and the retained pbkdf2
-  helper plus the self-describing stored format allow an in-place rehash migration at any
-  time (the reverse is impossible). On suspected compromise: `suspend` → rehash migration →
-  `reissue`, which also invalidates every old copy of the key. The upstream API key never
+  their expiry; accepted for a temporary invited demo: the expiry is structural (a default
+  of 14 days, no unlimited option), the per-username throttle bounds guessing, every attempt
+  is logged, and the self-describing stored format plus the tested pbkdf2 branch make the
+  rehash escalation a data-only rewrite with no code change and no deploy (the reverse is
+  impossible). `reissue` stops new sign-ins only — an already-stolen cookie dies with its
+  12-hour TTL or immediately through `revoke`, whose row recheck kills active sessions on
+  the next request; a suspected key compromise is therefore `reissue`, a suspected live
+  session compromise is `revoke` → provision a replacement. The upstream API key never
   enters the database or the browser, so the blast radius is one demo session.
 - [The sign-in throttle is in-memory and resets on restart] → Accepted: one worker, a handful
   of testers, and 8-character keys remain unguessable at realistic rates even without the
-  limit; per-tester budgets arrive with TUI-004 (`feature-036`); the fixed `401` message gives
-  no username enumeration.
+  limit; per-tester budgets arrive with TUI-004 (`feature-036`); the fixed `401` message
+  gives no username enumeration.
+- [A blocked username can be kept out of sign-in deliberately] → Accepted: 5 failures lock
+  one known username for 15 minutes, and an attacker may do this on purpose; the group is
+  invited and small, the operator sees the `failed` chain in the logs, and an address-based
+  key would reintroduce trust in a client-appendable header.
 - [The session cookie uses `Path=/`, wider than the demo prefix] → Required so the Nginx
   `/demo/` presence gate can see it; the application reads it only on `/api/demo/*`, and it
   carries no secret.
@@ -191,7 +218,8 @@ fail-closed state.
 
 One Alembic migration adds `demo_testers`; `down` drops it. The migration is edited in place
 (the branch is unmerged and no release carries this schema) rather than stacked: the column
-is `secret`, not `secret_hash`. Rollback of the whole change:
+is renamed to `secret` (the width stays 255 for both stored forms) and `expires_at` becomes
+mandatory. Rollback of the whole change:
 remove the new Nginx locations and snippet, run the migration down, delete the demo asset
 directories and restore the previous symlink. The API image, public `/api/v1` contracts, and
 the database schema of existing entities are untouched.
