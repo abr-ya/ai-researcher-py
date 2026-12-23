@@ -45,3 +45,12 @@ npm run build   # type-check (tsc -b) and production build into dist/
 dev` serves the Math Tutor page with the fixture selector visible; the
 production `dist/` build shows only the technical page content without the
 development-only fixture controls.
+
+For local sign-in against a backend, the Vite development server proxies
+`/api/demo` to `DEMO_DEV_BACKEND` (default `http://127.0.0.1:8000`). When the
+target is local, the proxy reads the local repository `.env` `API_KEY` on the
+Node side and injects it as `X-API-Key`; the key never enters the client
+bundle. A remote target such as the VPS gateway should inject its own key, so
+the local key is not sent unless `DEMO_DEV_API_KEY` is explicitly set. Run the
+development server through `http://localhost:5173` so the secure session
+cookie is accepted by the browser.
