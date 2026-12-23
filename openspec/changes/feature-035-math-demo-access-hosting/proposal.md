@@ -10,10 +10,15 @@ for a later interaction record (TUI-002 + TUI-003).
 
 ## What Changes
 
-- Add individual temporary tester credentials in PostgreSQL via Alembic: username, a
-  stdlib-hash of the secret, optional expiry, suspension and revocation; an operator CLI and
-  wrapper provision, suspend, activate, revoke and list testers, never storing or logging a
-  plaintext secret.
+- Add individual temporary tester credentials in PostgreSQL via Alembic: username, a short
+  stored plaintext secret (never logged), optional expiry, suspension and revocation; an
+  operator CLI and wrapper provision, suspend, activate, revoke, list, `show` and `reissue`
+  testers — the 8-character generated key is printed once and can be re-displayed or replaced
+  by the operator at any time.
+- Throttle repeated failed sign-in per username with an in-process counter answering the same
+  `401` (no new status code), and log every sign-in attempt — username, outcome, source
+  address, user agent, never the secret — so credential guessing and one key reused across
+  devices are observable.
 - Add the demo session API under `/api/demo/v1`: `POST /api/demo/v1/session` signs a tester in
   and sets a signed HttpOnly `Secure` `SameSite=Lax` cookie; `GET /api/demo/v1/session`
   restores the signed-in/suspended state and serves as the protected probe;
