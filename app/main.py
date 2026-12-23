@@ -5,11 +5,13 @@ from importlib.metadata import PackageNotFoundError, version
 
 from fastapi import Depends, FastAPI
 
+from app.api.demo.session import router as demo_router
 from app.api.errors import register_error_handlers
 from app.api.v1.health import router as health_router
 from app.api.v1.router import router as v1_router
 from app.core.config import get_settings
 from app.core.security import require_api_key
+from app.services.demo_testers import SignInThrottle
 
 try:
     API_VERSION = version("ai-researcher")
@@ -34,6 +36,12 @@ def create_app() -> FastAPI:
         prefix=settings.api_v1_prefix,
         dependencies=[Depends(require_api_key)],
     )
+    application.include_router(
+        demo_router,
+        dependencies=[Depends(require_api_key)],
+    )
+    # One throttle per application process, so isolated test apps do not share it.
+    application.state.demo_sign_in_throttle = SignInThrottle()
     return application
 
 

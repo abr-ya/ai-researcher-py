@@ -9,12 +9,14 @@ from sqlalchemy.schema import CreateTable
 
 from app.core.database import get_engine
 from app.models.base import Base
+from app.models.demo_tester import DemoTester
 from app.models.research import CREATED_STATUS, Research, utc_now
 
 
 def test_the_table_is_declared_once():
     assert Research.__tablename__ == "research"
-    assert set(Base.metadata.tables) == {"research"}
+    assert DemoTester.__tablename__ == "demo_testers"
+    assert set(Base.metadata.tables) == {"research", "demo_testers"}
 
 
 def test_the_columns_match_the_data_model():

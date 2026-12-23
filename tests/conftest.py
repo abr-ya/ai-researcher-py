@@ -57,6 +57,7 @@ SETTINGS_ENV_VARS = (
     "TMDB_BASE_URL",
     "TMDB_READ_ACCESS_TOKEN",
     "TMDB_TIMEOUT_SECONDS",
+    "DEMO_SESSION_SECRET",
 )
 
 
@@ -135,7 +136,7 @@ def empty_research_table(test_engine: Engine) -> Iterator[None]:
 
 def _truncate(engine: Engine) -> None:
     with engine.begin() as connection:
-        connection.execute(text("TRUNCATE TABLE research"))
+        connection.execute(text("TRUNCATE TABLE research, demo_testers"))
 
 
 @pytest.fixture(autouse=True)

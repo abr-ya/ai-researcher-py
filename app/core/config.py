@@ -65,6 +65,8 @@ class Settings(BaseSettings):
     tmdb_read_access_token: SecretStr = SecretStr("")
     tmdb_timeout_seconds: float = DEFAULT_TMDB_TIMEOUT_SECONDS
 
+    demo_session_secret: SecretStr = SecretStr("")
+
     @field_validator("database_url", mode="after")
     @classmethod
     def _use_the_driver_of_the_project(cls, value: SecretStr) -> SecretStr:
@@ -169,6 +171,15 @@ class Settings(BaseSettings):
             return DEFAULT_TMDB_TIMEOUT_SECONDS
         return value
 
+    @field_validator("demo_session_secret", mode="before")
+    @classmethod
+    def _trim_demo_session_secret(cls, value: object) -> object:
+        if isinstance(value, str):
+            return value.strip()
+        if isinstance(value, SecretStr):
+            return SecretStr(value.get_secret_value().strip())
+        return value
+
     @field_validator("tmdb_read_access_token", mode="before")
     @classmethod
     def _trim_tmdb_read_access_token(cls, value: object) -> object:
@@ -176,6 +187,14 @@ class Settings(BaseSettings):
             return value.strip()
         if isinstance(value, SecretStr):
             return SecretStr(value.get_secret_value().strip())
+        return value
+
+    @field_validator("demo_session_secret", mode="after")
+    @classmethod
+    def _validate_demo_session_secret(cls, value: SecretStr) -> SecretStr:
+        secret = value.get_secret_value()
+        if secret and len(secret) < 32:
+            raise ValueError("DEMO_SESSION_SECRET must be at least 32 characters when set")
         return value
 
     @model_validator(mode="after")

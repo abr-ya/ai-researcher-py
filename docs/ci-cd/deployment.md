@@ -224,6 +224,134 @@ curl -s -o /dev/null -w '%{http_code}\n' -H "X-API-Key: <temporary key>" https:/
 curl -s -o /dev/null -w '%{http_code}\n' -H "X-API-Key: <production key>" https://31.187.73.201.sslip.io/api/v1/research  # 200
 ```
 
+## 7a. Demo tester access and hosting
+
+The Math Tutor demo is a separate static client served by the same Nginx origin as the API.
+The API exposes the demo session routes under `/api/demo/v1/...`; every `/api/demo/*` route
+requires the existing service `X-API-Key` in addition to the tester session where applicable.
+The browser never receives that key: Nginx injects it from a host-only root-owned snippet.
+
+### Demo session secret
+
+`DEMO_SESSION_SECRET` signs the `demo_session` cookie. While it is empty, the application
+starts normally and the rest of the service works, but every `/api/demo/*` route answers
+`503`. A set value must be at least 32 characters and is never printed, logged, committed, or
+passed as a command argument. Install or rotate it on the VPS (`.env` stays mode `600`):
+
+```bash
+cd /opt/ai-researcher
+python3 - <<'PY'
+from pathlib import Path
+import secrets
+
+path = Path(".env")
+lines = path.read_text(encoding="utf-8").splitlines()
+lines = [line for line in lines if not line.startswith("DEMO_SESSION_SECRET=")]
+lines.append(f"DEMO_SESSION_SECRET={secrets.token_hex(32)}")
+path.write_text("\n".join(lines) + "\n", encoding="utf-8")
+path.chmod(0o600)
+PY
+```
+
+Apply the new value by recreating the API container through the normal release path
+(`ops/deploy.sh` with the verified digest) or the emergency route; a restart alone does not
+reload the Compose environment. Replacing the value invalidates every existing tester
+session.
+
+### Host-only gateway key snippet
+
+Create the snippet that carries the service key for the `/api/demo/` gateway. It is owned by
+`root:root` with mode `600`, contains only one `proxy_set_header X-API-Key "...";` line, and is
+not part of the repository. This command reads `API_KEY` from `/opt/ai-researcher/.env` and
+writes the snippet without printing the value:
+
+```bash
+sudo install -d -o root -g root -m 755 /etc/nginx/snippets
+sudo python3 - <<'PY'
+import os
+from pathlib import Path
+
+os.umask(0o077)
+values = {}
+for line in Path("/opt/ai-researcher/.env").read_text(encoding="utf-8").splitlines():
+    if "=" in line and not line.startswith("#"):
+        name, _, value = line.partition("=")
+        values[name.strip()] = value.strip()
+key = values.get("API_KEY", "")
+if not key or any(character in key for character in '"\\\r\n'):
+    raise SystemExit("API_KEY is missing or contains unsupported characters")
+snippet = Path("/etc/nginx/snippets/ai-researcher-demo-key.conf")
+snippet.write_text(f'proxy_set_header X-API-Key "{key}";\n', encoding="utf-8")
+snippet.chmod(0o600)
+PY
+sudo chown root:root /etc/nginx/snippets/ai-researcher-demo-key.conf
+```
+
+Re-create the snippet whenever `API_KEY` is rotated. Install the tracked Nginx site file and
+reload only after the snippet exists:
+
+```bash
+cd /opt/ai-researcher
+sudo cp ops/nginx/ai-researcher.conf /etc/nginx/sites-available/ai-researcher.conf
+sudo nginx -t && sudo systemctl reload nginx
+```
+
+Never run `sudo nginx -T` on the host with the real snippet: its output includes the key. The
+site file stays byte-identical to the tracked one; the snippet exists only on the host.
+
+| Path | Behavior |
+|---|---|
+| `/demo/login/` | public SPA login page |
+| `/demo/assets/` | public versioned static assets |
+| `/demo/` and `/demo/index.html` | `302 /demo/login/` without a `demo_session` cookie; the SPA page with it (a shallow presence gate; every API route revalidates) |
+| `/api/demo/` | proxy to `127.0.0.1:8000` with `proxy_read_timeout 30s` and server-injected `X-API-Key` that overrides any client-sent value |
+| other `/demo/` paths | `404` |
+
+### Building, publishing and rolling back the demo page
+
+Neither the API image nor the Compose files contain the demo client. `demo/dist/` is built
+from the committed `demo/package-lock.json` and published to versioned directories outside the
+checkout:
+
+```bash
+# build host (Node.js and npm), from the same commit as the VPS checkout
+cd demo
+npm ci
+npm test
+npm run build
+# copy demo/dist/ to the VPS checkout, e.g.:
+# rsync -az --delete demo/dist/ deploy@31.187.73.201:/opt/ai-researcher/demo/dist/
+
+# on the VPS, from the clean checkout /opt/ai-researcher
+test -z "$(git status --porcelain)" && ops/publish-demo.sh
+```
+
+`ops/publish-demo.sh` does not build. It requires a clean checkout and an existing
+`demo/dist/index.html`, uses the full `HEAD` SHA as the version under
+`/opt/ai-researcher-demo/versions/<sha>/`, writes `manifest.json` with the source SHA and UTC
+publish time, copies through a temporary directory, fixes `deploy:deploy` ownership and
+`755`/`644` permissions, refuses to overwrite an existing version, and switches
+`/opt/ai-researcher-demo/current` with an atomic symlink rename. Publishing never touches the
+API container or the database. Old versions are kept until removed manually; remove a version
+directory only when it is not the one selected by `current`.
+
+Roll back the page to an already published version without touching the API or database:
+
+```bash
+ls /opt/ai-researcher-demo/versions
+ops/publish-demo.sh --rollback <full-40-character-git-sha>
+```
+
+### Activation order
+
+1. Release the image containing the `demo_testers` migration (`ops/deploy.sh` or the
+   automatic release); the release applies `alembic upgrade head` before the switch.
+2. Install the host-only key snippet, then copy the tracked Nginx site file and reload.
+3. Install `DEMO_SESSION_SECRET` in `.env` and recreate the API container.
+4. Build and publish a demo page version (`ops/publish-demo.sh`).
+5. Provision testers only after the migration is applied: `ops/demo-testers.sh add <username>`
+   (see §10, Demo testers).
+
 ## 8. Release procedure
 
 A release deploys a verified, immutable GHCR image — never a mutable tag, never another
@@ -320,7 +448,8 @@ The environment for a release comes from the checkout's `.env` (loaded by Compos
 `DATABASE_URL` and `API_KEY`); the script itself takes no secrets as arguments and writes
 none into its state or log.
 
-If `ops/nginx/ai-researcher.conf` changed, install it again and reload:
+If `ops/nginx/ai-researcher.conf` changed, make sure the host-only snippet exists (§7a), then
+install the site file again and reload:
 
 ```bash
 sudo cp ops/nginx/ai-researcher.conf /etc/nginx/sites-available/ai-researcher.conf
@@ -808,10 +937,63 @@ application needs no change either way.
 | Certificate state | `sudo certbot certificates` |
 | Renewal timer | `systemctl list-timers \| grep certbot` |
 | Public health | `curl -s https://31.187.73.201.sslip.io/health/ready` |
+| Demo login page | `https://31.187.73.201.sslip.io/demo/login/` |
+| Publish demo UI version | build `demo/dist` (§7a), then `ops/publish-demo.sh` |
+| Roll back demo UI | `ops/publish-demo.sh --rollback <full-git-sha>` |
 | Release smoke test | `sudo env BASE=https://31.187.73.201.sslip.io ops/smoke-test.sh --full` |
 
 Run `sudo certbot renew --dry-run` once a month. Nothing alerts on an expiring certificate at
 this stage, so the timer and the dry run are the guard.
+
+### Demo testers
+
+The demo tester accounts live in the `demo_testers` table, added by the Alembic migration of
+the release that includes `feature-035`. Provision testers only after that release has applied
+its migration. All commands run on the VPS from `/opt/ai-researcher` as `deploy`; the wrapper
+runs the CLI in a one-off container from the recorded release digest and refuses to run while
+a release is in progress or when the recorded release is not a digest. No secret is passed in
+an argument.
+
+| Task | Command |
+|---|---|
+| Add a tester (`secret`, an 8-character key, is printed; deliver it out of band) | `ops/demo-testers.sh add <username>` |
+| Add a tester with an explicit access period | `ops/demo-testers.sh add <username> --days 7` |
+| Show the stored key again | `ops/demo-testers.sh show <username>` |
+| Replace the key and renew the access period (also for an expired tester) | `ops/demo-testers.sh reissue <username> [--days N]` |
+| Suspend protected demo routes for a tester | `ops/demo-testers.sh suspend <username>` |
+| Clear a suspension | `ops/demo-testers.sh activate <username>` |
+| Revoke a tester permanently | `ops/demo-testers.sh revoke <username>` |
+| List testers and their status | `ops/demo-testers.sh list` |
+
+Usernames are normalized to lowercase and accept `a-z`, `0-9`, `.`, `_` and `-` in 1–64
+characters. Every tester has an access period: `add` applies the 14-day default unless
+`--days N` overrides it, and no unlimited period exists — a tester whose period has passed
+signs in only enough to receive the refusal `Demo access period has expired`, which the page
+shows as a clear notice; `reissue [--days N]` renews the period from the current moment and
+replaces the key, so the previous key stops authenticating immediately. `reissue` refuses a
+revoked tester and leaves suspension to `activate`. `suspend` still lets the tester sign in
+but protected demo routes answer the suspended notice; `revoke` is terminal.
+
+The stored key is plaintext — a deliberate trade-off for a temporary invited demo: a database
+or backup leak exposes usable keys until their expiry, compensated by the structural 14-day
+default, the sign-in throttle and the attempt log. The key is 8 random characters, appears
+only in the output of `add`/`show`/`reissue`, and never in `list` or any log. The same column
+also accepts the `pbkdf2_sha256$...` hash form: if keys ever need to be hashed at rest, the
+stored values are rewritten in place with no code change and no deploy.
+
+Failed sign-ins are throttled per username: the fifth consecutive failure blocks that
+username for 15 minutes, and blocked attempts answer the same `401` as any other refusal. The
+counter is in-memory and resets when the API container restarts. Every attempt that reaches
+credential verification writes one line to the container log
+(`docker compose logs api`):
+
+```
+event=demo_sign_in username=<tester> outcome=<ok|failed> ip=<gateway address> ua="<user agent>"
+```
+
+A chain of `outcome=failed` for one username means someone is guessing credentials;
+`outcome=ok` for one username across different `ip` values means one key is being reused from
+several devices. Neither the submitted nor the stored key ever appears in a log line.
 
 ## 11. Rollback
 
