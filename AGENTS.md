@@ -50,6 +50,7 @@ next to an unrelated Node.js/Express service; its files are gone, and nothing fr
 | What informs CAP-001 integration? | `docs/architecture/architecture-audit-backlog.md`, `docs/architecture/parallel-development-plan.md` |
 | How does internal movie tool execution work? | `docs/architecture/movie-tool-execution.md` |
 | How was automatic deployment built and verified? | `docs/reports/automatic-deployment-completion-2026-12-19.md`, `docs/ci-cd/auto-deploy-roadmap.md`, `docs/ci-cd/auto-deploy-backlog.md` |
+| What is planned for automatic demo deployment? | `docs/ci-cd/automatic-demo-deployment-backlog.md` |
 | How do agents and developers work here? | this file |
 | What does a client receive from the API? | `docs/api-contract.md` (published bodies); `openspec/specs/` (behavior) |
 | How is one change driven end to end? | `docs/openspec-workflow.md` |
