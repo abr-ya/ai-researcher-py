@@ -9,7 +9,7 @@ workflow/host facts it depends on.
 
 - [x] 1.1 Audit the actual workflow and host semantics and record the affected build
   inputs, release state, compatibility rules and the selection matrix that
-  `ops-018` will build on; verify the audit artifact answers every "verify before
+  `ops-019` will build on; verify the audit artifact answers every "verify before
   changing" note in the plan document
 - [x] 1.2 Build and package the demo artifact at the exact tested SHA with manifest and
   checksum, and verify the workflow consumes the artifact without rebuilding and refuses
@@ -28,15 +28,6 @@ workflow/host facts it depends on.
   atomic switch, idempotent retry, conflict failure, previous version retained) and
   verify it on disposable infrastructure without requiring a checkout or Node.js on the
   host
-
-## 4. Manual release path and evidence
-
-- [ ] 4.1 Wire the manual `workflow_dispatch` release with its own GitHub Environment
-  and post-switch HTTPS verification, and verify a real authorized release publishes the
-  requested SHA, reports both SHAs and timings, and that the documented rollback
-  restores the previous version without touching the API or the database
-- [ ] 4.2 Document the release procedure, staging cleanup and retention in
-  `docs/ci-cd/` and verify the documented commands run as written
 
 ## Verification
 
@@ -86,5 +77,9 @@ workflow/host facts it depends on.
 
 ## Workflow follow-up
 
-- Archive the change only after the authorized real release evidence is recorded.
-- `ops-018-selective-demo-release` builds its selection on the DEP-001 audit artifact.
+- Archive this change after tasks 1–3 are verified on Linux/CI. The manual
+  `workflow_dispatch` delivery/publish wiring, `react-production` Environment,
+  post-switch HTTPS verification/reporting, operator documentation and authorized real
+  release evidence are tracked in `ops-018-react-production-release`.
+- `ops-019-selective-demo-release` builds its selection on the DEP-001 audit artifact and
+  on the manual release path delivered by `ops-018`.

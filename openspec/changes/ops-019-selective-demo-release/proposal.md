@@ -2,8 +2,10 @@
 
 ## Why
 
-After `ops-017-automatic-demo-deployment`, the demo deploys through a verified
-one-command path — but a human still presses the button on every `master` update, and
+After `ops-017-automatic-demo-deployment` builds/delivers the sealed artifact and
+`ops-018-react-production-release` wires the manual one-command release and HTTPS
+verification, the demo deploys through a verified path - but a human still presses the
+button on every `master` update, and
 every such update deploys the API image whether or not the API changed. The remaining gap
 is orchestration: deciding, per `master` update, which components actually need a release
 (API, demo, both or neither), running those releases automatically in a safe order, and
@@ -38,7 +40,8 @@ unverified demo active or hide pending changes.
   retention policy, and record the authorized real release as acceptance evidence
   (DEP-007).
 
-Out of scope: a new delivery channel or publication mechanics (`ops-017`), host key
+Out of scope: the delivery/publication mechanics built by `ops-017` and the manual
+release wiring/HTTPS verification built by `ops-018-react-production-release`, host key
 provisioning and Nginx configuration, tester management, paid-endpoint smoke checks
 without explicit budget/authorization, and any automatic reversal of database migrations.
 

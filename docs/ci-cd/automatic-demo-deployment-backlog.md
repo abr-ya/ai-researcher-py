@@ -40,10 +40,11 @@ For combined releases, deploy and verify API first, then verify demo compatibili
 Estimated total: 6.5–13 hours, roughly 1–2 focused working days, excluding access/setup blockers and any additional contract migration work.
 
 ## OpenSpec plan
-Split into two sequential changes, one active at a time:
+Split into sequential changes, one active at a time:
 
-- `ops-017-automatic-demo-deployment` — DEP-001–DEP-004 plus a manual `workflow_dispatch` trigger: audit the actual workflow and host semantics, build and package the verified artifact, deliver it through a restricted forced-command channel, publish from a verified staging directory under the host lock with the atomic switch, and verify over HTTPS. After this change a demo release is one button and requires neither a local build nor an API redeploy.
-- `ops-018-selective-demo-release` — DEP-005–DEP-007: per-component target selection from last-deployed state, selective API release semantics, combined-release ordering, smoke and per-component rollback, reporting and authorized acceptance evidence. Implementation starts only after `ops-017` archives.
+- `ops-017-automatic-demo-deployment` - DEP-001-DEP-004 foundation: audit the actual workflow and host semantics, build and package the verified artifact, deliver it through a restricted forced-command channel, and publish from a verified staging directory under the host lock with the atomic switch. Manual `workflow_dispatch` delivery/publish wiring, live HTTPS verification and operator evidence were split out to keep this change closeable on the staging/publication foundation.
+- `ops-018-react-production-release` - remainder of the manual release path: the narrow publish operation, `react-production` GitHub Environment, `workflow_dispatch` delivery/publish, post-switch HTTPS verification and reporting, operator documentation/staging cleanup/retention, and authorized real release plus rollback evidence without API or database changes. Starts only after `ops-017` archives; after this change a demo release is one button and requires neither a local build nor an API redeploy.
+- `ops-019-selective-demo-release` - DEP-005-DEP-007: per-component target selection from last-deployed state, selective API release semantics, combined-release ordering, smoke and per-component rollback, reporting and authorized acceptance evidence. Implementation starts only after `ops-017` and `ops-018` archive.
 
 Each change carries proposal, design and spec deltas; tasks stay at DEP granularity until its apply phase details them against the DEP-001 audit. Archive only after tests and authorized deployment verification.
 

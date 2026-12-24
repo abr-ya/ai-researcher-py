@@ -26,13 +26,16 @@ requires a local build.
   `current` switch, idempotent retry on an identical already-published artifact and
   retained previous versions stay as they are; the host lock is reused; no Node.js lands
   on the VPS (DEP-004).
-- Trigger the whole path manually from GitHub Actions (`workflow_dispatch`) and verify
-  the published result over HTTPS — the login page is reachable, the served revision
-  matches the requested SHA, and referenced assets resolve — with the existing
-  `--rollback <sha>` as the recovery path (DEP-001 audit included).
+- The manually triggered workflow, GitHub Environment `react-production`, delivery into
+  the manual release path, post-switch HTTPS verification, reporting, operator
+  documentation and authorized real-release evidence are split into
+  `ops-018-react-production-release` (the remainder of the initial plan's manual release
+  work).
 
-Out of scope: automatic triggering on a `master` push and per-component target selection
-(`ops-018-selective-demo-release`); selective API release semantics; combined
+Out of scope: manual workflow delivery/publish wiring, post-switch HTTPS verification,
+reporting and operator documentation (`ops-018-react-production-release`); automatic
+triggering on a `master` push and per-component target selection
+(`ops-019-selective-demo-release`); selective API release semantics; combined
 API+demo release ordering; host key/account provisioning, tester management and Nginx
 configuration (operator tasks, documented but not automated); any Node.js runtime on the
 VPS; contract-breaking frontend/API changes.
@@ -41,9 +44,9 @@ VPS; contract-breaking frontend/API changes.
 
 ### New Capabilities
 
-- `demo-artifact-delivery`: verified construction, packaging, restricted delivery and
-  host-side publication of the demo client artifact, including the integrity checks the
-  host performs before staging and the provenance guarantees the workflow reports.
+- `demo-artifact-delivery`: verified construction, packaging and restricted delivery of
+  the demo client artifact, including the integrity checks the host performs before
+  staging and the provenance guarantees for what is staged and published.
 
 ### Modified Capabilities
 
@@ -55,11 +58,13 @@ VPS; contract-breaking frontend/API changes.
 ## Impact
 
 - Layer: `deploy`, `ci`, `docs`. No application code (`app/`) changes.
-- `.github/workflows/`: a new manually triggered workflow builds, packages, delivers and
-  reports; the existing CI and release workflows are only read, not altered (their
-  semantics are audited under DEP-001 before any later change).
+- `.github/workflows/`: a new manually triggered workflow builds, packages and verifies
+  the artifact; the delivery/publish wiring, reporting and HTTPS verification are added
+  by `ops-018-react-production-release`; the existing CI and release workflows are only
+  read, not altered (their semantics are audited under DEP-001 before any later change).
 - `ops/publish-demo.sh`: gains a staged-input mode; the current behavior stays available.
 - VPS: one new forced-command account/key (operator-provisioned), the existing
   `/opt/ai-researcher-demo` store, and the existing host release lock.
-- Planning source: `docs/ci-cd/automatic-demo-deployment-backlog.md` (DEP-001–DEP-004 of
-  the automatic demo deployment plan).
+- Planning source: `docs/ci-cd/automatic-demo-deployment-backlog.md` (DEP-001-DEP-004 of
+  the automatic demo deployment plan; the manual release remainder is tracked in
+  `ops-018-react-production-release`).
