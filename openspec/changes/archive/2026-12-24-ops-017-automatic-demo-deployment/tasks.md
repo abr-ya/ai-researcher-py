@@ -24,7 +24,7 @@ workflow/host facts it depends on.
 
 ## 3. Host publication (DEP-004)
 
-- [ ] 3.1 Add the staged mode to `ops/publish-demo.sh` (lock, immutable versions,
+- [x] 3.1 Add the staged mode to `ops/publish-demo.sh` (lock, immutable versions,
   atomic switch, idempotent retry, conflict failure, previous version retained) and
   verify it on disposable infrastructure without requiring a checkout or Node.js on the
   host
@@ -74,6 +74,12 @@ workflow/host facts it depends on.
   - API deploy key unchanged: `/usr/local/sbin/ai-researcher-release-trigger`,
     `/etc/sudoers.d/ai-researcher-release-trigger`, `/home/github-deploy/.ssh/authorized_keys`
     and `github-deploy` groups matched the pre-change baseline; `sshd -T` unchanged.
+- `3.1` (2026-12-24): PR CI (`Checks` and `Demo client`) succeeded on Linux; the log
+  showed `tests/test_demo_artifact.py` 12 passed, `tests/test_demo_hosting.py` 20
+  passed (including all staged-publication, lock, idempotency, conflict and rollback
+  cases), `tests/test_demo_release_workflow.py` 4 passed, and the remaining demo/Python
+  tests passed without failures or skips. `git diff --check`, Ruff and
+  `openspec validate --strict` passed locally.
 
 ## Workflow follow-up
 
