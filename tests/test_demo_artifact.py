@@ -118,6 +118,13 @@ def _write_tar(path: Path, entries: list[tuple[str, bytes | str, str]]) -> str:
                 info.type = tarfile.SYMTYPE
                 info.linkname = str(payload)
                 tar.addfile(info)
+            elif kind == "hardlink":
+                info.type = tarfile.LNKTYPE
+                info.linkname = str(payload)
+                tar.addfile(info)
+            elif kind == "fifo":
+                info.type = tarfile.FIFOTYPE
+                tar.addfile(info)
             else:
                 raise AssertionError(kind)
     return _digest(path)
@@ -277,6 +284,22 @@ def test_verify_refuses_checksum_size_manifest_and_sha_tampering(tmp_path):
             ],
             "unsafe path",
         ),
+        (
+            [
+                ("index.html", "<html></html>", "file"),
+                ("manifest.json", _manifest(), "file"),
+                ("assets/hard", "index.html", "hardlink"),
+            ],
+            "forbidden member type",
+        ),
+        (
+            [
+                ("index.html", "<html></html>", "file"),
+                ("manifest.json", _manifest(), "file"),
+                ("assets/pipe", "", "fifo"),
+            ],
+            "forbidden member type",
+        ),
     ],
 )
 def test_verify_refuses_unsafe_archive_members(tmp_path, entries, message):
@@ -301,3 +324,110 @@ def test_verify_requires_a_checksum_argument(tmp_path):
     )
     assert missing.returncode != 0
     assert "required" in missing.stderr
+
+
+def _run_stage(
+    store: Path,
+    archive: Path,
+    *,
+    sha: str = SHA,
+    checksum: str | None = None,
+    size: int | None = None,
+    data: bytes | None = None,
+) -> subprocess.CompletedProcess[bytes]:
+    checksum = checksum if checksum is not None else _digest(archive)
+    size = size if size is not None else archive.stat().st_size
+    return subprocess.run(
+        [
+            sys.executable,
+            str(SCRIPT),
+            "stage",
+            "--store",
+            str(store),
+            "--sha",
+            sha,
+            "--checksum",
+            checksum,
+            "--bytes",
+            str(size),
+        ],
+        input=archive.read_bytes() if data is None else data,
+        capture_output=True,
+        check=False,
+        timeout=30,
+    )
+
+
+def test_stage_extracts_the_verified_archive_into_the_staging_tree(tmp_path):
+    output, _, _, result = _pack(tmp_path)
+    assert result.returncode == 0, result.stderr
+    archive = output / "demo-artifact.tar.gz"
+    store = tmp_path / "store"
+
+    staged = _run_stage(store, archive)
+
+    assert staged.returncode == 0, staged.stderr.decode()
+    summary = json.loads(staged.stdout.decode())
+    target = store / ".staging" / SHA
+    assert summary["staging"] == str(target)
+    assert summary["source_sha"] == SHA
+    assert (target / "index.html").is_file()
+    assert (target / "assets" / "app.js").is_file()
+    manifest = json.loads((target / "manifest.json").read_text(encoding="utf-8"))
+    assert manifest["source_sha"] == SHA
+    assert [path.name for path in (store / ".staging").iterdir()] == [SHA]
+    assert not (store / "current").exists()
+
+
+def test_stage_rejects_mismatches_and_malformed_content_without_staging(tmp_path):
+    output, _, outputs, result = _pack(tmp_path)
+    assert result.returncode == 0, result.stderr
+    archive = output / "demo-artifact.tar.gz"
+    store = tmp_path / "store"
+
+    bad_data = b"not an archive"
+    cases = [
+        (_run_stage(store, archive, checksum="0" * 64), "checksum does not match"),
+        (_run_stage(store, archive, sha=OTHER_SHA), "does not match the requested SHA"),
+        (_run_stage(store, archive, size=archive.stat().st_size - 1), "size"),
+        (
+            _run_stage(
+                store,
+                archive,
+                checksum=hashlib.sha256(bad_data).hexdigest(),
+                data=bad_data,
+                size=len(bad_data),
+            ),
+            "archive is malformed",
+        ),
+    ]
+    malformed = tmp_path / "malformed.tar.gz"
+    checksum = _write_tar(
+        malformed,
+        [
+            ("index.html", "<html></html>", "file"),
+            ("manifest.json", _manifest(), "file"),
+            ("../escape", "bad", "file"),
+        ],
+    )
+    cases.append((_run_stage(store, malformed, checksum=checksum), "traversal path"))
+    symlinked = tmp_path / "symlink.tar.gz"
+    checksum = _write_tar(
+        symlinked,
+        [
+            ("index.html", "<html></html>", "file"),
+            ("manifest.json", _manifest(), "file"),
+            ("assets/link", "/etc/passwd", "symlink"),
+        ],
+    )
+    cases.append((_run_stage(store, symlinked, checksum=checksum), "forbidden member type"))
+
+    for staged, message in cases:
+        assert staged.returncode != 0
+        assert message in staged.stderr.decode()
+        assert not (store / ".staging" / SHA).exists()
+
+    oversized = _run_stage(store, archive, checksum=outputs["sha256"], size=33554433)
+    assert oversized.returncode != 0
+    assert "between 1 and" in oversized.stderr.decode()
+    assert not (store / ".staging" / SHA).exists()

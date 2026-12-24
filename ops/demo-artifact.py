@@ -15,9 +15,11 @@ import hashlib
 import json
 import os
 import re
+import shutil
 import stat
 import sys
 import tarfile
+import tempfile
 from pathlib import Path
 
 SHA_PATTERN = re.compile(r"^[0-9a-f]{40}$")
@@ -187,20 +189,24 @@ def _normalized_member(name: str) -> str:
     return "/".join(parts)
 
 
-def verify(args: argparse.Namespace) -> int:
-    archive = Path(args.archive)
+def _inspect_archive(
+    archive: Path,
+    sha: str,
+    checksum: str,
+    expected_bytes: int | None,
+) -> tuple[dict, int, str, int]:
     if not archive.is_file():
         fail(f"archive is missing: {archive}")
-    if not CHECKSUM_PATTERN.fullmatch(args.checksum):
+    if not CHECKSUM_PATTERN.fullmatch(checksum):
         fail("checksum must be 64 lowercase hexadecimal characters")
     size = archive.stat().st_size
     if size > MAX_ARCHIVE_BYTES:
         fail(f"archive is too large: {size} bytes")
-    if args.bytes is not None:
-        if args.bytes < 0 or args.bytes != size:
-            fail(f"archive size {size} does not match the requested {args.bytes}")
+    if expected_bytes is not None:
+        if expected_bytes < 0 or expected_bytes != size:
+            fail(f"archive size {size} does not match the requested {expected_bytes}")
     digest = sha256_file(archive)
-    if digest != args.checksum:
+    if digest != checksum:
         fail("archive checksum does not match the requested checksum")
 
     names: set[str] = set()
@@ -251,10 +257,8 @@ def verify(args: argparse.Namespace) -> int:
     source_sha = manifest.get("source_sha")
     if not isinstance(source_sha, str) or not SHA_PATTERN.fullmatch(source_sha):
         fail("archive manifest has no valid source_sha")
-    if source_sha != args.sha:
-        fail(
-            f"archive source_sha {source_sha} does not match the requested SHA {args.sha}"
-        )
+    if source_sha != sha:
+        fail(f"archive source_sha {source_sha} does not match the requested SHA {sha}")
     build = manifest.get("build")
     if not isinstance(build, dict) or not build:
         fail("archive manifest has no build metadata")
@@ -266,19 +270,124 @@ def verify(args: argparse.Namespace) -> int:
         for key, value in build.items()
     ):
         fail("archive manifest build metadata is malformed")
+    return manifest, size, digest, len(names)
 
+
+def verify(args: argparse.Namespace) -> int:
+    manifest, size, digest, files = _inspect_archive(
+        Path(args.archive), args.sha, args.checksum, args.bytes
+    )
     print(
         json.dumps(
             {
                 "bytes": size,
-                "files": len(names),
+                "files": files,
                 "sha256": digest,
-                "source_sha": source_sha,
+                "source_sha": manifest["source_sha"],
             },
             sort_keys=True,
         )
     )
     return 0
+
+
+def _read_upload(staging_root: Path, declared_bytes: int) -> Path:
+    handle = tempfile.NamedTemporaryFile(
+        dir=staging_root, prefix=".upload-", delete=False
+    )
+    path = Path(handle.name)
+    received = 0
+    try:
+        with handle:
+            while True:
+                chunk = sys.stdin.buffer.read(1024 * 1024)
+                if not chunk:
+                    break
+                received += len(chunk)
+                if received > declared_bytes or received > MAX_ARCHIVE_BYTES:
+                    fail("upload exceeds the declared or maximum archive size")
+                handle.write(chunk)
+        if received != declared_bytes:
+            fail(
+                f"upload size {received} does not match the declared {declared_bytes} bytes"
+            )
+        return path
+    except BaseException:
+        path.unlink(missing_ok=True)
+        raise
+
+
+def _extract_verified(archive: Path, destination: Path) -> None:
+    try:
+        with tarfile.open(archive, "r:gz") as tar:
+            for member in tar.getmembers():
+                normalized = _normalized_member(member.name)
+                target = destination / normalized
+                if member.isdir():
+                    target.mkdir(parents=True, exist_ok=True)
+                    continue
+                if not member.isfile():
+                    fail(f"archive contains a forbidden member type: {member.name}")
+                target.parent.mkdir(parents=True, exist_ok=True)
+                stream = tar.extractfile(member)
+                if stream is None:
+                    fail(f"archive member is unreadable: {normalized}")
+                with target.open("wb") as output:
+                    shutil.copyfileobj(stream, output)
+    except (tarfile.TarError, OSError, EOFError) as exc:
+        fail(f"archive extraction failed: {exc}")
+    for path in [destination, *destination.rglob("*")]:
+        if path.is_dir():
+            path.chmod(0o755)
+        else:
+            path.chmod(0o644)
+
+
+def stage(args: argparse.Namespace) -> int:
+    sha = args.sha
+    if not SHA_PATTERN.fullmatch(sha):
+        fail("source SHA must be 40 lowercase hexadecimal characters")
+    if not CHECKSUM_PATTERN.fullmatch(args.checksum):
+        fail("checksum must be 64 lowercase hexadecimal characters")
+    if args.bytes <= 0 or args.bytes > MAX_ARCHIVE_BYTES:
+        fail(f"upload size must be between 1 and {MAX_ARCHIVE_BYTES} bytes")
+    store = Path(args.store)
+    staging_root = store / ".staging"
+    staging_root.mkdir(parents=True, exist_ok=True)
+    staging_root.chmod(0o700)
+    temporary_archive: Path | None = None
+    temporary_directory: Path | None = None
+    target = staging_root / sha
+    try:
+        temporary_archive = _read_upload(staging_root, args.bytes)
+        _inspect_archive(temporary_archive, sha, args.checksum, args.bytes)
+        temporary_directory = Path(
+            tempfile.mkdtemp(prefix=f".extract-{sha}-", dir=staging_root)
+        )
+        _extract_verified(temporary_archive, temporary_directory)
+        if target.is_symlink() or target.is_file():
+            target.unlink()
+        elif target.exists():
+            shutil.rmtree(target)
+        os.replace(temporary_directory, target)
+        temporary_directory = None
+        print(
+            json.dumps(
+                {
+                    "bytes": args.bytes,
+                    "sha256": args.checksum,
+                    "source_sha": sha,
+                    "staging": str(target),
+                },
+                sort_keys=True,
+            )
+        )
+        return 0
+    finally:
+        if temporary_archive is not None:
+            temporary_archive.unlink(missing_ok=True)
+        if temporary_directory is not None:
+            shutil.rmtree(temporary_directory, ignore_errors=True)
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -300,6 +409,15 @@ def main(argv: list[str] | None = None) -> int:
     verify_parser.add_argument("--checksum", required=True)
     verify_parser.add_argument("--bytes", type=int, default=None)
     verify_parser.set_defaults(handler=verify)
+
+    stage_parser = subparsers.add_parser(
+        "stage", help="verify an uploaded archive from stdin and stage it"
+    )
+    stage_parser.add_argument("--store", required=True)
+    stage_parser.add_argument("--sha", required=True)
+    stage_parser.add_argument("--checksum", required=True)
+    stage_parser.add_argument("--bytes", type=int, required=True)
+    stage_parser.set_defaults(handler=stage)
 
     args = parser.parse_args(argv)
     return args.handler(args)

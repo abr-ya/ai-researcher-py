@@ -79,7 +79,7 @@ touches them).
    touches the API or the database. Whether the demo checks live in `ops/smoke-test.sh`
    or a small `ops/demo-smoke.sh` is an implementation choice made during DEP-001.
 
-7. **The delivery credential gets its own GitHub Environment.** A `demo-production`
+7. **The delivery credential gets its own GitHub Environment.** A `react-production`
    environment (mirroring the API's `production` pattern) holds the delivery key, host
    key, host and user variables; nothing is added to the CI check pipeline, which stays
    secret-free.

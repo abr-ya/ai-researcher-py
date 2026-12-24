@@ -17,7 +17,7 @@ workflow/host facts it depends on.
 
 ## 2. Restricted delivery (DEP-003)
 
-- [ ] 2.1 Implement the dedicated forced-command delivery channel with its own account
+- [x] 2.1 Implement the dedicated forced-command delivery channel with its own account
   and key, and verify it rejects arbitrary commands, client-chosen paths, oversized or
   malformed archives, traversal entries, symlinks/hardlinks/special files, and any
   SHA/checksum mismatch, while the API deploy key stays unchanged
@@ -56,6 +56,33 @@ workflow/host facts it depends on.
     `origin/master` with a successful push-event CI run, builds with `npm ci`/`npm test`/
     `npm run build`, uploads the sealed artifact, and the verify job downloads and verifies
     it without Node/npm rebuilding.
+- `2.1` (2026-12-24):
+  - tracked forced-command wrapper `ops/react-production-trigger.sh`, installed as
+    root-owned `/usr/local/sbin/ai-researcher-react-production-trigger` (`root:root 755`,
+    SHA-256 `18425ed66808d29f293b763b0130c7447c657abe8cad5be6f77799436b97fb7e`),
+    with the root-owned helper `/usr/local/lib/ai-researcher-demo-artifact.py`
+    (`root:root 644`);
+  - dedicated account `github-react-production` (only its own group; no sudo/docker),
+    single `authorized_keys` entry with `restrict` and
+    `command="/usr/bin/sudo -n /usr/local/sbin/ai-researcher-react-production-trigger"`,
+    dedicated sudoers drop-in and dedicated local key
+    `~/.ssh/ai-researcher-react-production`; the future GitHub Environment is
+    `react-production`;
+  - staging store `/opt/ai-researcher-demo` (`deploy:deploy 755`) with
+    `.staging` (`700`) owned by `deploy`; no live tree or API path touched;
+  - real host checks with the dedicated key: arbitrary command refused (`64`), malformed
+    request refused (`64`), port forwarding refused (`255`), checksum mismatch rejected,
+    traversal archive rejected, symlink archive rejected; rejections left no staging
+    directory; valid archive staged under `/opt/ai-researcher-demo/.staging/<sha>/` with
+    `index.html`, `assets/app.js`, `manifest.json`; the test staging directory was then
+    removed and `.staging` left empty;
+  - local automated checks: `uv run pytest --noconftest
+    tests/test_react_production_trigger.py tests/test_demo_artifact.py
+    tests/test_demo_release_workflow.py tests/test_ci_workflow.py -q` (73 passed) and
+    `uv run ruff check .`;
+  - API deploy key unchanged: `/usr/local/sbin/ai-researcher-release-trigger`,
+    `/etc/sudoers.d/ai-researcher-release-trigger`, `/home/github-deploy/.ssh/authorized_keys`
+    and `github-deploy` groups matched the pre-change baseline; `sshd -T` unchanged.
 
 ## Workflow follow-up
 
