@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Build and verify the sealed demo client artifact.
+"""Build and verify the sealed React client artifact.
 
 The artifact is one gzip-compressed tar archive whose root contains the built
 `demo/dist` files plus an internal `manifest.json` (source SHA and build
@@ -31,7 +31,7 @@ MAX_MANIFEST_BYTES = 64 * 1024
 
 
 def fail(message: str) -> None:
-    print(f"demo-artifact: {message}", file=sys.stderr)
+    print(f"react-artifact: {message}", file=sys.stderr)
     raise SystemExit(1)
 
 
@@ -116,8 +116,8 @@ def pack(args: argparse.Namespace) -> int:
 
     output_dir = Path(args.output_dir)
     output_dir.mkdir(parents=True, exist_ok=True)
-    archive = output_dir / "demo-artifact.tar.gz"
-    temporary = output_dir / ".demo-artifact.tar.gz.tmp"
+    archive = output_dir / "react-artifact.tar.gz"
+    temporary = output_dir / ".react-artifact.tar.gz.tmp"
     try:
         with temporary.open("wb") as raw:
             with gzip.GzipFile(filename="", mode="wb", fileobj=raw, mtime=0) as gz:

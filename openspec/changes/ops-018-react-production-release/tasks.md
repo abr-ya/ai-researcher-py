@@ -11,7 +11,7 @@ publication. Implementation starts after `ops-017` is archived.
   install the updated root-owned wrapper, artifact helper and `publish-demo.sh` copy on
   the VPS, and verify the channel rejects invalid requests while the API deploy key and
   account remain unchanged
-- [ ] 1.2 Extend `.github/workflows/demo-release.yml` with the `deliver` job using the
+- [ ] 1.2 Extend `.github/workflows/react-release.yml` with the `deliver` job using the
   `react-production` GitHub Environment, exact SHA/checksum/byte-size upload, the narrow
   publish operation, strict host-key checking, cleanup of temporary key files and
   required host/user/base URL metadata, without exposing repository application secrets

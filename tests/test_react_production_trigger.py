@@ -134,7 +134,7 @@ def test_the_forced_command_accepts_no_extra_process_arguments(fake_runuser):
 
 def test_stage_mode_dispatches_to_the_verified_artifact_helper(tmp_path):
     repo = tmp_path / "repo"
-    helper = repo / "ops" / "demo-artifact.py"
+    helper = repo / "ops" / "react-artifact.py"
     helper.parent.mkdir(parents=True)
     helper.write_text("# placeholder\n", encoding="utf-8")
     bin_dir = tmp_path / "bin"

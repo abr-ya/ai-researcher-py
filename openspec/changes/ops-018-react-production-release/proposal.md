@@ -15,7 +15,7 @@ selective automatic orchestration on a verified manual path.
 
 ## What Changes
 
-- Extend the dedicated `workflow_dispatch` demo workflow (`demo-release.yml`) with
+- Extend the dedicated `workflow_dispatch` React workflow (`react-release.yml`) with
   delivery and publication jobs using the `react-production` GitHub Environment and its
   dedicated restricted SSH credential, separate from the API `production` Environment
   and API deploy key:
@@ -54,7 +54,7 @@ None.
 ## Impact
 
 - Layer: `ci`, `deploy`, `docs`. No application code (`app/`) changes.
-- `.github/workflows/demo-release.yml`: package/verify jobs from `ops-017` are extended
+- `.github/workflows/react-release.yml`: package/verify jobs from `ops-017` are extended
   with deliver/publish and verification/reporting stages; the existing CI and API release
   workflows remain untouched.
 - `ops/react-production-trigger.sh` and `ops/publish-demo.sh`: the trigger gains the

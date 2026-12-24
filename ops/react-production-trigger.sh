@@ -21,7 +21,7 @@
 #       path is used.
 #
 # Environment (production defaults are fixed; disposable checks override them):
-#   REACT_DELIVERY_HELPER  root-owned artifact helper      (/usr/local/lib/ai-researcher-demo-artifact.py)
+#   REACT_DELIVERY_HELPER  root-owned artifact helper      (/usr/local/lib/ai-researcher-react-artifact.py)
 #   REACT_DELIVERY_STORE   versioned demo store            (/opt/ai-researcher-demo)
 #   TRIGGER_RUNUSER        privilege transition helper     (/usr/sbin/runuser)
 #   TRIGGER_DEPLOY_HOME    home directory of deploy        (from getent)
@@ -86,7 +86,7 @@ stage_archive() { # reached as deploy through the root wrapper
   [ "$bytes" -ge 1 ] && [ "$bytes" -le "$MAX_ARCHIVE_BYTES" ] \
     || die "the byte size must be between 1 and $MAX_ARCHIVE_BYTES"
 
-  local helper="${REACT_DELIVERY_HELPER:-/usr/local/lib/ai-researcher-demo-artifact.py}"
+  local helper="${REACT_DELIVERY_HELPER:-/usr/local/lib/ai-researcher-react-artifact.py}"
   local store="${REACT_DELIVERY_STORE:-/opt/ai-researcher-demo}"
   [ -f "$helper" ] || die "the demo artifact helper $helper is missing"
   command -v python3 >/dev/null 2>&1 || die "python3 is unavailable"

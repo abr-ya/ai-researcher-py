@@ -1,4 +1,4 @@
-name: Demo release
+name: React release
 
 on:
   workflow_dispatch:
@@ -12,7 +12,7 @@ permissions: {}
 
 jobs:
   package:
-    name: Package demo artifact
+    name: Package React artifact
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     permissions:
@@ -119,10 +119,10 @@ jobs:
           SHA: ${{ inputs.sha }}
         run: |
           set -euo pipefail
-          python3 ops/demo-artifact.py pack \
+          python3 ops/react-artifact.py pack \
             --dist demo/dist \
             --sha "$SHA" \
-            --output-dir "$RUNNER_TEMP/demo-artifact" \
+            --output-dir "$RUNNER_TEMP/react-artifact" \
             --node-version "$(node --version)" \
             --npm-version "$(npm --version)" \
             --github-output "$GITHUB_OUTPUT"
@@ -130,8 +130,8 @@ jobs:
       - name: Upload sealed demo artifact
         uses: actions/upload-artifact@v4.6.2
         with:
-          name: demo-artifact-${{ inputs.sha }}
-          path: ${{ runner.temp }}/demo-artifact/
+          name: react-artifact-${{ inputs.sha }}
+          path: ${{ runner.temp }}/react-artifact/
           if-no-files-found: error
           retention-days: 7
 
@@ -153,14 +153,14 @@ jobs:
       - name: Download sealed demo artifact
         uses: actions/download-artifact@v4.3.0
         with:
-          name: demo-artifact-${{ inputs.sha }}
-          path: ${{ runner.temp }}/demo-artifact
+          name: react-artifact-${{ inputs.sha }}
+          path: ${{ runner.temp }}/react-artifact
 
       - name: Verify artifact integrity and provenance
         run: |
           set -euo pipefail
-          python3 ops/demo-artifact.py verify \
-            --archive "$RUNNER_TEMP/demo-artifact/demo-artifact.tar.gz" \
+          python3 ops/react-artifact.py verify \
+            --archive "$RUNNER_TEMP/react-artifact/react-artifact.tar.gz" \
             --sha "${{ inputs.sha }}" \
             --checksum "${{ needs.package.outputs.archive_sha256 }}" \
             --bytes "${{ needs.package.outputs.archive_bytes }}"

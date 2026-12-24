@@ -35,7 +35,7 @@ and records operator activation and real-release evidence. The API pipeline
 
 ## Decisions
 
-1. **Extend `demo-release.yml` with a single Environment-scoped delivery job.** The
+1. **Extend `react-release.yml` with a single Environment-scoped delivery job.** The
    existing `package` and `verify` jobs remain secret-free. A `deliver` job with
    `needs: [package, verify]`, `environment: react-production`, read-only permissions and
    a bounded timeout downloads the verified artifact, writes the Environment key and

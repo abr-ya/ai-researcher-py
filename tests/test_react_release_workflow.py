@@ -1,4 +1,4 @@
-"""Contract checks for the manually triggered demo release workflow."""
+"""Contract checks for the manually triggered React release workflow."""
 
 import subprocess
 from pathlib import Path
@@ -6,7 +6,7 @@ from pathlib import Path
 import yaml
 
 ROOT = Path(__file__).resolve().parents[1]
-WORKFLOW_PATH = ROOT / ".github" / "workflows" / "demo-release.yml"
+WORKFLOW_PATH = ROOT / ".github" / "workflows" / "react-release.yml"
 SOURCE = WORKFLOW_PATH.read_text(encoding="utf-8")
 WORKFLOW = yaml.safe_load(SOURCE)
 TRIGGERS = WORKFLOW.get("on") or WORKFLOW.get(True)
@@ -67,18 +67,18 @@ def test_package_job_verifies_master_ci_and_builds_from_the_exact_sha():
 
     package = steps["Package sealed demo artifact"]
     assert package["id"] == "package"
-    assert "python3 ops/demo-artifact.py pack" in package["run"]
+    assert "python3 ops/react-artifact.py pack" in package["run"]
     assert '--dist demo/dist' in package["run"]
     assert '--sha "$SHA"' in package["run"]
-    assert '--output-dir "$RUNNER_TEMP/demo-artifact"' in package["run"]
+    assert '--output-dir "$RUNNER_TEMP/react-artifact"' in package["run"]
     assert '--github-output "$GITHUB_OUTPUT"' in package["run"]
     assert '--node-version "$(node --version)"' in package["run"]
     assert '--npm-version "$(npm --version)"' in package["run"]
 
     upload = steps["Upload sealed demo artifact"]
     assert upload["uses"] == "actions/upload-artifact@v4.6.2"
-    assert upload["with"]["name"] == "demo-artifact-${{ inputs.sha }}"
-    assert upload["with"]["path"] == "${{ runner.temp }}/demo-artifact/"
+    assert upload["with"]["name"] == "react-artifact-${{ inputs.sha }}"
+    assert upload["with"]["path"] == "${{ runner.temp }}/react-artifact/"
     assert upload["with"]["if-no-files-found"] == "error"
 
     assert PACKAGE["outputs"]["sha"] == "${{ inputs.sha }}"
@@ -96,12 +96,12 @@ def test_verify_job_consumes_the_artifact_without_rebuilding_it():
 
     download = steps["Download sealed demo artifact"]
     assert download["uses"] == "actions/download-artifact@v4.3.0"
-    assert download["with"]["name"] == "demo-artifact-${{ inputs.sha }}"
-    assert download["with"]["path"] == "${{ runner.temp }}/demo-artifact"
+    assert download["with"]["name"] == "react-artifact-${{ inputs.sha }}"
+    assert download["with"]["path"] == "${{ runner.temp }}/react-artifact"
 
     verify = steps["Verify artifact integrity and provenance"]["run"]
-    assert "python3 ops/demo-artifact.py verify" in verify
-    assert '--archive "$RUNNER_TEMP/demo-artifact/demo-artifact.tar.gz"' in verify
+    assert "python3 ops/react-artifact.py verify" in verify
+    assert '--archive "$RUNNER_TEMP/react-artifact/react-artifact.tar.gz"' in verify
     assert '--sha "${{ inputs.sha }}"' in verify
     assert '--checksum "${{ needs.package.outputs.archive_sha256 }}"' in verify
     assert '--bytes "${{ needs.package.outputs.archive_bytes }}"' in verify
