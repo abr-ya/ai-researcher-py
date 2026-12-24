@@ -7,7 +7,7 @@ workflow/host facts it depends on.
 
 ## 1. Audit and packaging (DEP-001, DEP-002)
 
-- [ ] 1.1 Audit the actual workflow and host semantics and record the affected build
+- [x] 1.1 Audit the actual workflow and host semantics and record the affected build
   inputs, release state, compatibility rules and the selection matrix that
   `ops-018` will build on; verify the audit artifact answers every "verify before
   changing" note in the plan document
