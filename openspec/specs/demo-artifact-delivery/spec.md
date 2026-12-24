@@ -1,13 +1,13 @@
-# Spec Delta
+# demo-artifact-delivery Specification
 
 ## Purpose
 
 Defines how the demo client artifact is built from the exact tested commit, delivered to
 the production host through a channel that cannot be broadened from the client side, and
-published from a verified staging directory — so the served demo provably comes from the
+published from a verified staging directory - so the served demo provably comes from the
 commit that passed the required checks.
 
-## ADDED Requirements
+## Requirements
 
 ### Requirement: The delivered artifact is built from the exact tested commit
 
@@ -81,25 +81,3 @@ SHALL NOT require a Node.js runtime or a repository checkout for this path.
 
 - **WHEN** content under an already published SHA differs from the delivered artifact
 - **THEN** publication fails and `current` is unchanged
-
-### Requirement: The manual release verifies and reports the published result
-
-After the switch, the release SHALL verify over HTTPS that the login page is reachable,
-that the served revision equals the requested SHA, and that the page's referenced assets
-resolve; it SHALL report the requested and served SHA, the completed stages and their
-timings, and the final outcome. A release whose verification fails SHALL fail visibly
-without claiming success, and the documented rollback to a previous version SHALL remain
-available.
-
-#### Scenario: A successful release is reported
-
-- **WHEN** the atomic switch completes and the HTTPS checks pass for the requested SHA
-- **THEN** the run reports success with the requested and served SHA, the completed stage
-  timings and the verification result
-
-#### Scenario: A failed verification is reported, not hidden
-
-- **WHEN** a post-switch HTTPS check fails within its bound
-- **THEN** the run fails visibly, reports the last completed stage, and the operator can
-  restore a previous version with the documented rollback without touching the API
-  service or the database

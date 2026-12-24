@@ -2,9 +2,9 @@
 
 Coarse DEP-level breakdown per `docs/ci-cd/automatic-demo-deployment-backlog.md`.
 Deliberately undetailed: implementation starts only after
-`ops-017-automatic-demo-deployment` archives, and the breakdown is expanded at
-apply time (`openspec instructions apply`) using the DEP-001 audit artifact and
-the release state `ops-017` actually produced.
+`ops-017-automatic-demo-deployment` and `ops-018-react-production-release` archive, and
+the breakdown is expanded at apply time (`openspec instructions apply`) using the DEP-001
+audit artifact and the release state those changes actually produced.
 
 ## 1. Target selection and orchestration (DEP-005)
 
@@ -32,5 +32,6 @@ the release state `ops-017` actually produced.
 
 ## Workflow follow-up
 
-- Do not start implementation before `ops-017-automatic-demo-deployment` is archived.
+- Do not start implementation before `ops-017-automatic-demo-deployment` and
+  `ops-018-react-production-release` are archived.
 - Archive only after the authorized real selective release evidence is recorded.

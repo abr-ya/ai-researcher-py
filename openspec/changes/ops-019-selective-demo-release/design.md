@@ -5,12 +5,13 @@
 This change builds on two verified paths: the automatic API release
 (`openspec/specs/automatic-image-deployment/`, driven by `release.yml`'s
 `workflow_run` chain and the forced-command trigger of `ops-011`) and the manual demo
-release that `ops-017-automatic-demo-deployment` will have put in place — a packaged
-artifact, a restricted delivery channel, staged publication under the host release lock,
-and bounded HTTPS verification. Today `release.yml` publishes and deploys the API on
-every successful CI run for a `master` push, regardless of what changed; the demo is not
-part of that pipeline at all. The DEP-001 audit (done under `ops-017`) records the actual
-workflow semantics this change must respect.
+release assembled by `ops-017-automatic-demo-deployment` (packaged artifact, restricted
+delivery channel and staged publication under the host release lock) and
+`ops-018-react-production-release` (workflow_dispatch delivery/publish wiring, the
+`react-production` Environment and bounded HTTPS verification). Today `release.yml`
+publishes and deploys the API on every successful CI run for a `master` push, regardless
+of what changed; the demo is not part of that pipeline at all. The DEP-001 audit (done
+under `ops-017`) records the actual workflow semantics this change must respect.
 
 ## Goals / Non-Goals
 
@@ -25,7 +26,8 @@ workflow semantics this change must respect.
 
 **Non-Goals:**
 
-- New delivery or publication mechanics — everything `ops-017` built is reused as is.
+- New delivery or publication mechanics - everything `ops-017` and
+  `ops-018-react-production-release` built is reused as is.
 - Host account/key provisioning and Nginx configuration; paid-endpoint smoke checks
   without explicit authorization.
 - Any automatic reversal of database migrations; contract-breaking frontend/API changes
@@ -37,7 +39,7 @@ workflow semantics this change must respect.
    successful release jobs themselves.** Each component's job stores its deployed full
    SHA (for the API, alongside the digest) as an environment variable after the host
    confirms success — the API job already receives `HOST_RELEASE_RESULT`; the demo job
-   gains the equivalent from `ops-017`'s publication result. Selection reads these
+   gains the equivalent from the `ops-017`/`ops-018` publication result. Selection reads these
    variables and fails closed when one is missing. Alternatives considered: committing a
    state file to the repository (noisy commits racing `master`) and querying the host
    through a read-only forced command (a second channel and a second trust path for

@@ -11,6 +11,7 @@ import os
 import re
 import stat
 import subprocess
+import sys
 from pathlib import Path
 
 import pytest
@@ -74,6 +75,47 @@ def _run_publish(repo: Path, store: Path, *args: str) -> subprocess.CompletedPro
     }
     return subprocess.run(
         ["bash", str(PUBLISH), *args],
+        capture_output=True,
+        text=True,
+        env=environment,
+    )
+
+
+def _build_stage(stage: Path, sha: str, content: str = "v1") -> Path:
+    assets = stage / "assets"
+    assets.mkdir(parents=True, exist_ok=True)
+    (stage / "index.html").write_text(
+        f'<!doctype html><script src="/demo/assets/app.js"></script><p>{content}</p>\n',
+        encoding="utf-8",
+    )
+    (assets / "app.js").write_text(f'console.log("{content}");\n', encoding="utf-8")
+    (stage / "manifest.json").write_text(
+        json.dumps(
+            {
+                "schema": 1,
+                "source_sha": sha,
+                "build": {"node_version": "v24.0.0", "npm_version": "11.0.0"},
+            }
+        )
+        + "\n",
+        encoding="utf-8",
+    )
+    return stage
+
+
+def _run_staged(
+    tmp_path: Path, store: Path, stage: Path, lock: Path
+) -> subprocess.CompletedProcess[str]:
+    environment = {
+        **os.environ,
+        # Deliberately no checkout exists at this path: staged mode must not touch it.
+        "ROOT": str(tmp_path / "no-checkout"),
+        "DEMO_PUBLISH_DIR": str(store),
+        "DEMO_PUBLISH_OWNER": f"{os.getuid()}:{os.getgid()}",
+        "DEMO_HOST_LOCK": str(lock),
+    }
+    return subprocess.run(
+        ["bash", str(PUBLISH), "--staged", str(stage)],
         capture_output=True,
         text=True,
         env=environment,
@@ -249,6 +291,138 @@ def test_publish_refuses_missing_dist_a_dirty_checkout_and_overwriting(tmp_path)
     assert "first" in (version_dir / "index.html").read_text(encoding="utf-8")
     assert (version_dir / "manifest.json").read_text(encoding="utf-8") == original_manifest
     assert os.readlink(store / "current") == f"versions/{sha}"
+
+
+def test_staged_publication_matches_local_layout_without_a_checkout_or_node(tmp_path):
+    store = tmp_path / "store"
+    lock = tmp_path / "host.lock"
+    sha = "a" * 40
+    stage = _build_stage(tmp_path / "stage", sha, "staged")
+
+    result = _run_staged(tmp_path, store, stage, lock)
+
+    assert result.returncode == 0, result.stderr
+    assert sha in result.stdout
+    version_dir = store / "versions" / sha
+    manifest = json.loads((version_dir / "manifest.json").read_text(encoding="utf-8"))
+    assert manifest["source_sha"] == sha
+    assert MANIFEST_TIME.fullmatch(manifest["published_at"])
+    assert set(manifest) == {"source_sha", "published_at"}
+    assert "staged" in (version_dir / "index.html").read_text(encoding="utf-8")
+    assert "staged" in (version_dir / "assets" / "app.js").read_text(encoding="utf-8")
+    assert os.readlink(store / "current") == f"versions/{sha}"
+    assert not (tmp_path / "no-checkout").exists()
+    assert not list((store / "versions").glob(".a*"))
+
+    assert stat.S_IMODE(version_dir.stat().st_mode) == 0o755
+    assert stat.S_IMODE((version_dir / "assets").stat().st_mode) == 0o755
+    for file in (
+        version_dir / "manifest.json",
+        version_dir / "index.html",
+        version_dir / "assets" / "app.js",
+    ):
+        info = file.stat()
+        assert stat.S_IMODE(info.st_mode) == 0o644
+        assert info.st_uid == os.getuid()
+        assert info.st_gid == os.getgid()
+
+
+def test_staged_publication_reuses_identical_content_and_rejects_conflicts(tmp_path):
+    store = tmp_path / "store"
+    lock = tmp_path / "host.lock"
+    sha = "b" * 40
+    stage = _build_stage(tmp_path / "stage-a", sha, "first")
+    first = _run_staged(tmp_path, store, stage, lock)
+    assert first.returncode == 0, first.stderr
+    version_dir = store / "versions" / sha
+    original_manifest = (version_dir / "manifest.json").read_text(encoding="utf-8")
+
+    reused = _run_staged(tmp_path, store, stage, lock)
+    assert reused.returncode == 0, reused.stderr
+    assert "reused" in reused.stdout
+    assert (version_dir / "manifest.json").read_text(encoding="utf-8") == original_manifest
+    assert os.readlink(store / "current") == f"versions/{sha}"
+    assert [path.name for path in (store / "versions").iterdir()] == [sha]
+
+    conflicting = _build_stage(tmp_path / "stage-b", sha, "second")
+    rejected = _run_staged(tmp_path, store, conflicting, lock)
+    assert rejected.returncode != 0
+    assert "different content" in rejected.stderr
+    assert "first" in (version_dir / "index.html").read_text(encoding="utf-8")
+    assert (version_dir / "manifest.json").read_text(encoding="utf-8") == original_manifest
+    assert os.readlink(store / "current") == f"versions/{sha}"
+
+
+def test_staged_publication_keeps_previous_version_for_rollback(tmp_path):
+    store = tmp_path / "store"
+    lock = tmp_path / "host.lock"
+    sha1 = "c" * 40
+    sha2 = "d" * 40
+    stage1 = _build_stage(tmp_path / "stage-1", sha1, "v1")
+    stage2 = _build_stage(tmp_path / "stage-2", sha2, "v2")
+    assert _run_staged(tmp_path, store, stage1, lock).returncode == 0
+    assert _run_staged(tmp_path, store, stage2, lock).returncode == 0
+    assert os.readlink(store / "current") == f"versions/{sha2}"
+
+    rollback = _run_publish(tmp_path / "unused", store, "--rollback", sha1)
+
+    assert rollback.returncode == 0, rollback.stderr
+    assert os.readlink(store / "current") == f"versions/{sha1}"
+    assert (store / "versions" / sha2 / "index.html").is_file()
+    assert "v1" in (store / "current" / "index.html").read_text(encoding="utf-8")
+
+
+@pytest.mark.parametrize(
+    ("mutate", "message"),
+    [
+        (lambda stage: (stage / "manifest.json").unlink(), "manifest.json"),
+        (
+            lambda stage: (stage / "manifest.json").write_text(
+                json.dumps({"build": {"node_version": "v24"}}),
+                encoding="utf-8",
+            ),
+            "source_sha",
+        ),
+        (lambda stage: (stage / "index.html").unlink(), "index.html"),
+        (
+            lambda stage: (stage / "manifest.json").write_text(
+                json.dumps({"source_sha": "e" * 40}), encoding="utf-8"
+            ),
+            "build metadata",
+        ),
+    ],
+)
+def test_staged_publication_refuses_unverified_staging(tmp_path, mutate, message):
+    store = tmp_path / "store"
+    lock = tmp_path / "host.lock"
+    stage = _build_stage(tmp_path / "stage", "e" * 40, "bad")
+    mutate(stage)
+
+    result = _run_staged(tmp_path, store, stage, lock)
+
+    assert result.returncode != 0
+    assert message in result.stderr
+    assert not (store / "versions" / ("e" * 40)).exists()
+    assert not (store / "current").exists()
+
+
+@pytest.mark.skipif(sys.platform != "linux", reason="flock is a Linux host check")
+def test_staged_publication_refuses_while_the_host_lock_is_held(tmp_path):
+    import fcntl
+
+    store = tmp_path / "store"
+    store.mkdir()
+    lock = store / "host.lock"
+    sha = "f" * 40
+    stage = _build_stage(tmp_path / "stage", sha, "locked")
+    with lock.open("w") as handle:
+        fcntl.flock(handle, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        result = _run_staged(tmp_path, store, stage, lock)
+
+    assert result.returncode != 0
+    assert "another host release holds" in result.stderr
+    assert not (store / "versions" / sha).exists()
+    assert not (store / "current").exists()
 
 
 def test_rollback_switches_current_without_touching_published_versions(tmp_path):

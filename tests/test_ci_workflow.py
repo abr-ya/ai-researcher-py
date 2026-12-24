@@ -137,8 +137,15 @@ def _release_workflows():
         yield path, yaml.safe_load(source), source
 
 
+def _workflow_run_workflows():
+    for path, workflow, source in _release_workflows():
+        triggers = workflow.get("on") or workflow.get(True)
+        if "workflow_run" in triggers:
+            yield path, workflow, source
+
+
 def test_release_workflows_only_follow_completed_ci_runs():
-    for path, workflow, _ in _release_workflows():
+    for path, workflow, _ in _workflow_run_workflows():
         triggers = workflow.get("on") or workflow.get(True)
         assert set(triggers) == {"workflow_run"}, path
         run = triggers["workflow_run"]
@@ -147,8 +154,16 @@ def test_release_workflows_only_follow_completed_ci_runs():
         assert run["branches"] == ["master"], path
 
 
-def test_every_release_job_gates_on_the_verified_master_push():
+def test_manual_release_workflows_use_only_workflow_dispatch():
     for path, workflow, _ in _release_workflows():
+        triggers = workflow.get("on") or workflow.get(True)
+        if "workflow_run" in triggers:
+            continue
+        assert set(triggers) == {"workflow_dispatch"}, path
+
+
+def test_every_release_job_gates_on_the_verified_master_push():
+    for path, workflow, _ in _workflow_run_workflows():
         for name, job in workflow["jobs"].items():
             condition = job.get("if", "").strip()
             assert condition.startswith("${{") and condition.endswith("}}"), (path, name)
@@ -162,7 +177,7 @@ def test_every_release_job_gates_on_the_verified_master_push():
 
 
 def test_release_checkout_uses_only_the_checked_head_sha():
-    for path, workflow, _ in _release_workflows():
+    for path, workflow, _ in _workflow_run_workflows():
         checkouts = [
             step
             for job in workflow["jobs"].values()

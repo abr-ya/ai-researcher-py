@@ -11,23 +11,28 @@ implements immutable `versions/<full-sha>/` storage, the atomic `current` switch
 publication mode that does not require a clean checkout at HEAD on the host. Constraints:
 no Node.js on the VPS, the host is shared (its SSH policy is `debt-003` and out of scope
 here), the operator's Windows workstation cannot run the release path locally, and the
-existing API workflow semantics must not change (audited under DEP-001 before `ops-018`
-touches them).
+existing API workflow semantics must not change (audited under DEP-001 before `ops-019`
+touches them). Manual workflow delivery/publish wiring and live HTTPS verification belong
+to the follow-up `ops-018-react-production-release`.
 
 ## Goals / Non-Goals
 
 **Goals:**
 
-- A single manually triggered GitHub Actions run that turns a tested `master` commit into
-  a live demo release, with provenance from commit to served revision.
-- Host-side validation of everything the client sends: identity, size, shape, content.
+- A verified, sealed demo artifact built at the tested `master` SHA and delivered through
+  a restricted forced-command channel into a verified staging directory.
+- Host-side validation of everything the client sends: identity, size, shape, content,
+  and staged publication into the immutable store under the host release lock.
 - Zero changes to the API release path, its key, its account or its workflow.
 
 **Non-Goals:**
 
+- Manual `workflow_dispatch` delivery/publish wiring, the `react-production` GitHub
+  Environment, post-switch HTTPS verification/reporting, operator documentation and
+  authorized real-release evidence (`ops-018-react-production-release`).
 - Automatic triggering on `master` pushes and per-component target selection
-  (`ops-018-selective-demo-release`).
-- Host account/key provisioning, tester management and Nginx configuration — documented
+  (`ops-019-selective-demo-release`).
+- Host account/key provisioning, tester management and Nginx configuration - documented
   operator steps, not automation.
 - Any retention pruning of published demo versions beyond keeping the previous version
   reachable for open browser sessions.
@@ -36,10 +41,12 @@ touches them).
 
 1. **A separate `workflow_dispatch` workflow, not an extension of `release.yml`.**
    The API pipeline is verified end to end; a manual demo workflow beside it cannot break
-   it and can later be wrapped by `ops-018`'s orchestration. Alternative: extend
-   `release.yml` with demo jobs — rejected for this change because it mixes a manually
+   it and can later be wrapped by `ops-019`'s orchestration. Alternative: extend
+   `release.yml` with demo jobs - rejected for this change because it mixes a manually
    triggered path into a `workflow_run`-gated pipeline before the DEP-001 audit has
-   confirmed the interaction.
+   confirmed the interaction. This change adds the package/verify base of the workflow;
+   the delivery/publish and live verification jobs are wired in
+   `ops-018-react-production-release`.
 
 2. **The input is a full `master` SHA that must have passed CI.** The workflow accepts a
    SHA, verifies it is reachable from `origin/master` and that the CI run for that SHA
@@ -71,19 +78,6 @@ touches them).
    publication code path for both inputs, which is exactly what the `demo-hosting` delta
    requires.
 
-6. **Verification is bounded and external, reported in the run summary.** After the
-   switch: the login page answers over HTTPS, the host-side `current` target's manifest
-   equals the requested SHA, the assets referenced by the served page resolve, and an
-   unauthorized call to the demo API prefix is rejected. Failures fail the run with the
-   completed stages listed; recovery is the existing `--rollback <sha>`, which never
-   touches the API or the database. Whether the demo checks live in `ops/smoke-test.sh`
-   or a small `ops/demo-smoke.sh` is an implementation choice made during DEP-001.
-
-7. **The delivery credential gets its own GitHub Environment.** A `demo-production`
-   environment (mirroring the API's `production` pattern) holds the delivery key, host
-   key, host and user variables; nothing is added to the CI check pipeline, which stays
-   secret-free.
-
 ## Risks / Trade-offs
 
 - [A new server account widens the shared host's surface] → it accepts one fixed command
@@ -103,15 +97,16 @@ touches them).
 
 ## Migration Plan
 
-Nothing to migrate: the workflow is additive, `publish-demo.sh` keeps its current
-default mode, and the first run publishes a new version directory without touching the
-API container, the database or the currently served demo until the atomic switch. Rollback
-is the existing `ops/publish-demo.sh --rollback <sha>`; the API path is unaffected by
-either direction.
+Nothing to migrate: the workflow/package additions are additive, `publish-demo.sh` keeps
+its current default mode, and staged publication writes a new version directory without
+touching the API container, the database or the currently served demo until the atomic
+switch. Rollback stays the existing `ops/publish-demo.sh --rollback <sha>`; the API path
+is unaffected by either direction. Wiring the manual release, Environment and live HTTPS
+verification is tracked in `ops-018-react-production-release`.
 
 ## Open Questions
 
-- Staging directory naming and the exact size/file-count ceilings — settle during
-  implementation; no spec or task depends on the specific numbers.
-- Demo smoke checks inside `ops/smoke-test.sh` versus a dedicated script — decided during
-  DEP-001; either satisfies the spec.
+- None for this change: staging directory naming and size/file-count ceilings are fixed by
+  the implemented helper (`MAX_ARCHIVE_BYTES=33554432`, `5000` members, `64 MiB`
+  uncompressed). The manual release smoke checks are settled in
+  `ops-018-react-production-release`.
