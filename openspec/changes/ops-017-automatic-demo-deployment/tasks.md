@@ -11,7 +11,7 @@ workflow/host facts it depends on.
   inputs, release state, compatibility rules and the selection matrix that
   `ops-018` will build on; verify the audit artifact answers every "verify before
   changing" note in the plan document
-- [ ] 1.2 Build and package the demo artifact at the exact tested SHA with manifest and
+- [x] 1.2 Build and package the demo artifact at the exact tested SHA with manifest and
   checksum, and verify the workflow consumes the artifact without rebuilding and refuses
   an archive without provenance
 
@@ -37,6 +37,25 @@ workflow/host facts it depends on.
   restores the previous version without touching the API or the database
 - [ ] 4.2 Document the release procedure, staging cleanup and retention in
   `docs/ci-cd/` and verify the documented commands run as written
+
+## Verification
+
+- `1.1` (2026-12-24): `docs/ci-cd/demo-deployment-audit.md` records the live/repository
+  audit, corrected build inputs, release state, compatibility rules and selection matrix.
+- `1.2` (2026-12-24):
+  - `python3` tests for the artifact packer/verifier: `tests/test_demo_artifact.py`;
+  - workflow contract tests: `tests/test_demo_release_workflow.py` and
+    `tests/test_ci_workflow.py`;
+  - `uv run pytest --noconftest tests/test_demo_artifact.py
+    tests/test_demo_release_workflow.py tests/test_ci_workflow.py -q` - `30 passed`;
+  - `uv run ruff check .` - passed;
+  - `python3 ops/demo-artifact.py pack/verify` tests confirm the exact-SHA manifest,
+    deterministic archive and `.sha256` sidecar; verification rejects missing,
+    malformed, tampered, traversal, absolute-path and symlink archive content;
+  - workflow contract confirms the package job checks the exact full SHA is on
+    `origin/master` with a successful push-event CI run, builds with `npm ci`/`npm test`/
+    `npm run build`, uploads the sealed artifact, and the verify job downloads and verifies
+    it without Node/npm rebuilding.
 
 ## Workflow follow-up
 
