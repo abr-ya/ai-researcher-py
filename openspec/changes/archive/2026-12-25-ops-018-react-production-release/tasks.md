@@ -2,15 +2,22 @@
 
 Remainder of the original `ops-017-automatic-demo-deployment` manual release work, split
 out so `ops-017` can close on artifact packaging, restricted staging and staged
-publication. Implementation starts after `ops-017` is archived.
+publication. Implementation started after `ops-017` was archived.
+
+Scope decision (2026-12-25): this change closes on the wired, contract-tested manual
+release path and its operator runbook. The live host activation, `react-production`
+Environment live verification, the authorized real release and the rollback evidence
+moved to the next change, `ops-020-react-demo-live-release` (backlog `Proposed`), which
+runs before `ops-019-selective-demo-release` builds selective automation on the verified
+path. Execution order: `ops-018` → `ops-020` → `ops-019`.
 
 ## 1. Manual release wiring and post-switch verification
 
-- [ ] 1.1 Add the narrow `publish <40-hex sha>` operation to the root-owned
-  `ops/react-production-trigger.sh` (refusing arbitrary text, paths and extra arguments),
-  install the updated root-owned wrapper, artifact helper and `publish-demo.sh` copy on
-  the VPS, and verify the channel rejects invalid requests while the API deploy key and
-  account remain unchanged
+- [x] 1.1 Add the narrow `publish <40-hex sha>` operation to the root-owned
+  `ops/react-production-trigger.sh` (refusing arbitrary text, paths and extra arguments)
+  with contract tests; installing the updated root-owned wrapper, the renamed artifact
+  helper and the publisher copy on the VPS and the live channel verification belong to
+  `ops-020-react-demo-live-release`
 - [x] 1.2 Extend `.github/workflows/react-release.yml` with the `deliver` job using the
   `react-production` GitHub Environment, exact SHA/checksum/byte-size upload, the narrow
   publish operation, strict host-key checking, cleanup of temporary key files and
@@ -20,19 +27,14 @@ publication. Implementation starts after `ops-017` is archived.
   unauthorized `/api/demo/` gateway rejected) and an `always()` summary with requested
   and served SHA, completed stages/timings and final outcome; verify success, failure and
   missing-previous-version behavior with disposable/contract tests
-- [ ] 1.4 Configure the `react-production` Environment (branch `master`, dedicated
-  private key, verified known_hosts, host/user/base URL), activate demo hosting on the
-  VPS per runbook Section 7a, and record a real authorized release publishing the
-  requested SHA with requested/served SHA and timings plus rollback evidence restoring a
-  previous published version while the API container, database and API deployment state
-  remain unchanged
 
 ## 2. Documentation and retention
 
-- [ ] 2.1 Document the manual release procedure, `react-production` Environment
+- [x] 2.1 Document the manual release procedure, `react-production` Environment
   configuration, staging cleanup and retention policy, verification/rollback steps and
-  operator activation prerequisites in `docs/ci-cd/`; verify the documented commands run
-  as written
+  operator activation prerequisites in `docs/ci-cd/react-demo-release.md`; proving the
+  documented commands run as written happens during the authorized release recorded by
+  `ops-020-react-demo-live-release`
 
 ## Verification
 
@@ -47,9 +49,9 @@ Fill in exact commands, UTC times and redacted results while implementing.
   and refusal of `publish`, `publish <sha> extra`, leading space, uppercase/short
   SHA, `publish $(id)`, `Publish <sha>`, foreign manifest, missing stage,
   missing publisher, malformed `--publish` arguments. `uv run ruff check .`
-  passes. Pending (operator, task 1.1 remainder): install the updated
-  root-owned wrapper, artifact helper and publisher copy on the VPS and verify
-  the channel rejects invalid requests with the API deploy key unchanged.
+  passes. The VPS installation of the updated wrapper, renamed helper and
+  publisher copy, and the live channel verification with the API deploy key
+  unchanged, moved to `ops-020-react-demo-live-release`.
 - 2026-12-25 (1.2): `deliver` job added to `.github/workflows/react-release.yml` —
   `needs: [package, verify]`, `environment: react-production`, read-only
   permissions, 15-minute timeout, non-cancelling `react-production` concurrency
@@ -65,8 +67,8 @@ Fill in exact commands, UTC times and redacted results while implementing.
   host/user/base-URL vars), the exact upload/publish commands, strict
   host-key checking and key cleanup; package/verify remain secret-free and no
   application secret appears anywhere. Verified locally: YAML parses, every
-  run step passes `bash -n`, `uv run ruff check .` clean. Live-run evidence is
-  task 1.4.
+  run step passes `bash -n`, `uv run ruff check .` clean. The live run is the
+  authorized release of `ops-020-react-demo-live-release`.
 - 2026-12-25 (1.3): post-switch verification added. The tracked Nginx site
   gained a public `location = /demo/manifest.json` (`Cache-Control: no-store`,
   no cookie gate); `ops/tests/nginx-demo-check.sh` now serves a fake manifest
@@ -98,11 +100,15 @@ Fill in exact commands, UTC times and redacted results while implementing.
   previous-version retention rule. `docs/ci-cd/deployment.md` §7a and the
   §10 operating table now point to it (the local build-and-copy path is
   marked as the emergency route). Contract needles added to
-  `tests/test_demo_hosting.py`. The "commands run as written" verification
-  and the checkbox close with the task 1.4 release evidence.
+  `tests/test_demo_hosting.py`; `uv run ruff check .` clean. Proving the
+  documented commands run as written happens in the authorized release of
+  `ops-020-react-demo-live-release`.
 
 ## Workflow follow-up
 
-- Archive only after the authorized real release and rollback evidence is recorded.
-- `ops-019-selective-demo-release` builds its selection and orchestration on this manual
-  release path.
+- Archived on the wired, contract-tested manual release path plus its runbook.
+- `ops-020-react-demo-live-release` (backlog `Proposed`) performs the host
+  activation, Environment live verification and the authorized real release with
+  rollback evidence. It runs before `ops-019-selective-demo-release`.
+- `ops-019-selective-demo-release` builds its selection and orchestration on this
+  manual release path and starts only after `ops-020` records the live evidence.
