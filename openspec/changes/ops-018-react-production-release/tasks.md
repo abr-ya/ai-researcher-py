@@ -38,6 +38,19 @@ publication. Implementation starts after `ops-017` is archived.
 
 Fill in exact commands, UTC times and redacted results while implementing.
 
+- 2026-12-25 17:57 UTC (local part of 1.1): `publish <40-hex sha>` added to
+  `ops/react-production-trigger.sh` — the forced command now accepts exactly
+  `<sha> <sha256> <bytes>` or `publish <sha>`; `--publish` verifies the staged
+  manifest belongs to the requested SHA and execs the root-owned publisher copy
+  with `--staged <fixed staging path>`. Smoke-verified on the build host with a
+  fake `runuser`/publisher: valid publish dispatch, upload dispatch unchanged,
+  and refusal of `publish`, `publish <sha> extra`, leading space, uppercase/short
+  SHA, `publish $(id)`, `Publish <sha>`, foreign manifest, missing stage,
+  missing publisher, malformed `--publish` arguments. `uv run ruff check .`
+  passes. Pending (operator, task 1.1 remainder): install the updated
+  root-owned wrapper, artifact helper and publisher copy on the VPS and verify
+  the channel rejects invalid requests with the API deploy key unchanged.
+
 ## Workflow follow-up
 
 - Archive only after the authorized real release and rollback evidence is recorded.
