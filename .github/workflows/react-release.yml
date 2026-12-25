@@ -1,0 +1,422 @@
+name: React release
+
+on:
+  workflow_dispatch:
+    inputs:
+      sha:
+        description: Full 40-character master commit SHA that passed CI
+        required: true
+        type: string
+
+permissions: {}
+
+jobs:
+  package:
+    name: Package React artifact
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      actions: read
+    outputs:
+      sha: ${{ inputs.sha }}
+      archive_sha256: ${{ steps.package.outputs.sha256 }}
+      archive_bytes: ${{ steps.package.outputs.bytes }}
+    steps:
+      - name: Validate requested SHA
+        env:
+          SHA: ${{ inputs.sha }}
+        run: |
+          set -euo pipefail
+          [[ "$SHA" =~ ^[0-9a-f]{40}$ ]] || { echo 'The input sha must be a full 40-character lowercase commit SHA.' >&2; exit 1; }
+
+      - name: Check out exact requested commit
+        uses: actions/checkout@v7.0.1
+        with:
+          ref: ${{ inputs.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Verify commit is on master and CI passed
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SHA: ${{ inputs.sha }}
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$SHA"
+          git fetch --no-tags origin +refs/heads/master:refs/remotes/origin/master
+          git merge-base --is-ancestor "$SHA" origin/master
+          python3 - "$GITHUB_REPOSITORY" "$SHA" <<'PY'
+          import json
+          import os
+          import sys
+          import urllib.parse
+          import urllib.request
+
+          repo, sha = sys.argv[1], sys.argv[2]
+          query = urllib.parse.urlencode(
+              {
+                  "head_sha": sha,
+                  "event": "push",
+                  "branch": "master",
+                  "status": "completed",
+                  "per_page": 100,
+              }
+          )
+          url = (
+              f"https://api.github.com/repos/{repo}"
+              f"/actions/workflows/ci.yml/runs?{query}"
+          )
+          request = urllib.request.Request(
+              url,
+              headers={
+                  "Accept": "application/vnd.github+json",
+                  "Authorization": f"Bearer {os.environ['GH_TOKEN']}",
+                  "X-GitHub-Api-Version": "2022-11-28",
+              },
+          )
+          try:
+              with urllib.request.urlopen(request, timeout=30) as response:
+                  data = json.load(response)
+          except Exception as exc:
+              raise SystemExit(f"Could not read CI runs for {sha}: {exc}")
+          matches = [
+              run
+              for run in data.get("workflow_runs", [])
+              if run.get("name") == "CI"
+              and run.get("event") == "push"
+              and run.get("head_branch") == "master"
+              and run.get("head_sha") == sha
+              and run.get("conclusion") == "success"
+          ]
+          if not matches:
+              raise SystemExit(
+                  f"No successful push-event CI run on master found for {sha}."
+              )
+          print(f"Verified CI run {matches[0].get('id')} for {sha}")
+          PY
+
+      - name: Install Node
+        uses: actions/setup-node@v7.2.0
+        with:
+          node-version: "24"
+
+      - name: Install locked client dependencies
+        run: npm ci
+        working-directory: demo
+
+      - name: Check
+        run: npm test
+        working-directory: demo
+
+      - name: Build
+        run: npm run build
+        working-directory: demo
+
+      - name: Package sealed demo artifact
+        id: package
+        env:
+          SHA: ${{ inputs.sha }}
+        run: |
+          set -euo pipefail
+          python3 ops/react-artifact.py pack \
+            --dist demo/dist \
+            --sha "$SHA" \
+            --output-dir "$RUNNER_TEMP/react-artifact" \
+            --node-version "$(node --version)" \
+            --npm-version "$(npm --version)" \
+            --github-output "$GITHUB_OUTPUT"
+
+      - name: Upload sealed demo artifact
+        uses: actions/upload-artifact@v4.6.2
+        with:
+          name: react-artifact-${{ inputs.sha }}
+          path: ${{ runner.temp }}/react-artifact/
+          if-no-files-found: error
+          retention-days: 7
+
+  verify:
+    name: Verify demo artifact provenance
+    needs: package
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      actions: read
+    steps:
+      - name: Check out exact packaged commit
+        uses: actions/checkout@v7.0.1
+        with:
+          ref: ${{ inputs.sha }}
+          persist-credentials: false
+
+      - name: Download sealed demo artifact
+        uses: actions/download-artifact@v4.3.0
+        with:
+          name: react-artifact-${{ inputs.sha }}
+          path: ${{ runner.temp }}/react-artifact
+
+      - name: Verify artifact integrity and provenance
+        run: |
+          set -euo pipefail
+          python3 ops/react-artifact.py verify \
+            --archive "$RUNNER_TEMP/react-artifact/react-artifact.tar.gz" \
+            --sha "${{ inputs.sha }}" \
+            --checksum "${{ needs.package.outputs.archive_sha256 }}" \
+            --bytes "${{ needs.package.outputs.archive_bytes }}"
+
+  deliver:
+    name: Deliver and publish the demo
+    needs: [package, verify]
+    runs-on: ubuntu-24.04
+    environment: react-production
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      actions: read
+    concurrency:
+      group: react-production
+      cancel-in-progress: false
+    steps:
+      - name: Check out exact released commit
+        uses: actions/checkout@v7.0.1
+        with:
+          ref: ${{ inputs.sha }}
+          persist-credentials: false
+
+      - name: Download sealed demo artifact
+        uses: actions/download-artifact@v4.3.0
+        with:
+          name: react-artifact-${{ inputs.sha }}
+          path: ${{ runner.temp }}/react-artifact
+
+      - name: Verify the downloaded artifact again
+        run: |
+          set -euo pipefail
+          python3 ops/react-artifact.py verify \
+            --archive "$RUNNER_TEMP/react-artifact/react-artifact.tar.gz" \
+            --sha "${{ inputs.sha }}" \
+            --checksum "${{ needs.package.outputs.archive_sha256 }}" \
+            --bytes "${{ needs.package.outputs.archive_bytes }}"
+
+      - name: Deliver and publish over the restricted channel
+        id: deliver
+        env:
+          DEPLOY_SSH_KEY: ${{ secrets.DEPLOY_SSH_KEY }}
+          DEPLOY_KNOWN_HOSTS: ${{ secrets.DEPLOY_KNOWN_HOSTS }}
+          DEPLOY_HOST: ${{ vars.DEPLOY_HOST }}
+          DEPLOY_USER: ${{ vars.DEPLOY_USER }}
+          DEPLOY_BASE_URL: ${{ vars.DEPLOY_BASE_URL }}
+        run: |
+          set -euo pipefail
+          SHA='${{ inputs.sha }}'
+          CHECKSUM='${{ needs.package.outputs.archive_sha256 }}'
+          BYTES='${{ needs.package.outputs.archive_bytes }}'
+          [[ "$SHA" =~ ^[0-9a-f]{40}$ ]] || { echo 'The requested SHA is malformed.' >&2; exit 1; }
+          [[ "$CHECKSUM" =~ ^[0-9a-f]{64}$ ]] || { echo 'The packaged checksum is malformed.' >&2; exit 1; }
+          [[ "$BYTES" =~ ^[1-9][0-9]{0,8}$ ]] || { echo 'The packaged byte size is malformed.' >&2; exit 1; }
+          [ -n "$DEPLOY_SSH_KEY" ] && [ -n "$DEPLOY_KNOWN_HOSTS" ] || { echo 'The react-production SSH secrets are missing.' >&2; exit 1; }
+          [ -n "$DEPLOY_HOST" ] && [ -n "$DEPLOY_USER" ] && [ -n "$DEPLOY_BASE_URL" ] || { echo 'The react-production host metadata is missing.' >&2; exit 1; }
+          [[ "$DEPLOY_HOST" =~ ^[A-Za-z0-9._:-]+$ ]] || { echo 'The deployment host variable is malformed.' >&2; exit 1; }
+          [[ "$DEPLOY_USER" =~ ^[a-z_][a-z0-9._-]*$ ]] || { echo 'The deployment user variable is malformed.' >&2; exit 1; }
+          [[ "$DEPLOY_BASE_URL" =~ ^https://[A-Za-z0-9._:-]+/?$ ]] || { echo 'The deployment base URL variable is malformed.' >&2; exit 1; }
+
+          archive="$RUNNER_TEMP/react-artifact/react-artifact.tar.gz"
+          test -s "$archive" || { echo 'The downloaded artifact is missing.' >&2; exit 1; }
+
+          umask 077
+          ssh_dir="$RUNNER_TEMP/react-delivery-ssh"
+          cleanup() { rm -rf "$ssh_dir"; }
+          trap cleanup EXIT
+          install -d -m 700 "$ssh_dir"
+          printf '%s\n' "$DEPLOY_SSH_KEY" > "$ssh_dir/id_ed25519"
+          printf '%s\n' "$DEPLOY_KNOWN_HOSTS" > "$ssh_dir/known_hosts"
+          chmod 600 "$ssh_dir/id_ed25519" "$ssh_dir/known_hosts"
+
+          ssh_common=(
+            -i "$ssh_dir/id_ed25519"
+            -o IdentitiesOnly=yes
+            -o BatchMode=yes
+            -o PasswordAuthentication=no
+            -o KbdInteractiveAuthentication=no
+            -o StrictHostKeyChecking=yes
+            -o UserKnownHostsFile="$ssh_dir/known_hosts"
+            -o GlobalKnownHostsFile=/dev/null
+            -o UpdateHostKeys=no
+            -o ConnectTimeout=15
+            -o ServerAliveInterval=15
+            -o ServerAliveCountMax=4
+          )
+
+          upload_started_utc="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+          upload_mono="$(python3 -c 'import time; print(time.monotonic_ns())')"
+          rc=0
+          timeout --signal=TERM --kill-after=20s 300 \
+            ssh "${ssh_common[@]}" "$DEPLOY_USER@$DEPLOY_HOST" "$SHA $CHECKSUM $BYTES" \
+            < "$archive" > "$RUNNER_TEMP/react-upload.log" 2>&1 || rc=$?
+          upload_finished_utc="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+          upload_seconds=$(( ($(python3 -c 'import time; print(time.monotonic_ns())') - upload_mono) / 1000000000 ))
+          if [ -s "$RUNNER_TEMP/react-upload.log" ]; then
+            tail -n 50 "$RUNNER_TEMP/react-upload.log" | cut -c1-500
+          fi
+          if [ "$rc" -ne 0 ]; then
+            echo "The staged upload failed with exit code $rc." >&2
+            exit "$rc"
+          fi
+
+          publish_started_utc="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+          publish_mono="$(python3 -c 'import time; print(time.monotonic_ns())')"
+          rc=0
+          timeout --signal=TERM --kill-after=20s 120 \
+            ssh "${ssh_common[@]}" "$DEPLOY_USER@$DEPLOY_HOST" "publish $SHA" \
+            > "$RUNNER_TEMP/react-publish.log" 2>&1 || rc=$?
+          publish_finished_utc="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+          publish_seconds=$(( ($(python3 -c 'import time; print(time.monotonic_ns())') - publish_mono) / 1000000000 ))
+          if [ -s "$RUNNER_TEMP/react-publish.log" ]; then
+            tail -n 50 "$RUNNER_TEMP/react-publish.log" | cut -c1-500
+          fi
+          if [ "$rc" -ne 0 ]; then
+            echo "The staged publication failed with exit code $rc." >&2
+            exit "$rc"
+          fi
+
+          {
+            echo "upload_started_utc=$upload_started_utc"
+            echo "upload_finished_utc=$upload_finished_utc"
+            echo "upload_seconds=$upload_seconds"
+            echo "publish_started_utc=$publish_started_utc"
+            echo "publish_finished_utc=$publish_finished_utc"
+            echo "publish_seconds=$publish_seconds"
+          } >> "$GITHUB_OUTPUT"
+
+      - name: Verify the published demo over HTTPS
+        id: verify
+        env:
+          DEPLOY_BASE_URL: ${{ vars.DEPLOY_BASE_URL }}
+        run: |
+          set -euo pipefail
+          [ -n "$DEPLOY_BASE_URL" ] || { echo 'The deployment base URL variable is missing.' >&2; exit 1; }
+          verify_started_utc="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+          rc=0
+          timeout --signal=TERM --kill-after=10s 120 \
+            python3 ops/react-release-verify.py \
+              --base-url "$DEPLOY_BASE_URL" \
+              --sha '${{ inputs.sha }}' \
+            > "$RUNNER_TEMP/react-verify.json" || rc=$?
+          verify_finished_utc="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+          cat "$RUNNER_TEMP/react-verify.json"
+          {
+            echo "verify_started_utc=$verify_started_utc"
+            echo "verify_finished_utc=$verify_finished_utc"
+            echo "exit_code=$rc"
+          } >> "$GITHUB_OUTPUT"
+          if [ "$rc" -ne 0 ]; then
+            echo 'The published demo did not pass the post-switch HTTPS verification.' >&2
+            exit "$rc"
+          fi
+
+      - name: Report release
+        if: always()
+        env:
+          SHA: ${{ inputs.sha }}
+          PACKAGE_RESULT: ${{ needs.package.result }}
+          VERIFY_JOB_RESULT: ${{ needs.verify.result }}
+          DELIVER_OUTCOME: ${{ steps.deliver.outcome }}
+          UPLOAD_STARTED_UTC: ${{ steps.deliver.outputs.upload_started_utc }}
+          UPLOAD_FINISHED_UTC: ${{ steps.deliver.outputs.upload_finished_utc }}
+          UPLOAD_SECONDS: ${{ steps.deliver.outputs.upload_seconds }}
+          PUBLISH_STARTED_UTC: ${{ steps.deliver.outputs.publish_started_utc }}
+          PUBLISH_FINISHED_UTC: ${{ steps.deliver.outputs.publish_finished_utc }}
+          PUBLISH_SECONDS: ${{ steps.deliver.outputs.publish_seconds }}
+          VERIFY_OUTCOME: ${{ steps.verify.outcome }}
+          VERIFY_EXIT_CODE: ${{ steps.verify.outputs.exit_code }}
+          VERIFY_STARTED_UTC: ${{ steps.verify.outputs.verify_started_utc }}
+          VERIFY_FINISHED_UTC: ${{ steps.verify.outputs.verify_finished_utc }}
+          VERIFY_JSON: ${{ runner.temp }}/react-verify.json
+        run: |
+          python3 - <<'PY'
+          import json
+          import os
+          from pathlib import Path
+
+          def env(name):
+              return os.environ.get(name, "").strip()
+
+          sha = env("SHA")
+          record = {}
+          verify_path = Path(env("VERIFY_JSON"))
+          if verify_path.is_file():
+              try:
+                  record = json.loads(verify_path.read_text(encoding="utf-8"))
+              except (OSError, json.JSONDecodeError):
+                  record = {}
+          served_sha = str(record.get("served_sha") or "")
+
+          lines = ["## React demo release", ""]
+          lines.append(f"- Requested SHA: `{sha}`")
+          lines.append(f"- Served SHA: `{served_sha or 'unavailable'}`")
+          lines.append(f"- Package job: {env('PACKAGE_RESULT') or 'unknown'}")
+          lines.append(f"- Verify artifact job: {env('VERIFY_JOB_RESULT') or 'unknown'}")
+          if env("UPLOAD_STARTED_UTC"):
+              suffix = f" ({env('UPLOAD_SECONDS')} s)" if env("UPLOAD_SECONDS") else ""
+              lines.append(
+                  f"- Staged upload: {env('UPLOAD_STARTED_UTC')} -> "
+                  f"{env('UPLOAD_FINISHED_UTC')}{suffix}"
+              )
+          else:
+              lines.append("- Staged upload: not completed")
+          if env("PUBLISH_STARTED_UTC"):
+              suffix = f" ({env('PUBLISH_SECONDS')} s)" if env("PUBLISH_SECONDS") else ""
+              lines.append(
+                  f"- Staged publication: {env('PUBLISH_STARTED_UTC')} -> "
+                  f"{env('PUBLISH_FINISHED_UTC')}{suffix}"
+              )
+          else:
+              lines.append("- Staged publication: not completed")
+          if env("VERIFY_STARTED_UTC"):
+              lines.append(
+                  f"- HTTPS verification: {env('VERIFY_STARTED_UTC')} -> "
+                  f"{env('VERIFY_FINISHED_UTC')}"
+              )
+          else:
+              lines.append("- HTTPS verification: not started")
+
+          verify_outcome = env("VERIFY_OUTCOME")
+          exit_code = env("VERIFY_EXIT_CODE")
+          succeeded = (
+              env("PACKAGE_RESULT") == "success"
+              and env("VERIFY_JOB_RESULT") == "success"
+              and env("DELIVER_OUTCOME") == "success"
+              and verify_outcome == "success"
+              and exit_code == "0"
+              and served_sha == sha
+          )
+          if succeeded:
+              lines.append(
+                  f"- Verified checks: login page, manifest identity, "
+                  f"{record.get('assets_ok', 0)} referenced assets, gateway rejection"
+              )
+              lines.append("- Result: success")
+          else:
+              if not env("DELIVER_OUTCOME"):
+                  reason = "delivery did not start"
+              elif env("DELIVER_OUTCOME") != "success":
+                  reason = "delivery failed before publication"
+              elif not env("VERIFY_STARTED_UTC"):
+                  reason = "publication completed; verification did not start"
+              elif verify_outcome != "success" or exit_code != "0":
+                  reason = f"HTTPS verification failed (exit {exit_code or 'unknown'})"
+              else:
+                  reason = "verification result did not match the requested identity"
+              lines.append(f"- Result: failed ({reason})")
+              lines.append(
+                  "- Recovery: `ops/publish-demo.sh --rollback <full-git-sha>` on the "
+                  "host restores a previously published version; the API service and "
+                  "the database are never touched."
+              )
+          summary_path = os.environ.get("GITHUB_STEP_SUMMARY")
+          if summary_path:
+              with open(summary_path, "a", encoding="utf-8") as stream:
+                  stream.write("\n".join(lines) + "\n")
+          print("\n".join(lines))
+          PY

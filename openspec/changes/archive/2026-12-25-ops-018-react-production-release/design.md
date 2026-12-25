@@ -20,22 +20,24 @@ and records operator activation and real-release evidence. The API pipeline
   secrets enter GitHub and the API deploy key remains unchanged.
 - Post-switch HTTPS checks catch a wrong/missing demo version, broken asset or open
   gateway; failures are reported visibly without success claims.
-- Operator documentation and real-release/rollback evidence close the manual path before
-  `ops-019` builds selective automation on it.
+- Operator documentation closes the wired manual path; the live activation and the
+  authorized real-release/rollback evidence follow in `ops-020` before `ops-019`
+  builds selective automation on the verified path.
 
 **Non-Goals:**
 
 - Rebuilding packaging/upload/staging/publication mechanics delivered by `ops-017`.
+- The live host activation (channel updates, demo hosting per runbook §7a), creating
+  the `react-production` Environment in repository settings, and the authorized
+  real release with rollback evidence — all moved to `ops-020-react-demo-live-release`
+  by the scope decision of 2026-12-25.
 - Automatic `master` push selection or selective API release (`ops-019`).
 - Automatic rollback of a published demo (manual `--rollback <sha>` remains the recovery
   path); automatic reversal of database migrations.
-- Host account/key provisioning, tester management or initial Nginx configuration as
-  automation, though operator setup instructions are documented and executed for the
-  real release evidence.
 
 ## Decisions
 
-1. **Extend `demo-release.yml` with a single Environment-scoped delivery job.** The
+1. **Extend `react-release.yml` with a single Environment-scoped delivery job.** The
    existing `package` and `verify` jobs remain secret-free. A `deliver` job with
    `needs: [package, verify]`, `environment: react-production`, read-only permissions and
    a bounded timeout downloads the verified artifact, writes the Environment key and
@@ -88,19 +90,22 @@ and records operator activation and real-release evidence. The API pipeline
   staging entries while retaining immutable versions and the previous version for open
   browser sessions.
 - [Demo hosting activation is separate operator work] — the audit records the current
-  unactivated state; the evidence run includes the activation steps before verification.
+  unactivated state; the activation and evidence steps belong to
+  `ops-020-react-demo-live-release`.
 
 ## Migration Plan
 
-Install the updated root-owned trigger, artifact helper and publish-demo copy on the VPS,
-add the `/demo/manifest.json` Nginx location and reload, create the `react-production`
-GitHub Environment with the dedicated key/known_hosts/host/user/base URL, activate demo
-hosting per runbook §7a, then run one authorized `workflow_dispatch` release for a tested
-`master` SHA and exercise the documented rollback to a previous published version while
-confirming API container, database revision and API deployment state are unchanged.
+This change ships code, contract/disposable tests and the operator runbook
+(`docs/ci-cd/react-demo-release.md`). The operator execution of that runbook —
+installing the updated root-owned trigger, renamed helper and publish-demo copy on the
+VPS, creating the `react-production` GitHub Environment with the dedicated
+key/known_hosts/host/user/base URL, activating demo hosting per runbook §7a, running the
+one authorized `workflow_dispatch` release for a tested `master` SHA, exercising the
+documented rollback and confirming the API container, database revision and API
+deployment state are unchanged — is `ops-020-react-demo-live-release`.
 
 ## Open Questions
 
 - Whether the real rollback evidence uses a previous real release or a second authorized
-  test version — decided by the operator when running the acceptance evidence; both
-  exercise the same `--rollback <sha>` path.
+  test version — decided by the operator in `ops-020`; both exercise the same
+  `--rollback <sha>` path.

@@ -1,4 +1,4 @@
-"""Checks for the sealed demo artifact packer and verifier."""
+"""Checks for the sealed React artifact packer and verifier."""
 
 import gzip
 import hashlib
@@ -12,7 +12,7 @@ from pathlib import Path
 import pytest
 
 ROOT = Path(__file__).resolve().parents[1]
-SCRIPT = ROOT / "ops" / "demo-artifact.py"
+SCRIPT = ROOT / "ops" / "react-artifact.py"
 SHA = "a" * 40
 OTHER_SHA = "b" * 40
 
@@ -140,11 +140,11 @@ def test_pack_creates_sealed_archive_manifest_checksum_and_workflow_outputs(tmp_
     output, _, outputs, result = _pack(tmp_path)
 
     assert result.returncode == 0, result.stderr
-    archive = output / "demo-artifact.tar.gz"
-    sidecar = output / "demo-artifact.tar.gz.sha256"
+    archive = output / "react-artifact.tar.gz"
+    sidecar = output / "react-artifact.tar.gz.sha256"
     assert archive.is_file()
     digest = _digest(archive)
-    assert sidecar.read_text(encoding="utf-8") == f"{digest}  demo-artifact.tar.gz\n"
+    assert sidecar.read_text(encoding="utf-8") == f"{digest}  react-artifact.tar.gz\n"
     assert outputs["archive"] == str(archive)
     assert outputs["sha256"] == digest
     assert outputs["bytes"] == str(archive.stat().st_size)
@@ -175,7 +175,7 @@ def test_pack_is_deterministic_for_identical_inputs(tmp_path):
 
     assert first_result.returncode == 0, first_result.stderr
     assert second_result.returncode == 0, second_result.stderr
-    assert _digest(first / "demo-artifact.tar.gz") == _digest(second / "demo-artifact.tar.gz")
+    assert _digest(first / "react-artifact.tar.gz") == _digest(second / "react-artifact.tar.gz")
 
 
 def test_pack_refuses_a_missing_dist_or_bad_source_sha(tmp_path):
@@ -208,7 +208,7 @@ def test_pack_refuses_a_missing_dist_or_bad_source_sha(tmp_path):
 def test_verify_refuses_checksum_size_manifest_and_sha_tampering(tmp_path):
     output, _, outputs, result = _pack(tmp_path)
     assert result.returncode == 0, result.stderr
-    archive = output / "demo-artifact.tar.gz"
+    archive = output / "react-artifact.tar.gz"
     original_checksum = outputs["sha256"]
 
     wrong_checksum = _verify(archive, checksum="0" * 64)
@@ -318,7 +318,7 @@ def test_verify_requires_a_checksum_argument(tmp_path):
     missing = _run(
         "verify",
         "--archive",
-        str(output / "demo-artifact.tar.gz"),
+        str(output / "react-artifact.tar.gz"),
         "--sha",
         SHA,
     )
@@ -361,7 +361,7 @@ def _run_stage(
 def test_stage_extracts_the_verified_archive_into_the_staging_tree(tmp_path):
     output, _, _, result = _pack(tmp_path)
     assert result.returncode == 0, result.stderr
-    archive = output / "demo-artifact.tar.gz"
+    archive = output / "react-artifact.tar.gz"
     store = tmp_path / "store"
 
     staged = _run_stage(store, archive)
@@ -382,7 +382,7 @@ def test_stage_extracts_the_verified_archive_into_the_staging_tree(tmp_path):
 def test_stage_rejects_mismatches_and_malformed_content_without_staging(tmp_path):
     output, _, outputs, result = _pack(tmp_path)
     assert result.returncode == 0, result.stderr
-    archive = output / "demo-artifact.tar.gz"
+    archive = output / "react-artifact.tar.gz"
     store = tmp_path / "store"
 
     bad_data = b"not an archive"
