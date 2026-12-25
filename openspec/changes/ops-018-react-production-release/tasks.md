@@ -88,6 +88,18 @@ Fill in exact commands, UTC times and redacted results while implementing.
   the report heredoc compiles. Missing-previous-version rollback behavior
   stays covered by the existing
   `tests/test_demo_hosting.py::test_rollback_rejects_bad_arguments_and_unknown_versions`.
+- 2026-12-25 (2.1, documentation part): `docs/ci-cd/react-demo-release.md` written —
+  operator prerequisites (updating the root-owned trigger, the renamed artifact
+  helper and the new root-owned publisher copy; the public
+  `/demo/manifest.json` site update), the `react-production` Environment
+  table (`DEPLOY_SSH_KEY`/`DEPLOY_KNOWN_HOSTS` secrets, host/user/base-URL
+  variables, no application secrets), the one-button release procedure,
+  verification/rollback commands, staging cleanup and the
+  previous-version retention rule. `docs/ci-cd/deployment.md` §7a and the
+  §10 operating table now point to it (the local build-and-copy path is
+  marked as the emergency route). Contract needles added to
+  `tests/test_demo_hosting.py`. The "commands run as written" verification
+  and the checkbox close with the task 1.4 release evidence.
 
 ## Workflow follow-up
 

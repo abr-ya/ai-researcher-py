@@ -309,6 +309,12 @@ site file stays byte-identical to the tracked one; the snippet exists only on th
 
 ### Building, publishing and rolling back the demo page
 
+The primary release route is the manual GitHub workflow: pick a green `master`
+commit, run **React release** once, and the run builds, delivers, publishes,
+verifies and reports — see `docs/ci-cd/react-demo-release.md`. The local
+build-and-copy procedure below is the emergency manual route for when GitHub
+Actions is unavailable.
+
 Neither the API image nor the Compose files contain the demo client. `demo/dist/` is built
 from the committed `demo/package-lock.json` and published to versioned directories outside the
 checkout:
@@ -348,7 +354,8 @@ ops/publish-demo.sh --rollback <full-40-character-git-sha>
    automatic release); the release applies `alembic upgrade head` before the switch.
 2. Install the host-only key snippet, then copy the tracked Nginx site file and reload.
 3. Install `DEMO_SESSION_SECRET` in `.env` and recreate the API container.
-4. Build and publish a demo page version (`ops/publish-demo.sh`).
+4. Build and publish a demo page version (the **React release** workflow, or
+   `ops/publish-demo.sh` in the emergency route).
 5. Provision testers only after the migration is applied: `ops/demo-testers.sh add <username>`
    (see §10, Demo testers).
 
@@ -938,8 +945,8 @@ application needs no change either way.
 | Renewal timer | `systemctl list-timers \| grep certbot` |
 | Public health | `curl -s https://31.187.73.201.sslip.io/health/ready` |
 | Demo login page | `https://31.187.73.201.sslip.io/demo/login/` |
-| Publish demo UI version | build `demo/dist` (§7a), then `ops/publish-demo.sh` |
-| Roll back demo UI | `ops/publish-demo.sh --rollback <full-git-sha>` |
+| Publish demo UI version | one-button release: Actions → **React release** (`docs/ci-cd/react-demo-release.md`); emergency route: build `demo/dist` (§7a), then `ops/publish-demo.sh` |
+| Roll back demo UI | `ops/publish-demo.sh --rollback <full-git-sha>` (`docs/ci-cd/react-demo-release.md` §4) |
 | Release smoke test | `sudo env BASE=https://31.187.73.201.sslip.io ops/smoke-test.sh --full` |
 
 Run `sudo certbot renew --dry-run` once a month. Nothing alerts on an expiring certificate at

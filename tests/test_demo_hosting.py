@@ -22,6 +22,7 @@ NGINX_CONF = ROOT / "ops" / "nginx" / "ai-researcher.conf"
 NGINX_CHECK = ROOT / "ops" / "tests" / "nginx-demo-check.sh"
 PUBLISH = ROOT / "ops" / "publish-demo.sh"
 DEPLOYMENT = ROOT / "docs" / "ci-cd" / "deployment.md"
+REACT_RELEASE_DOC = ROOT / "docs" / "ci-cd" / "react-demo-release.md"
 README = ROOT / "README.md"
 SHA = re.compile(r"^[0-9a-f]{40}$")
 MANIFEST_TIME = re.compile(r"^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$")
@@ -502,12 +503,40 @@ def test_the_runbook_documents_the_hosting_and_tester_procedure():
         "alembic upgrade head",
         "302 /demo/login/",
         "proxy_read_timeout 30s",
+        "docs/ci-cd/react-demo-release.md",
     ):
         assert needle in text, needle
     assert "/opt/ai-researcher-demo/versions/<sha>/" in text
     assert "manifest.json" in text
     assert "Never run `sudo nginx -T`" in text
     assert "demo_access_key" not in text
+
+
+def test_the_react_demo_release_runbook_documents_the_manual_release():
+    text = REACT_RELEASE_DOC.read_text(encoding="utf-8")
+    for needle in (
+        "## 1. Operator prerequisites",
+        "## 2. The `react-production` GitHub Environment",
+        "## 3. Running a release",
+        "## 4. Verification and rollback",
+        "## 5. Staging cleanup and retention",
+        "install -o root -g root -m 0755 ops/react-production-trigger.sh",
+        "/usr/local/lib/ai-researcher-react-artifact.py",
+        "sudo rm -f /usr/local/lib/ai-researcher-demo-artifact.py",
+        "install -o root -g root -m 0755 ops/publish-demo.sh",
+        "/usr/local/sbin/ai-researcher-publish-demo",
+        "DEPLOY_SSH_KEY",
+        "DEPLOY_KNOWN_HOSTS",
+        "DEPLOY_HOST",
+        "DEPLOY_USER",
+        "DEPLOY_BASE_URL",
+        "github-react-production",
+        "ops/publish-demo.sh --rollback <full-40-character-git-sha>",
+        "/opt/ai-researcher-demo/.staging",
+        "at least the one before it",
+        "deployment.md` §7a",
+    ):
+        assert needle in text, needle
 
 
 def test_the_readme_documents_the_local_demo_client_checks_and_routes():
