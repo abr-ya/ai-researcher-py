@@ -118,6 +118,55 @@ def test_deliver_job_uploads_and_publishes_the_exact_verified_identity():
         assert f"{output}=" in run
 
 
+def test_deliver_job_verifies_the_published_demo_over_https():
+    steps = _steps(DELIVER)
+
+    verify = steps["Verify the published demo over HTTPS"]
+    assert verify["id"] == "verify"
+    run = verify["run"]
+    assert "ops/react-release-verify.py" in run
+    assert '--base-url "$DEPLOY_BASE_URL"' in run
+    assert "--sha '${{ inputs.sha }}'" in run
+    # Bounded in time, with the result kept for the report.
+    assert "timeout --signal=TERM --kill-after=10s 120" in run
+    assert "> \"$RUNNER_TEMP/react-verify.json\"" in run
+    assert "The published demo did not pass the post-switch HTTPS verification." in run
+
+
+def test_deliver_job_reports_every_run_without_ever_claiming_false_success():
+    steps = _steps(DELIVER)
+
+    report = steps["Report release"]
+    assert report["if"] == "always()"
+    report_yaml = yaml.safe_dump(report)
+    assert "secrets." not in report_yaml
+
+    body = report["run"].split("<<'PY'\n", 1)[1].split("\nPY", 1)[0]
+    compile(body, "report", "exec")
+
+    for needle in (
+        "Requested SHA",
+        "Served SHA",
+        "Staged upload",
+        "Staged publication",
+        "HTTPS verification",
+        "Result: success",
+        "Result: failed",
+        "--rollback",
+        "the API service and",
+    ):
+        assert needle in body, needle
+
+    # Success is claimed only when every stage succeeded and the served
+    # identity equals the requested one.
+    assert 'served_sha == sha' in body
+    assert "verification result did not match the requested identity" in body
+    # A failure names its last completed stage, never a false success.
+    assert "delivery failed before publication" in body
+    assert "verification did not start" in body
+    assert "HTTPS verification failed" in body
+
+
 def test_package_job_verifies_master_ci_and_builds_from_the_exact_sha():
     steps = _steps(PACKAGE)
     checkout = steps["Check out exact requested commit"]

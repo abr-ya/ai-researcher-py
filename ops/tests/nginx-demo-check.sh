@@ -47,6 +47,8 @@ not_contains() { # description needle haystack
 mkdir -p "$WORK/live/versions/testsha/assets" "$WORK/certs" "$WORK/snippet"
 printf '<!doctype html><title>demo-login</title>\n' > "$WORK/live/versions/testsha/index.html"
 printf 'console.log("demo-asset");\n' > "$WORK/live/versions/testsha/assets/app.js"
+printf '{"source_sha": "testsha", "published_at": "2026-12-25T00:00:00Z"}\n' \
+  > "$WORK/live/versions/testsha/manifest.json"
 ln -s versions/testsha "$WORK/live/current"
 printf 'proxy_set_header X-API-Key "%s";\n' "$FAKE_KEY" \
   > "$WORK/snippet/ai-researcher-demo-key.conf"
@@ -147,6 +149,11 @@ check "protected index.html with a cookie is served" 200 "$status"
 
 status=$(request GET /demo/unknown)
 check "unknown /demo/ paths are refused" 404 "$status"
+
+status=$(request GET /demo/manifest.json)
+check "the published manifest is public" 200 "$status"
+contains "the manifest names the current version" "testsha" "$(cat "$WORK/body")"
+contains "the manifest is never cached" "no-store" "$(header_value cache-control)"
 
 status=$(request GET /api/demo/v1/session \
   -H "X-API-Key: $CLIENT_KEY" -H "Cookie: demo_session=tester-token")

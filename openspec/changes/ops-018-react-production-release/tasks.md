@@ -15,7 +15,7 @@ publication. Implementation starts after `ops-017` is archived.
   `react-production` GitHub Environment, exact SHA/checksum/byte-size upload, the narrow
   publish operation, strict host-key checking, cleanup of temporary key files and
   required host/user/base URL metadata, without exposing repository application secrets
-- [ ] 1.3 Add bounded post-switch HTTPS verification (login page reachable, served
+- [x] 1.3 Add bounded post-switch HTTPS verification (login page reachable, served
   `/demo/manifest.json` source SHA equals requested SHA, referenced assets resolve,
   unauthorized `/api/demo/` gateway rejected) and an `always()` summary with requested
   and served SHA, completed stages/timings and final outcome; verify success, failure and
@@ -67,6 +67,27 @@ Fill in exact commands, UTC times and redacted results while implementing.
   application secret appears anywhere. Verified locally: YAML parses, every
   run step passes `bash -n`, `uv run ruff check .` clean. Live-run evidence is
   task 1.4.
+- 2026-12-25 (1.3): post-switch verification added. The tracked Nginx site
+  gained a public `location = /demo/manifest.json` (`Cache-Control: no-store`,
+  no cookie gate); `ops/tests/nginx-demo-check.sh` now serves a fake manifest
+  and checks it is public, names the current version and is never cached.
+  `ops/react-release-verify.py` performs the four bounded checks (login page,
+  served manifest source SHA, referenced assets, unauthorized `/api/demo/v1/session`
+  rejection with the demo session error) with per-request deadlines, response
+  size limits, no proxy and one JSON result. The `deliver` job gained
+  `Verify the published demo over HTTPS` (script run under
+  `timeout --signal=TERM --kill-after=10s 120`) and `Report release`
+  (`always()`, no secrets) reporting requested/served SHA, completed stages
+  with UTC times/durations and a final outcome that never claims success
+  without a matching served identity. Behavioral checks ran against a loopback
+  stub server: success, wrong served SHA, missing manifest (404), cacheable
+  manifest, gateway answering 200 or the API-key error, broken asset, asset
+  limit, unreachable login page, invalid arguments — all pass/fail as
+  specified; a real `HTTPError`-on-4xx handling bug was found and fixed during
+  these checks. `uv run ruff check .` clean; workflow steps pass `bash -n`;
+  the report heredoc compiles. Missing-previous-version rollback behavior
+  stays covered by the existing
+  `tests/test_demo_hosting.py::test_rollback_rejects_bad_arguments_and_unknown_versions`.
 
 ## Workflow follow-up
 

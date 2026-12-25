@@ -288,3 +288,135 @@ jobs:
             echo "publish_finished_utc=$publish_finished_utc"
             echo "publish_seconds=$publish_seconds"
           } >> "$GITHUB_OUTPUT"
+
+      - name: Verify the published demo over HTTPS
+        id: verify
+        env:
+          DEPLOY_BASE_URL: ${{ vars.DEPLOY_BASE_URL }}
+        run: |
+          set -euo pipefail
+          [ -n "$DEPLOY_BASE_URL" ] || { echo 'The deployment base URL variable is missing.' >&2; exit 1; }
+          verify_started_utc="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+          rc=0
+          timeout --signal=TERM --kill-after=10s 120 \
+            python3 ops/react-release-verify.py \
+              --base-url "$DEPLOY_BASE_URL" \
+              --sha '${{ inputs.sha }}' \
+            > "$RUNNER_TEMP/react-verify.json" || rc=$?
+          verify_finished_utc="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+          cat "$RUNNER_TEMP/react-verify.json"
+          {
+            echo "verify_started_utc=$verify_started_utc"
+            echo "verify_finished_utc=$verify_finished_utc"
+            echo "exit_code=$rc"
+          } >> "$GITHUB_OUTPUT"
+          if [ "$rc" -ne 0 ]; then
+            echo 'The published demo did not pass the post-switch HTTPS verification.' >&2
+            exit "$rc"
+          fi
+
+      - name: Report release
+        if: always()
+        env:
+          SHA: ${{ inputs.sha }}
+          PACKAGE_RESULT: ${{ needs.package.result }}
+          VERIFY_JOB_RESULT: ${{ needs.verify.result }}
+          DELIVER_OUTCOME: ${{ steps.deliver.outcome }}
+          UPLOAD_STARTED_UTC: ${{ steps.deliver.outputs.upload_started_utc }}
+          UPLOAD_FINISHED_UTC: ${{ steps.deliver.outputs.upload_finished_utc }}
+          UPLOAD_SECONDS: ${{ steps.deliver.outputs.upload_seconds }}
+          PUBLISH_STARTED_UTC: ${{ steps.deliver.outputs.publish_started_utc }}
+          PUBLISH_FINISHED_UTC: ${{ steps.deliver.outputs.publish_finished_utc }}
+          PUBLISH_SECONDS: ${{ steps.deliver.outputs.publish_seconds }}
+          VERIFY_OUTCOME: ${{ steps.verify.outcome }}
+          VERIFY_EXIT_CODE: ${{ steps.verify.outputs.exit_code }}
+          VERIFY_STARTED_UTC: ${{ steps.verify.outputs.verify_started_utc }}
+          VERIFY_FINISHED_UTC: ${{ steps.verify.outputs.verify_finished_utc }}
+          VERIFY_JSON: ${{ runner.temp }}/react-verify.json
+        run: |
+          python3 - <<'PY'
+          import json
+          import os
+          from pathlib import Path
+
+          def env(name):
+              return os.environ.get(name, "").strip()
+
+          sha = env("SHA")
+          record = {}
+          verify_path = Path(env("VERIFY_JSON"))
+          if verify_path.is_file():
+              try:
+                  record = json.loads(verify_path.read_text(encoding="utf-8"))
+              except (OSError, json.JSONDecodeError):
+                  record = {}
+          served_sha = str(record.get("served_sha") or "")
+
+          lines = ["## React demo release", ""]
+          lines.append(f"- Requested SHA: `{sha}`")
+          lines.append(f"- Served SHA: `{served_sha or 'unavailable'}`")
+          lines.append(f"- Package job: {env('PACKAGE_RESULT') or 'unknown'}")
+          lines.append(f"- Verify artifact job: {env('VERIFY_JOB_RESULT') or 'unknown'}")
+          if env("UPLOAD_STARTED_UTC"):
+              suffix = f" ({env('UPLOAD_SECONDS')} s)" if env("UPLOAD_SECONDS") else ""
+              lines.append(
+                  f"- Staged upload: {env('UPLOAD_STARTED_UTC')} -> "
+                  f"{env('UPLOAD_FINISHED_UTC')}{suffix}"
+              )
+          else:
+              lines.append("- Staged upload: not completed")
+          if env("PUBLISH_STARTED_UTC"):
+              suffix = f" ({env('PUBLISH_SECONDS')} s)" if env("PUBLISH_SECONDS") else ""
+              lines.append(
+                  f"- Staged publication: {env('PUBLISH_STARTED_UTC')} -> "
+                  f"{env('PUBLISH_FINISHED_UTC')}{suffix}"
+              )
+          else:
+              lines.append("- Staged publication: not completed")
+          if env("VERIFY_STARTED_UTC"):
+              lines.append(
+                  f"- HTTPS verification: {env('VERIFY_STARTED_UTC')} -> "
+                  f"{env('VERIFY_FINISHED_UTC')}"
+              )
+          else:
+              lines.append("- HTTPS verification: not started")
+
+          verify_outcome = env("VERIFY_OUTCOME")
+          exit_code = env("VERIFY_EXIT_CODE")
+          succeeded = (
+              env("PACKAGE_RESULT") == "success"
+              and env("VERIFY_JOB_RESULT") == "success"
+              and env("DELIVER_OUTCOME") == "success"
+              and verify_outcome == "success"
+              and exit_code == "0"
+              and served_sha == sha
+          )
+          if succeeded:
+              lines.append(
+                  f"- Verified checks: login page, manifest identity, "
+                  f"{record.get('assets_ok', 0)} referenced assets, gateway rejection"
+              )
+              lines.append("- Result: success")
+          else:
+              if not env("DELIVER_OUTCOME"):
+                  reason = "delivery did not start"
+              elif env("DELIVER_OUTCOME") != "success":
+                  reason = "delivery failed before publication"
+              elif not env("VERIFY_STARTED_UTC"):
+                  reason = "publication completed; verification did not start"
+              elif verify_outcome != "success" or exit_code != "0":
+                  reason = f"HTTPS verification failed (exit {exit_code or 'unknown'})"
+              else:
+                  reason = "verification result did not match the requested identity"
+              lines.append(f"- Result: failed ({reason})")
+              lines.append(
+                  "- Recovery: `ops/publish-demo.sh --rollback <full-git-sha>` on the "
+                  "host restores a previously published version; the API service and "
+                  "the database are never touched."
+              )
+          summary_path = os.environ.get("GITHUB_STEP_SUMMARY")
+          if summary_path:
+              with open(summary_path, "a", encoding="utf-8") as stream:
+                  stream.write("\n".join(lines) + "\n")
+          print("\n".join(lines))
+          PY

@@ -135,6 +135,7 @@ def test_the_nginx_site_has_public_login_assets_and_a_cookie_gate():
     assert "return 302 /demo/login/;" in config
     assert "location = /demo/ {" in config
     assert "location = /demo/index.html {" in config
+    assert "location = /demo/manifest.json {" in config
     assert "location /demo/ {\n        return 404;\n    }" in config
 
     for header in (
@@ -153,6 +154,16 @@ def test_the_nginx_site_has_public_login_assets_and_a_cookie_gate():
     assets_start = config.index("location ^~ /demo/assets/ {")
     assets_block = config[assets_start : config.index("\n    }", assets_start)]
     assert "if ($cookie_demo_session" not in assets_block
+
+    # The served manifest is the public version identity of a release
+    # verification: no cookie gate, never cached, straight from the current
+    # version directory.
+    manifest_start = config.index("location = /demo/manifest.json {")
+    manifest_block = config[manifest_start : config.index("\n    }", manifest_start)]
+    assert "if ($cookie_demo_session" not in manifest_block
+    assert "root /opt/ai-researcher-demo/current;" in manifest_block
+    assert "try_files /manifest.json =404;" in manifest_block
+    assert 'add_header Cache-Control "no-store" always;' in manifest_block
 
 
 def test_the_demo_gateway_is_allowlisted_and_injects_the_host_only_key():
