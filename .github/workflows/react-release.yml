@@ -164,3 +164,127 @@ jobs:
             --sha "${{ inputs.sha }}" \
             --checksum "${{ needs.package.outputs.archive_sha256 }}" \
             --bytes "${{ needs.package.outputs.archive_bytes }}"
+
+  deliver:
+    name: Deliver and publish the demo
+    needs: [package, verify]
+    runs-on: ubuntu-24.04
+    environment: react-production
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      actions: read
+    concurrency:
+      group: react-production
+      cancel-in-progress: false
+    steps:
+      - name: Check out exact released commit
+        uses: actions/checkout@v7.0.1
+        with:
+          ref: ${{ inputs.sha }}
+          persist-credentials: false
+
+      - name: Download sealed demo artifact
+        uses: actions/download-artifact@v4.3.0
+        with:
+          name: react-artifact-${{ inputs.sha }}
+          path: ${{ runner.temp }}/react-artifact
+
+      - name: Verify the downloaded artifact again
+        run: |
+          set -euo pipefail
+          python3 ops/react-artifact.py verify \
+            --archive "$RUNNER_TEMP/react-artifact/react-artifact.tar.gz" \
+            --sha "${{ inputs.sha }}" \
+            --checksum "${{ needs.package.outputs.archive_sha256 }}" \
+            --bytes "${{ needs.package.outputs.archive_bytes }}"
+
+      - name: Deliver and publish over the restricted channel
+        id: deliver
+        env:
+          DEPLOY_SSH_KEY: ${{ secrets.DEPLOY_SSH_KEY }}
+          DEPLOY_KNOWN_HOSTS: ${{ secrets.DEPLOY_KNOWN_HOSTS }}
+          DEPLOY_HOST: ${{ vars.DEPLOY_HOST }}
+          DEPLOY_USER: ${{ vars.DEPLOY_USER }}
+          DEPLOY_BASE_URL: ${{ vars.DEPLOY_BASE_URL }}
+        run: |
+          set -euo pipefail
+          SHA='${{ inputs.sha }}'
+          CHECKSUM='${{ needs.package.outputs.archive_sha256 }}'
+          BYTES='${{ needs.package.outputs.archive_bytes }}'
+          [[ "$SHA" =~ ^[0-9a-f]{40}$ ]] || { echo 'The requested SHA is malformed.' >&2; exit 1; }
+          [[ "$CHECKSUM" =~ ^[0-9a-f]{64}$ ]] || { echo 'The packaged checksum is malformed.' >&2; exit 1; }
+          [[ "$BYTES" =~ ^[1-9][0-9]{0,8}$ ]] || { echo 'The packaged byte size is malformed.' >&2; exit 1; }
+          [ -n "$DEPLOY_SSH_KEY" ] && [ -n "$DEPLOY_KNOWN_HOSTS" ] || { echo 'The react-production SSH secrets are missing.' >&2; exit 1; }
+          [ -n "$DEPLOY_HOST" ] && [ -n "$DEPLOY_USER" ] && [ -n "$DEPLOY_BASE_URL" ] || { echo 'The react-production host metadata is missing.' >&2; exit 1; }
+          [[ "$DEPLOY_HOST" =~ ^[A-Za-z0-9._:-]+$ ]] || { echo 'The deployment host variable is malformed.' >&2; exit 1; }
+          [[ "$DEPLOY_USER" =~ ^[a-z_][a-z0-9._-]*$ ]] || { echo 'The deployment user variable is malformed.' >&2; exit 1; }
+          [[ "$DEPLOY_BASE_URL" =~ ^https://[A-Za-z0-9._:-]+/?$ ]] || { echo 'The deployment base URL variable is malformed.' >&2; exit 1; }
+
+          archive="$RUNNER_TEMP/react-artifact/react-artifact.tar.gz"
+          test -s "$archive" || { echo 'The downloaded artifact is missing.' >&2; exit 1; }
+
+          umask 077
+          ssh_dir="$RUNNER_TEMP/react-delivery-ssh"
+          cleanup() { rm -rf "$ssh_dir"; }
+          trap cleanup EXIT
+          install -d -m 700 "$ssh_dir"
+          printf '%s\n' "$DEPLOY_SSH_KEY" > "$ssh_dir/id_ed25519"
+          printf '%s\n' "$DEPLOY_KNOWN_HOSTS" > "$ssh_dir/known_hosts"
+          chmod 600 "$ssh_dir/id_ed25519" "$ssh_dir/known_hosts"
+
+          ssh_common=(
+            -i "$ssh_dir/id_ed25519"
+            -o IdentitiesOnly=yes
+            -o BatchMode=yes
+            -o PasswordAuthentication=no
+            -o KbdInteractiveAuthentication=no
+            -o StrictHostKeyChecking=yes
+            -o UserKnownHostsFile="$ssh_dir/known_hosts"
+            -o GlobalKnownHostsFile=/dev/null
+            -o UpdateHostKeys=no
+            -o ConnectTimeout=15
+            -o ServerAliveInterval=15
+            -o ServerAliveCountMax=4
+          )
+
+          upload_started_utc="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+          upload_mono="$(python3 -c 'import time; print(time.monotonic_ns())')"
+          rc=0
+          timeout --signal=TERM --kill-after=20s 300 \
+            ssh "${ssh_common[@]}" "$DEPLOY_USER@$DEPLOY_HOST" "$SHA $CHECKSUM $BYTES" \
+            < "$archive" > "$RUNNER_TEMP/react-upload.log" 2>&1 || rc=$?
+          upload_finished_utc="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+          upload_seconds=$(( ($(python3 -c 'import time; print(time.monotonic_ns())') - upload_mono) / 1000000000 ))
+          if [ -s "$RUNNER_TEMP/react-upload.log" ]; then
+            tail -n 50 "$RUNNER_TEMP/react-upload.log" | cut -c1-500
+          fi
+          if [ "$rc" -ne 0 ]; then
+            echo "The staged upload failed with exit code $rc." >&2
+            exit "$rc"
+          fi
+
+          publish_started_utc="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+          publish_mono="$(python3 -c 'import time; print(time.monotonic_ns())')"
+          rc=0
+          timeout --signal=TERM --kill-after=20s 120 \
+            ssh "${ssh_common[@]}" "$DEPLOY_USER@$DEPLOY_HOST" "publish $SHA" \
+            > "$RUNNER_TEMP/react-publish.log" 2>&1 || rc=$?
+          publish_finished_utc="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+          publish_seconds=$(( ($(python3 -c 'import time; print(time.monotonic_ns())') - publish_mono) / 1000000000 ))
+          if [ -s "$RUNNER_TEMP/react-publish.log" ]; then
+            tail -n 50 "$RUNNER_TEMP/react-publish.log" | cut -c1-500
+          fi
+          if [ "$rc" -ne 0 ]; then
+            echo "The staged publication failed with exit code $rc." >&2
+            exit "$rc"
+          fi
+
+          {
+            echo "upload_started_utc=$upload_started_utc"
+            echo "upload_finished_utc=$upload_finished_utc"
+            echo "upload_seconds=$upload_seconds"
+            echo "publish_started_utc=$publish_started_utc"
+            echo "publish_finished_utc=$publish_finished_utc"
+            echo "publish_seconds=$publish_seconds"
+          } >> "$GITHUB_OUTPUT"

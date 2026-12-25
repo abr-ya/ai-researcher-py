@@ -11,7 +11,7 @@ publication. Implementation starts after `ops-017` is archived.
   install the updated root-owned wrapper, artifact helper and `publish-demo.sh` copy on
   the VPS, and verify the channel rejects invalid requests while the API deploy key and
   account remain unchanged
-- [ ] 1.2 Extend `.github/workflows/react-release.yml` with the `deliver` job using the
+- [x] 1.2 Extend `.github/workflows/react-release.yml` with the `deliver` job using the
   `react-production` GitHub Environment, exact SHA/checksum/byte-size upload, the narrow
   publish operation, strict host-key checking, cleanup of temporary key files and
   required host/user/base URL metadata, without exposing repository application secrets
@@ -50,6 +50,23 @@ Fill in exact commands, UTC times and redacted results while implementing.
   passes. Pending (operator, task 1.1 remainder): install the updated
   root-owned wrapper, artifact helper and publisher copy on the VPS and verify
   the channel rejects invalid requests with the API deploy key unchanged.
+- 2026-12-25 (1.2): `deliver` job added to `.github/workflows/react-release.yml` —
+  `needs: [package, verify]`, `environment: react-production`, read-only
+  permissions, 15-minute timeout, non-cancelling `react-production` concurrency
+  group. It re-checks out the exact SHA, re-verifies the downloaded artifact
+  (SHA/checksum/byte-size), fails closed on missing Environment data, writes the
+  Environment key and known_hosts to `600` runner-temp files with a `trap cleanup
+  EXIT`, and performs exactly two fixed forced-command operations over strict
+  SSH (`<sha> <sha256> <bytes>` with the archive on stdin; `publish <sha>`), each
+  wrapped in `timeout --signal=TERM --kill-after=20s` and recording staged UTC
+  times/durations as step outputs. Contract tests in
+  `tests/test_react_release_workflow.py` cover the Environment scoping, the
+  credential set (only `DEPLOY_SSH_KEY`/`DEPLOY_KNOWN_HOSTS` secrets plus
+  host/user/base-URL vars), the exact upload/publish commands, strict
+  host-key checking and key cleanup; package/verify remain secret-free and no
+  application secret appears anywhere. Verified locally: YAML parses, every
+  run step passes `bash -n`, `uv run ruff check .` clean. Live-run evidence is
+  task 1.4.
 
 ## Workflow follow-up
 

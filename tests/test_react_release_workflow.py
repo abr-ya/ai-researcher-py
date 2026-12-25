@@ -12,6 +12,7 @@ WORKFLOW = yaml.safe_load(SOURCE)
 TRIGGERS = WORKFLOW.get("on") or WORKFLOW.get(True)
 PACKAGE = WORKFLOW["jobs"]["package"]
 VERIFY = WORKFLOW["jobs"]["verify"]
+DELIVER = WORKFLOW["jobs"]["deliver"]
 
 
 def _steps(job: dict) -> dict[str, dict]:
@@ -30,12 +31,91 @@ def test_demo_release_is_manual_and_checks_only_the_exact_sha():
     assert inputs["sha"]["type"] == "string"
 
     assert WORKFLOW["permissions"] == {}
-    for job in (PACKAGE, VERIFY):
+    for job in (PACKAGE, VERIFY, DELIVER):
         assert job["permissions"] == {"contents": "read", "actions": "read"}
         assert job["timeout-minutes"] > 0
-    assert "secrets." not in SOURCE
+    # The packaging and verification jobs stay secret-free; only the
+    # react-production Environment feeds the delivery job.
+    for job in (PACKAGE, VERIFY):
+        assert "secrets." not in yaml.safe_dump(job)
     assert "DATABASE_URL" not in SOURCE
     assert "API_KEY" not in SOURCE
+
+
+def test_deliver_job_is_environment_scoped_serialized_and_read_only():
+    assert DELIVER["needs"] == ["package", "verify"]
+    assert DELIVER["environment"] == "react-production"
+    concurrency = DELIVER["concurrency"]
+    assert concurrency["group"] == "react-production"
+    assert concurrency["cancel-in-progress"] is False
+
+
+def test_deliver_job_uses_only_the_react_production_environment_credentials():
+    deliver_yaml = yaml.safe_dump(DELIVER)
+
+    assert deliver_yaml.count("secrets.") == 2
+    assert "secrets.DEPLOY_SSH_KEY" in deliver_yaml
+    assert "secrets.DEPLOY_KNOWN_HOSTS" in deliver_yaml
+    assert "vars.DEPLOY_HOST" in deliver_yaml
+    assert "vars.DEPLOY_USER" in deliver_yaml
+    assert "vars.DEPLOY_BASE_URL" in deliver_yaml
+    assert "DATABASE_URL" not in deliver_yaml
+    assert "API_KEY" not in deliver_yaml
+
+
+def test_deliver_job_uploads_and_publishes_the_exact_verified_identity():
+    steps = _steps(DELIVER)
+
+    checkout = steps["Check out exact released commit"]
+    assert checkout["uses"] == "actions/checkout@v7.0.1"
+    assert checkout["with"]["ref"] == "${{ inputs.sha }}"
+    assert checkout["with"]["persist-credentials"] is False
+
+    download = steps["Download sealed demo artifact"]
+    assert download["uses"] == "actions/download-artifact@v4.3.0"
+    assert download["with"]["name"] == "react-artifact-${{ inputs.sha }}"
+    assert download["with"]["path"] == "${{ runner.temp }}/react-artifact"
+
+    verify = steps["Verify the downloaded artifact again"]["run"]
+    assert "python3 ops/react-artifact.py verify" in verify
+    assert '--sha "${{ inputs.sha }}"' in verify
+    assert '--checksum "${{ needs.package.outputs.archive_sha256 }}"' in verify
+    assert '--bytes "${{ needs.package.outputs.archive_bytes }}"' in verify
+
+    deliver = steps["Deliver and publish over the restricted channel"]
+    assert deliver["id"] == "deliver"
+    run = deliver["run"]
+
+    # Fail closed on malformed identity or missing Environment data.
+    assert "[[ \"$SHA\" =~ ^[0-9a-f]{40}$ ]]" in run
+    assert "[[ \"$CHECKSUM\" =~ ^[0-9a-f]{64}$ ]]" in run
+    assert "The react-production SSH secrets are missing." in run
+    assert "The react-production host metadata is missing." in run
+
+    # Strict host-key checking, dedicated key files with cleanup.
+    assert "-o StrictHostKeyChecking=yes" in run
+    assert "-o UserKnownHostsFile=\"$ssh_dir/known_hosts\"" in run
+    assert "-o GlobalKnownHostsFile=/dev/null" in run
+    assert "-o IdentitiesOnly=yes" in run
+    assert 'chmod 600 "$ssh_dir/id_ed25519" "$ssh_dir/known_hosts"' in run
+    assert "trap cleanup EXIT" in run
+
+    # The two fixed forced-command operations, bounded in time.
+    assert "timeout --signal=TERM --kill-after=20s" in run
+    assert 'ssh "${ssh_common[@]}" "$DEPLOY_USER@$DEPLOY_HOST" "$SHA $CHECKSUM $BYTES"' in run
+    assert "< \"$archive\"" in run
+    assert '"publish $SHA"' in run
+
+    # The exact staged timings feed the run report.
+    for output in (
+        "upload_started_utc",
+        "upload_finished_utc",
+        "upload_seconds",
+        "publish_started_utc",
+        "publish_finished_utc",
+        "publish_seconds",
+    ):
+        assert f"{output}=" in run
 
 
 def test_package_job_verifies_master_ci_and_builds_from_the_exact_sha():
