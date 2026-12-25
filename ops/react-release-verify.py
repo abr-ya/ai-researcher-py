@@ -145,15 +145,23 @@ def verify(args: argparse.Namespace) -> int:
             f"the verification limit is {args.max_assets}",
             result,
         )
+    failed_assets: list[str] = []
     for asset in assets:
         result["assets_checked"] += 1
         try:
             status, _, _ = _fetch(f"{base}{asset}", args.timeout, ASSET_BYTES)
         except Exception as exc:
-            return fail(f"the asset check failed for {asset}: {exc}", result)
+            failed_assets.append(f"{asset}: {exc}")
+            continue
         if status != 200:
-            return fail(f"the referenced asset {asset} answered {status}", result)
+            failed_assets.append(f"{asset} answered {status}")
+            continue
         result["assets_ok"] += 1
+    if failed_assets:
+        return fail(
+            "the referenced asset check failed: " + "; ".join(failed_assets),
+            result,
+        )
 
     # 4. The protected gateway rejects an unauthorized session call.
     request = urllib.request.Request(

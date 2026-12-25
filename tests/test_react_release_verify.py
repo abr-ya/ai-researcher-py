@@ -204,6 +204,7 @@ def test_a_broken_asset_fails_visibly():
             json.dumps({"source_sha": SHA}).encode("utf-8"),
         ),
         "/demo/assets/app.js": (404, {}, b""),
+        "/demo/assets/app.css": (200, {}, b"body{}"),
         "/api/demo/v1/session": (401, {}, SESSION_ERROR),
     }
     server, base_url = _serve(routes)
@@ -236,7 +237,7 @@ def test_an_asset_reference_beyond_the_limit_fails_visibly():
     }
     server, base_url = _serve(routes)
     try:
-        result = _run(base_url, "--max-assets", "10")
+        result = _run(base_url, SHA, "--max-assets", "10")
     finally:
         server.shutdown()
         server.server_close()
