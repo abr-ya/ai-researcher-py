@@ -2,9 +2,9 @@
 
 ## 1. Preflight and dependency (MATH-001)
 
-- [ ] 1.1 Record the base SHA, active OpenSpec slot, Math contracts, existing provider/tool and demo gateway boundaries, one-process deployment topology, reusable service/test patterns, and the pytest database gate in a short verification note; verify each statement against the named local file or command output.
-- [ ] 1.2 Confirm the grammar, exact-result categories, numeric limits, and engine-only boundary against `mvp-0.1.md` and the delta spec; reconcile any material discrepancy in the planning artifacts before code, then verify `openspec validate feature-028-math-tutor-engine --strict` passes.
-- [ ] 1.3 Add SymPy to the project dependency and lockfile using `uv`; verify `uv run python -c 'from sympy import Integer, Rational; assert Rational(1, 3) * 3 == Integer(1)'` succeeds with the locked environment.
+- [x] 1.1 Record the base SHA, active OpenSpec slot, Math contracts, existing provider/tool and demo gateway boundaries, one-process deployment topology, reusable service/test patterns, and the pytest database gate in a short verification note; verify each statement against the named local file or command output.
+- [x] 1.2 Confirm the grammar, exact-result categories, numeric limits, and engine-only boundary against `mvp-0.1.md` and the delta spec; reconcile any material discrepancy in the planning artifacts before code, then verify `openspec validate feature-028-math-tutor-engine --strict` passes.
+- [x] 1.3 Add SymPy to the project dependency and lockfile using `uv`; verify `uv run python -c 'from sympy import Integer, Rational; assert Rational(1, 3) * 3 == Integer(1)'` succeeds with the locked environment.
 
 ## 2. Bounded exact parser (MATH-002)
 
@@ -21,6 +21,19 @@
 - [ ] 4.1 Implement exact-root equivalence, normalized-current `no_progress`, and unchanged-current handling for invalid or incorrect proposals; verify offline MT02–06 cases include alternate valid paths, wrong roots, identities, contradictions, and unsafe submissions.
 - [ ] 4.2 Implement completion only for an equivalent isolated `x` and signed integer literal; verify offline MT07 cases cover both sides, bare numbers, unevaluated expressions, wrong isolated answers, and no root in learner-facing verdicts.
 - [ ] 4.3 Run `uv run python -m unittest discover -s tests -p 'test_math_tutor_engine.py'` and `uv run ruff check app/services tests/test_math_tutor_engine.py`; record the exact commands and results in this change's verification note, with no PostgreSQL or provider call.
+
+## Verification notes
+
+### Stage 1 preflight (2026-12-26)
+
+- Base SHA: `96018a9` (`git rev-parse --short HEAD`); `openspec list --json` reports only `feature-028-math-tutor-engine` active, 0/10 tasks before this note.
+- Product contract: `docs/capabilities/math-tutor/mvp-0.1.md` §Mathematical invariants, `docs/capabilities/math-tutor/api-contract.md` §Message response, and this change's delta spec. The core is offline; API/session/model/browser work is in `feature-029`–`033` (`openspec/backlog.md`).
+- Existing provider boundary: `app/core/llm.py` defines provider-neutral request/result, typed tools and raw untrusted tool calls; `app/core/llm_polza.py` is the adapter. Neither is used by this engine.
+- Existing demo boundary: `ops/nginx/ai-researcher.conf` has `/api/demo/` same-origin gateway with host-only upstream key; `app/api/demo/session.py` checks the signed cookie and current tester row. No Math product route exists yet (`app/api/v1/`, `app/api/demo/`).
+- Topology: `docker/Dockerfile` runs one Uvicorn process without `--workers`; `compose.prod.yml` defines one API service and no replicas. Session storage decisions remain for `feature-029`.
+- Reusable patterns: service modules live in `app/services/`; focused tests live in `tests/`. `tests/conftest.py` requires `TEST_DATABASE_URL` and applies an autouse database fixture, so the new `unittest.TestCase` module will also run directly without PostgreSQL as specified in `design.md`.
+- Contract reconciliation: `mvp-0.1.md` and the delta agree on one equality, exact rational coefficients, syntactic `x` dependence, 256 characters, 100 tokens, 12 nesting levels, literal `10^6`, and intermediate `10^9` bounds. The draft API feedback vocabulary uses `unsupported` for unsafe/invalid steps, so proposal/design/spec now name the five engine verdict categories `unsupported`, `incorrect`, `no_progress`, `accepted`, and `solved`. Engine remains internal with no route, session, model, or migration. `openspec validate feature-028-math-tutor-engine --strict`: valid.
+- Dependency and baseline: `uv add sympy` resolved SymPy 1.14.0 and mpmath 1.3.0 in `uv.lock`; the specified `uv run python -c` exact-rational assertion passed. `uv run ruff check .` passed. No Math engine tests existed before this stage; repository pytest needs disposable PostgreSQL, so no database tests were run.
 
 ## Workflow follow-up
 

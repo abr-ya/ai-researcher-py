@@ -8,8 +8,8 @@ The technical UI sprint is complete (TUI-001–006 in archived `feature-034`–`
 
 ## 0. Preflight prerequisite — MATH-001 (1–2 h, first implementation task of `feature-028`)
 
-- [ ] Record the current base SHA, active OpenSpec slot, canonical contracts, actual provider/tool API, demo tester/gateway behavior, worker topology, test baseline and reusable parts/gaps.
-- [ ] Confirm the bounded grammar and coefficient limits, session/error decisions and first change scope; record any contract amendments before coding.
+- [x] Record the current base SHA, active OpenSpec slot, canonical contracts, actual provider/tool API, demo tester/gateway behavior, worker topology, test baseline and reusable parts/gaps.
+- [x] Confirm the bounded grammar, coefficient limits, engine verdict vocabulary and first change scope; record the contract amendment before coding. Session/error policy remains for `feature-029`.
 
 ## 1. Math Engine — 3–5 h (MATH-002–003, `feature-028`)
 

@@ -61,6 +61,17 @@ The engine SHALL compare a learner's parsed equality with the original exercise'
 - **WHEN** the learner submits the same equality with only whitespace or permitted Unicode spelling changed
 - **THEN** the verdict is `no_progress` and the current equality is unchanged
 
+### Requirement: Verdict categories are bounded
+The engine SHALL classify each learner proposal with exactly one of `unsupported`, `incorrect`, `no_progress`, `accepted`, or `solved`. Unsupported syntax, invalid equations, and resource-limit exhaustion SHALL use `unsupported`; a valid equation with a different root SHALL use `incorrect`.
+
+#### Scenario: Unsupported proposal
+- **WHEN** a learner submits `x*x = 4`, `0 = 0`, or an oversized equality
+- **THEN** the engine returns `unsupported` without changing the current equality
+
+#### Scenario: Wrong unique root
+- **WHEN** a learner submits a valid linear equality whose unique root differs from the original exercise
+- **THEN** the engine returns `incorrect` without changing the current equality
+
 ### Requirement: Completion requires a verified isolated integer result
 The engine SHALL declare completion only when the learner submits an equivalent equality with `x` isolated on either side and a signed integer literal on the other. It SHALL not expose the private root in a learner-facing verdict or complete on a bare number, an unevaluated expression, or an incorrect isolated equality.
 

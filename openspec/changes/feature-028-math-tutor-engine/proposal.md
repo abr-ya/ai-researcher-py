@@ -8,7 +8,7 @@ Math Tutor v0.1 needs a deterministic, safe mathematical authority before sessio
 
 - Add a bounded parser for one-variable linear equalities, with exact rational arithmetic built only from validated input.
 - Generate server-owned `basic`, `standard`, and `challenge` exercises from a known integer root; a test-only seed supports reproducible cases.
-- Classify learner equalities as invalid, incorrect, unchanged, equivalent progress, or solved, without exposing the root or accepting an unverified final form.
+- Classify learner equalities as unsupported, incorrect, unchanged, equivalent progress, or solved, without exposing the root or accepting an unverified final form.
 - Add independent offline checks for the mathematical invariants and unsafe input, covering MATH-001–003 and MT01–07.
 
 Out of scope: REST routes, session state, persistence or migrations, LLM calls and tools, hints, browser changes, hosted enablement, and release acceptance. Those belong to `feature-029`–`033`.
