@@ -91,6 +91,40 @@ def test_the_forced_publish_reaches_deploy_with_only_the_requested_sha(fake_runu
     assert args[publish_index + 1 :] == [SHA]
 
 
+@pytest.mark.parametrize(
+    "command",
+    [
+        pytest.param(f"{SHA} {CHECKSUM} {SIZE}", id="stage"),
+        pytest.param(f"publish {SHA}", id="publish"),
+    ],
+)
+def test_the_forced_command_enters_an_accessible_directory_before_dropping_privileges(
+    tmp_path, command
+):
+    bin_dir = tmp_path / "bin"
+    bin_dir.mkdir()
+    pwd_log = tmp_path / "runuser.pwd"
+    script = bin_dir / "runuser"
+    script.write_text(
+        '#!/usr/bin/env bash\npwd -P > "$FAKE_RUNUSER_PWD"\n',
+        encoding="utf-8",
+    )
+    script.chmod(0o755)
+    home = tmp_path / "home"
+    home.mkdir()
+    env = {
+        "SSH_ORIGINAL_COMMAND": command,
+        "TRIGGER_RUNUSER": str(script),
+        "TRIGGER_DEPLOY_HOME": str(home),
+        "FAKE_RUNUSER_PWD": str(pwd_log),
+    }
+
+    result = _run(["bash", str(TRIGGER)], env=env)
+
+    assert result.returncode == 0, result.stderr
+    assert pwd_log.read_text(encoding="utf-8").strip() == "/"
+
+
 def test_the_forced_command_requires_the_request_environment(fake_runuser):
     result = _forced(fake_runuser, None)
 
