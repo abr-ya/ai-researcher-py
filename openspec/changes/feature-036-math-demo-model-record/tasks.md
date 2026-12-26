@@ -2,9 +2,9 @@
 
 ## 1. Durable interaction and admission budget
 
-- [ ] 1.1 Add an additive Alembic revision, model and repository for demo model interactions, including tester foreign key, UTC times, outcome, bounded answer and nullable usage; verify upgrade on the disposable PostgreSQL test database and review that no secret or arbitrary prompt field exists.
-- [ ] 1.2 Implement atomic per-tester/global lifetime admission, the one-call concurrency bound and stale reservation reconciliation without holding a transaction over provider I/O; verify concurrent PostgreSQL tests admit no more than the caps and refused requests create no row.
-- [ ] 1.3 Add owner-filtered recent-history and usage aggregation repository methods; verify two-tester isolation, ordering, null usage and empty history with database tests.
+- [x] 1.1 Add an additive Alembic revision, model and repository for demo model interactions, including tester foreign key, UTC times, outcome, bounded answer and nullable usage; verify upgrade on the disposable PostgreSQL test database and review that no secret or arbitrary prompt field exists.
+- [x] 1.2 Implement atomic per-tester/global lifetime admission, the one-call concurrency bound and stale reservation reconciliation without holding a transaction over provider I/O; verify concurrent PostgreSQL tests admit no more than the caps and refused requests create no row.
+- [x] 1.3 Add owner-filtered recent-history and usage aggregation repository methods; verify two-tester isolation, ordering, null usage and empty history with database tests.
 
 ## 2. Protected fixed model action
 
@@ -27,6 +27,10 @@
 - [ ] 4.4 With two invited testers and an agreed call budget, perform bounded live model actions and inspect redacted records, usage, owner isolation, revocation and quota refusal; verify the TUI-004–006 acceptance matrix and record observed values without secrets or answer text.
 - [ ] 4.5 Have the operator exercise the documented demo pointer/API rollback and flag-off recovery, after confirming schema compatibility, and record release-state/selective-deploy readiness with `ops-022`; verify HTTPS behavior and no database downgrade.
 - [ ] 4.6 Update `docs/capabilities/math-tutor/technical-ui-sprint.md` evidence and progress only for outcomes actually verified; verify each checked TUI item links to its test or hosted evidence.
+
+## Verification log
+
+- 2026-12-26: Stage 1 (tasks 1.1–1.3): 85 targeted pytest checks passed against disposable local PostgreSQL; `uv run ruff check .` passed. The full suite is reserved for integration task 2.4. No Neon or VPS command was run.
 
 ## Workflow follow-up
 
