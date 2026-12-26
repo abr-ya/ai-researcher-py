@@ -7,6 +7,22 @@ on:
         description: Full 40-character master commit SHA that passed CI
         required: true
         type: string
+      previous_sha:
+        description: Optional previously published demo SHA to restore if verification fails
+        required: false
+        type: string
+        default: ""
+  workflow_call:
+    inputs:
+      sha:
+        description: Full 40-character master commit SHA that passed CI
+        required: true
+        type: string
+      previous_sha:
+        description: Optional previously published demo SHA to restore if verification fails
+        required: false
+        type: string
+        default: ""
 
 permissions: {}
 
@@ -315,13 +331,86 @@ jobs:
             exit "$rc"
           fi
 
+      - name: Roll back previous demo on automatic verification failure
+        id: rollback
+        if: ${{ steps.verify.outcome == 'failure' && inputs.previous_sha != '' }}
+        env:
+          PREVIOUS_SHA: ${{ inputs.previous_sha }}
+          DEPLOY_SSH_KEY: ${{ secrets.DEPLOY_SSH_KEY }}
+          DEPLOY_KNOWN_HOSTS: ${{ secrets.DEPLOY_KNOWN_HOSTS }}
+          DEPLOY_HOST: ${{ vars.DEPLOY_HOST }}
+          DEPLOY_USER: ${{ vars.DEPLOY_USER }}
+        run: |
+          set -euo pipefail
+          [[ "$PREVIOUS_SHA" =~ ^[0-9a-f]{40}$ ]] || { echo 'The previous demo SHA is malformed.' >&2; exit 1; }
+          [ -n "$DEPLOY_SSH_KEY" ] && [ -n "$DEPLOY_KNOWN_HOSTS" ] || { echo 'The react-production SSH secrets are missing.' >&2; exit 1; }
+          [ -n "$DEPLOY_HOST" ] && [ -n "$DEPLOY_USER" ] || { echo 'The react-production host metadata is missing.' >&2; exit 1; }
+          [[ "$DEPLOY_HOST" =~ ^[A-Za-z0-9._:-]+$ ]] || { echo 'The deployment host variable is malformed.' >&2; exit 1; }
+          [[ "$DEPLOY_USER" =~ ^[a-z_][a-z0-9._-]*$ ]] || { echo 'The deployment user variable is malformed.' >&2; exit 1; }
+
+          umask 077
+          ssh_dir="$RUNNER_TEMP/react-rollback-ssh"
+          cleanup() { rm -rf "$ssh_dir"; }
+          trap cleanup EXIT
+          install -d -m 700 "$ssh_dir"
+          printf '%s\n' "$DEPLOY_SSH_KEY" > "$ssh_dir/id_ed25519"
+          printf '%s\n' "$DEPLOY_KNOWN_HOSTS" > "$ssh_dir/known_hosts"
+          chmod 600 "$ssh_dir/id_ed25519" "$ssh_dir/known_hosts"
+          ssh_common=(
+            -i "$ssh_dir/id_ed25519"
+            -o IdentitiesOnly=yes
+            -o BatchMode=yes
+            -o PasswordAuthentication=no
+            -o KbdInteractiveAuthentication=no
+            -o StrictHostKeyChecking=yes
+            -o UserKnownHostsFile="$ssh_dir/known_hosts"
+            -o GlobalKnownHostsFile=/dev/null
+            -o UpdateHostKeys=no
+            -o ConnectTimeout=15
+            -o ServerAliveInterval=15
+            -o ServerAliveCountMax=4
+          )
+
+          rc=0
+          timeout --signal=TERM --kill-after=20s 120 \
+            ssh "${ssh_common[@]}" "$DEPLOY_USER@$DEPLOY_HOST" "rollback $PREVIOUS_SHA" \
+            > "$RUNNER_TEMP/react-rollback.log" 2>&1 || rc=$?
+          if [ -s "$RUNNER_TEMP/react-rollback.log" ]; then
+            tail -n 50 "$RUNNER_TEMP/react-rollback.log" | cut -c1-500
+          fi
+          echo "rollback_exit_code=$rc" >> "$GITHUB_OUTPUT"
+          if [ "$rc" -ne 0 ]; then
+            echo "The automatic rollback to $PREVIOUS_SHA failed with exit code $rc." >&2
+            exit "$rc"
+          fi
+
+      - name: Write demo release state
+        if: ${{ steps.verify.outcome == 'success' }}
+        run: |
+          set -euo pipefail
+          python3 ops/release-selection.py write-state \
+            --component demo --sha '${{ inputs.sha }}' \
+            --output "$RUNNER_TEMP/demo-release-state.json"
+
+      - name: Upload demo release state artifact
+        if: ${{ steps.verify.outcome == 'success' }}
+        uses: actions/upload-artifact@v4.6.2
+        with:
+          name: release-state-demo
+          path: ${{ runner.temp }}/demo-release-state.json
+          if-no-files-found: error
+          retention-days: 90
+
       - name: Report release
         if: always()
         env:
           SHA: ${{ inputs.sha }}
+          PREVIOUS_SHA: ${{ inputs.previous_sha }}
           PACKAGE_RESULT: ${{ needs.package.result }}
           VERIFY_JOB_RESULT: ${{ needs.verify.result }}
           DELIVER_OUTCOME: ${{ steps.deliver.outcome }}
+          ROLLBACK_OUTCOME: ${{ steps.rollback.outcome }}
+          ROLLBACK_EXIT_CODE: ${{ steps.rollback.outputs.rollback_exit_code }}
           UPLOAD_STARTED_UTC: ${{ steps.deliver.outputs.upload_started_utc }}
           UPLOAD_FINISHED_UTC: ${{ steps.deliver.outputs.upload_finished_utc }}
           UPLOAD_SECONDS: ${{ steps.deliver.outputs.upload_seconds }}
@@ -355,6 +444,16 @@ jobs:
           lines = ["## React demo release", ""]
           lines.append(f"- Requested SHA: `{sha}`")
           lines.append(f"- Served SHA: `{served_sha or 'unavailable'}`")
+          if env("PREVIOUS_SHA"):
+              lines.append(f"- Previous demo SHA: `{env('PREVIOUS_SHA')}`")
+              if env("ROLLBACK_OUTCOME") == "success":
+                  lines.append("- Automatic rollback: previous demo restored")
+              elif env("ROLLBACK_OUTCOME"):
+                  lines.append(
+                      f"- Automatic rollback: failed (exit {env('ROLLBACK_EXIT_CODE') or 'unknown'})"
+                  )
+              else:
+                  lines.append("- Automatic rollback: not needed")
           lines.append(f"- Package job: {env('PACKAGE_RESULT') or 'unknown'}")
           lines.append(f"- Verify artifact job: {env('VERIFY_JOB_RESULT') or 'unknown'}")
           if env("UPLOAD_STARTED_UTC"):

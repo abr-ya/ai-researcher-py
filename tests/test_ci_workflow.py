@@ -159,7 +159,8 @@ def test_manual_release_workflows_use_only_workflow_dispatch():
         triggers = workflow.get("on") or workflow.get(True)
         if "workflow_run" in triggers:
             continue
-        assert set(triggers) == {"workflow_dispatch"}, path
+        assert "workflow_dispatch" in triggers, path
+        assert set(triggers) <= {"workflow_dispatch", "workflow_call"}, path
 
 
 def test_every_release_job_gates_on_the_verified_master_push():

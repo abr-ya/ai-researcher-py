@@ -183,3 +183,51 @@ summary; a rollback to a previous published version with the restored
 `current` target; and proof that the API deployment is untouched — the same
 running container digest, `/health/ready` answering ready, and the unchanged
 database revision — before and after the demo release.
+
+## 7. Automatic selective release (ops-019)
+
+`Publish image` now starts with a `select` job that chooses which components to release
+for each verified `master` push:
+
+- **frontend-only** changes in `demo/**` release only the demo client;
+- **backend-only** changes in `app/**`, `migrations/**`, `tests/**`, `docker/**`,
+  `pyproject.toml` or `uv.lock` release only the API;
+- **shared contract or release infrastructure** changes (`app/api/demo/**`,
+  `app/schemas/demo.py`, `ops/**`, `.github/**`, or unknown paths) release both, with
+  the API first and the demo after it succeeds;
+- **documentation-only** changes (`docs/**`, `README.md`, `AGENTS.md`, `openspec/**`)
+  release nothing.
+
+### Release state artifacts and seeding
+
+Successful API and demo release jobs upload immutable JSON artifacts named
+`release-state-api` (SHA, published digest and UTC recording time) and
+`release-state-demo` (SHA and UTC recording time). Failed or skipped jobs upload nothing,
+so the previous state remains authoritative and pending changes are never hidden. The
+selection job reads the latest non-expired artifact of each name and validates that its
+SHA is an ancestor of the verified head; missing, expired, malformed or non-ancestor
+state fails closed instead of guessing.
+
+Artifacts are retained for **90 days**. Before enabling the selective workflow on a host
+that has no state (or after state expires), an operator seeds the currently deployed
+revisions with **Actions → Seed release state** (`workflow_dispatch`): choose `api` or
+`demo`, enter the full 40-character `master` SHA that is currently deployed, and enter the
+published GHCR digest for `api` (leave it empty for `demo`). The seed workflow verifies
+the SHA is on `master`. Manual `ops/deploy.sh` and local `ops/publish-demo.sh` runs do not
+upload state artifacts; run the seed workflow after a manual release that should become
+the baseline for automatic selection.
+
+The combined release summary job reports the API and demo targets, previous revisions,
+outcomes and the API digest separately. If an automatic demo HTTPS verification fails,
+the reusable demo workflow invokes the restricted channel's `rollback <full-git-sha>`
+operation to restore the previous published demo pointer; the API service and database
+are never touched by that rollback.
+
+### Staging cleanup and retention
+
+The manual release section (§5) keeps the same staging cleanup rule for automatic
+releases: remove a `/opt/ai-researcher-demo/.staging/<sha>/` directory once its SHA is
+published or abandoned. Published versions remain immutable; keep the version selected by
+`current` and at least the one before it, and prune older directories manually. Release
+state artifacts expire from GitHub Actions after 90 days and their absence is a fail-closed
+condition that is fixed by the Seed release state workflow or a reviewed full release.

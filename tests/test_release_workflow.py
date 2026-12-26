@@ -38,6 +38,9 @@ def _assert_publish_gate(workflow: dict) -> None:
     assert "github.event.workflow_run.head_branch == 'master'" in condition
     assert "||" not in condition
     assert "github.event.workflow_run.head_repository.full_name == github.repository" in condition
+    assert "needs.select.result == 'success'" in condition
+    assert "needs.select.outputs.api == 'true'" in condition
+    assert workflow["jobs"]["publish"]["needs"] == "select"
     checkout = next(
         step for step in workflow["jobs"]["publish"]["steps"]
         if step.get("uses", "").startswith("actions/checkout@")
@@ -49,6 +52,18 @@ def test_release_is_gated_on_the_exact_successful_master_push():
     _assert_publish_gate(RELEASE)
     assert RELEASE["permissions"] == {}
     assert JOB["permissions"] == {"contents": "read", "packages": "write"}
+    select = RELEASE["jobs"]["select"]
+    assert select["if"] == (
+        "${{ github.event.workflow_run.conclusion == 'success' && "
+        "github.event.workflow_run.event == 'push' && "
+        "github.event.workflow_run.head_branch == 'master' && "
+        "github.event.workflow_run.head_repository.full_name == github.repository }}"
+    )
+    assert select["permissions"] == {"contents": "read", "actions": "read"}
+    assert select["outputs"]["api"] == "${{ steps.select.outputs.api }}"
+    assert select["outputs"]["demo"] == "${{ steps.select.outputs.demo }}"
+    assert select["outputs"]["api_previous_sha"] == "${{ steps.select.outputs.api_previous_sha }}"
+    assert select["outputs"]["demo_previous_sha"] == "${{ steps.select.outputs.demo_previous_sha }}"
     assert JOB["concurrency"]["cancel-in-progress"] is False
     assert JOB["outputs"]["digest"] == "${{ steps.publish.outputs.digest }}"
     assert "github.event.workflow_run.head_sha" in JOB["concurrency"]["group"]
@@ -115,14 +130,14 @@ def test_every_run_reports_completed_timings_without_false_success():
 
 def test_every_run_script_has_valid_bash_syntax():
     for job in RELEASE["jobs"].values():
-        for step in job["steps"]:
+        for step in job.get("steps", []):
             if "run" in step:
                 subprocess.run(["bash", "-n"], input=step["run"], text=True, check=True)
 
 
 def test_every_embedded_python_block_compiles():
     for job_name, job in RELEASE["jobs"].items():
-        for step in job["steps"]:
+        for step in job.get("steps", []):
             run = step.get("run", "")
             if "<<'PY'\n" not in run:
                 continue
@@ -137,6 +152,8 @@ def _assert_deploy_gate(workflow: dict) -> None:
         "github.event.workflow_run.event == 'push'",
         "github.event.workflow_run.head_branch == 'master'",
         "github.event.workflow_run.head_repository.full_name == github.repository",
+        "needs.select.result == 'success'",
+        "needs.select.outputs.api == 'true'",
         "needs.publish.result == 'success'",
         "needs.publish.outputs.digest != ''",
     ):
@@ -147,7 +164,7 @@ def _assert_deploy_gate(workflow: dict) -> None:
 def _assert_deploy_contract(workflow: dict) -> None:
     _assert_deploy_gate(workflow)
     job = workflow["jobs"]["deploy"]
-    assert job["needs"] == "publish"
+    assert job["needs"] == ["select", "publish"]
     assert job["environment"] == "production"
     assert job["permissions"] == {"actions": "read"}
     assert job["timeout-minutes"] > 0
@@ -168,7 +185,7 @@ def test_deploy_job_is_gated_and_serialized_in_the_production_environment():
     "mutate",
     [
         lambda workflow: workflow["jobs"]["deploy"].__setitem__("environment", "dev"),
-        lambda workflow: workflow["jobs"]["deploy"].__setitem__("needs", []),
+        lambda workflow: workflow["jobs"]["deploy"].__setitem__("needs", ["publish"]),
         lambda workflow: workflow["jobs"]["deploy"].__setitem__(
             "permissions", {"packages": "write"}
         ),
@@ -571,3 +588,89 @@ def test_deploy_step_rejects_invalid_identity_or_missing_credentials(
     assert result.returncode != 0
     assert message in result.stderr
     assert not (tmp_path / "deploy-ssh").exists()
+
+
+def test_selection_job_reads_state_artifacts_and_runs_the_selector():
+    job = RELEASE["jobs"]["select"]
+    steps = {step["name"]: step for step in job["steps"]}
+    checkout = steps["Check out verified commit history"]
+    assert checkout["uses"] == "actions/checkout@v7.0.1"
+    assert checkout["with"]["ref"] == "${{ github.event.workflow_run.head_sha }}"
+    assert checkout["with"]["fetch-depth"] == 0
+    fetch = steps["Fetch per-component release state artifacts"]["run"]
+    assert "ops/release-selection.py fetch-state" in fetch
+    assert "--artifact-name release-state-api" in fetch
+    assert "--artifact-name release-state-demo" in fetch
+    fetch_env = steps["Fetch per-component release state artifacts"]["env"]
+    assert fetch_env["GH_TOKEN"] == "${{ github.token }}"
+    select = steps["Select release targets"]
+    assert select["id"] == "select"
+    run = select["run"]
+    assert "git fetch --no-tags origin +refs/heads/master:refs/remotes/origin/master" in run
+    assert 'MASTER_SHA="$(git rev-parse origin/master)"' in run
+    assert "ops/release-selection.py select" in run
+    assert '--master-sha "$MASTER_SHA"' in run
+    assert '--github-output "$GITHUB_OUTPUT"' in run
+    assert '--summary-path "$GITHUB_STEP_SUMMARY"' in run
+
+
+def test_demo_release_is_called_after_the_api_order_and_skips_when_api_fails():
+    job = RELEASE["jobs"]["demo"]
+    assert job["needs"] == ["select", "publish", "deploy"]
+    assert job["uses"] == "./.github/workflows/react-release.yml"
+    assert job["with"]["sha"] == "${{ github.event.workflow_run.head_sha }}"
+    assert job["with"]["previous_sha"] == "${{ needs.select.outputs.demo_previous_sha }}"
+    assert job["permissions"] == {"contents": "read", "actions": "read"}
+    condition = job["if"]
+    assert "!cancelled()" in condition
+    assert "needs.select.result == 'success'" in condition
+    assert "needs.select.outputs.demo == 'true'" in condition
+    assert "needs.publish.result != 'failure'" in condition
+    assert "needs.deploy.result != 'failure'" in condition
+    assert "||" not in condition
+
+
+def test_deploy_uploads_api_release_state_only_after_a_successful_deployment():
+    steps = {step["name"]: step for step in DEPLOY_JOB["steps"]}
+    write = steps["Write API release state"]
+    upload = steps["Upload API release state artifact"]
+    assert write["if"] == "${{ steps.deploy.outcome == 'success' }}"
+    assert write["env"]["SHA"] == "${{ github.event.workflow_run.head_sha }}"
+    assert write["env"]["DIGEST"] == "${{ needs.publish.outputs.digest }}"
+    assert '"component": "api"' in write["run"]
+    assert '"sha": sys.argv[2]' in write["run"]
+    assert '"digest": sys.argv[3]' in write["run"]
+    assert '"recorded_at"' in write["run"]
+    assert upload["if"] == "${{ steps.deploy.outcome == 'success' }}"
+    assert upload["uses"] == "actions/upload-artifact@v4.6.2"
+    assert upload["with"]["name"] == "release-state-api"
+    assert upload["with"]["path"] == "${{ runner.temp }}/api-release-state.json"
+    assert upload["with"]["if-no-files-found"] == "error"
+    assert upload["with"]["retention-days"] == 90
+
+
+def test_selective_release_report_records_both_components_separately():
+    job = RELEASE["jobs"]["report"]
+    assert job["needs"] == ["select", "publish", "deploy", "demo"]
+    assert job["if"].startswith("${{ always() && ")
+    assert "needs.select.result == 'success'" in job["if"]
+    assert job["permissions"] == {}
+    assert "secrets." not in yaml.safe_dump(job)
+    step = job["steps"][0]
+    for name in (
+        "SHA",
+        "API_TARGET",
+        "DEMO_TARGET",
+        "API_PREVIOUS_SHA",
+        "DEMO_PREVIOUS_SHA",
+        "PUBLISH_RESULT",
+        "DEPLOY_RESULT",
+        "DEMO_RESULT",
+        "PUBLISH_DIGEST",
+    ):
+        assert name in step["env"]
+    body = step["run"].split("<<'PY'\n", 1)[1].split("\nPY", 1)[0]
+    assert "## Selective release summary" in body
+    assert "API target:" in body
+    assert "Demo target:" in body
+    assert "Outcome:" in body
