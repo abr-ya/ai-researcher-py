@@ -363,7 +363,7 @@ ops/publish-demo.sh --rollback <full-40-character-git-sha>
 5. Provision testers only after the migration is applied: `ops/demo-testers.sh add <username>`
    (see §10, Demo testers).
 
-### Fixed Math Tutor model smoke (`feature-036`)
+### Fixed Math Tutor model smoke (`feature-036` implementation; `ops-023` activation)
 
 `GET` and `POST /api/demo/v1/model-smoke` serve one fixed question for an invited tester.
 Both return `404` while `DEMO_MODEL_SMOKE_ENABLED=false` (the default). The browser sends

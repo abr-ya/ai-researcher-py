@@ -7,12 +7,13 @@ See [proposal.md](proposal.md) for motivation. The current `demo/` SPA has teste
 ## Goals / Non-Goals
 
 **Goals:**
-- Prove one real, server-defined model question through the protected demo path, with bounded cost and response.
+- Provide one server-defined model question through the protected demo path, with bounded cost and response, and verify its behavior offline.
 - Attribute each admitted attempt to the verified tester, survive process restarts, and show only that tester's recent records and usage totals.
 - Keep the existing API/service/repository boundaries and preserve Research, Movie, sign-in and fixture behavior.
 
 **Non-Goals:**
 - Learner-entered prompts, step checking, Math Tutor product sessions, model tools, new user accounts or a general chat endpoint.
+- Neon dev image compatibility proof, production activation and hosted tester acceptance; these belong to `ops-023-math-demo-live-acceptance`.
 - Changing the provider contract, Nginx routing, GitHub release workflows or the host's SSH/firewall policy.
 
 ## Decisions
@@ -43,20 +44,18 @@ The repository filters history by `tester_id`, newest first, capped at the per-t
 
 Keep fixture controls in development mode. In the authenticated production view, show the fixed question from GET, a single real-call button, pending/result/failure states, reported or unknown usage, own recent records and totals. Render model text as escaped React text; block duplicate submits; refresh history after both success and safe failure. Session changes reuse the existing signed-in/suspended/signed-out flow.
 
-Offline tests use the fake provider and disposable PostgreSQL migration path. Cover ownership, caps, concurrent admission, stale reservation, provider failure, no secret/log leakage, unchanged Research/Movie/session contracts, client states and build. A bounded live call and hosted acceptance require explicit operator action and budget; they are never part of CI.
+Offline tests use the fake provider and disposable PostgreSQL migration path. Cover ownership, caps, concurrent admission, stale reservation, provider failure, no secret/log leakage, unchanged Research/Movie/session contracts, client states and build. The bounded live call and hosted acceptance are tracked by `ops-023`; they require explicit operator action and budget and are never part of this change or CI.
 
 ## Risks / Trade-offs
 
 - **Short tester keys are still plaintext demo credentials** → Keep the existing invited-only, expiring access policy; do not broaden enrollment in this change.
 - **A crash after reservation consumes one of only 20 calls** → This is deliberate fail-closed accounting; stale reservations become failed and the operator can review records before changing a cap.
 - **The model may return inappropriate text** → Use a fixed benign prompt, short output and closed supervised demo; do not present this as Math Tutor product teaching.
-- **The production provider may be unreachable or usage may be absent** → The UI shows a safe failure/unknown usage; offline fake tests remain deterministic, and the live gate records the actual result.
-- **A schema change can block automatic deployment** → Prove compatibility on Neon dev, use the guarded manual digest release with `--rollback-compatible` when required, then verify the API before publishing the new demo artifact. Do not assume a green CI run migrated production.
+- **The production provider may be unreachable or usage may be absent** → The UI shows a safe failure/unknown usage; offline fake tests remain deterministic, and `ops-023` records the actual live result.
+- **A schema change can block automatic deployment** → Keep the new action disabled by default; `ops-023` must prove compatibility on Neon dev, then use the guarded manual digest release with `--rollback-compatible` when required. A green CI run alone does not migrate production.
 
 ## Migration Plan
 
-1. Merge no code before the planning and implementation gates. Add the table through an additive Alembic revision; test new and previous API images against the migrated dev schema. The old image ignores the new table.
-2. Before the approved production cutover, the operator confirms the development compatibility proof and budget, then uses the documented guarded digest deployment for the API migration. No agent runs VPS commands. Verify readiness and existing API/demo behavior with the flag still off.
-3. The operator sets `DEMO_MODEL_SMOKE_ALLOWED_ORIGIN` to the public HTTPS origin and enables `DEMO_MODEL_SMOKE_ENABLED` in the VPS environment, then recreates the API container through the documented locked procedure. Publish the compatible demo artifact by the existing React release channel.
-4. With two invited testers, run one or two budgeted real actions, verify owner-isolated records/usage and the revoked-access/limit cases, then record API digest, demo SHA, UTC times and redacted results. Exercise the existing demo pointer rollback; verify API and database invariants. Complete or reference `ops-022` selective-release readiness before declaring hosted acceptance.
-5. On a failure, disable the flag first. Restore the prior demo pointer and previous API digest only after confirming schema compatibility; do not downgrade the database. Leave reserved attempts counted and inspect them through safe operator diagnostics.
+1. This change adds the table through an additive Alembic revision and verifies upgrade on disposable PostgreSQL, along with offline API/client behavior. The action stays disabled by default.
+2. The deployment runbook documents the migration, exact Origin, bounded budget, monitoring and rollback. `ops-023-math-demo-live-acceptance` owns the Neon dev proof, approved production API/demo release, two-tester live acceptance and recovery evidence. It must keep the existing guarded digest and no-database-downgrade rules.
+3. Archive this implementation change after its local evidence and technical-sprint progress are recorded. Do not report the hosted path as accepted until `ops-023` verifies it.
