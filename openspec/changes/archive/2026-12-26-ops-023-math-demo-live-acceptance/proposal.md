@@ -23,22 +23,28 @@ without adding product tutoring behavior or unbounded spend.
 - Release the verified API digest through the guarded manual digest path with
   `DEMO_MODEL_SMOKE_ENABLED=false` and `--rollback-compatible` after the dev proof; verify
   migration, readiness, existing API/demo behavior and `404` smoke-route refusal.
-- Activate the exact public HTTPS Origin and bounded two-attempt trial budget
-  (`DEMO_MODEL_SMOKE_PER_TESTER_LIMIT=1`, `DEMO_MODEL_SMOKE_GLOBAL_LIMIT=2`) through the
-  locked configuration-only procedure; publish the matching verified demo build through
-  the **React release** workflow.
+- Activate the exact public HTTPS Origin and bounded trial budget
+  (`DEMO_MODEL_SMOKE_PER_TESTER_LIMIT=3`, `DEMO_MODEL_SMOKE_GLOBAL_LIMIT=20`, provider
+  spend ceiling 20 ₽) through the locked configuration-only procedure; publish the
+  matching verified demo build through the **React release** workflow.
 - Provision at least two dedicated temporary testers and perform the two-tester TUI-006
-  live acceptance: sign-in, page load, fixed GET, real model answer/usage, own record and
-  history isolation, quota `429`, revocation refusal, flag-off, demo/API rollback and
-  restore, read-only aggregate monitoring, and refresh of per-component selective
-  release-state artifacts.
+  hosted acceptance: sign-in, page load, fixed GET, real model answer/usage, own record and
+  history isolation, quota `429`, revocation refusal, flag-off, and refresh of per-component
+  selective release-state artifacts.
+- Fix the production root logging handler discovered during acceptance (stderr stream handler
+  plus regression test) so the redacted `demo_model_smoke` events reach container logs.
+- Defer the destructive demo/API rollback-restore drills and post-deploy production
+  aggregate/log verification to low-priority follow-up `ops-025-math-demo-post-release-qa`
+  after the core hosted path passed; record the existing compatibility proof and redacted
+  evidence.
 - Record all evidence in redacted form, update `docs/capabilities/math-tutor/technical-ui-sprint.md`
   (TUI-006) and the deployment runbook if a command differs, then archive this change.
 
-Out of scope: new application code, migrations, API contracts or provider/model changes;
+Out of scope: new product behavior, migrations, API contracts or provider/model changes;
 Math Tutor teaching behavior or learner-entered prompts; new authentication channels;
 changes to the selective release workflow (`ops-022` owns selective live acceptance);
-host-wide SSH/firewall hardening; unbudgeted retries; paid calls without explicit owner
+host-wide SSH/firewall hardening; destructive rollback drills and post-deploy aggregate/log
+QA (deferred to `ops-025`); unbudgeted retries; paid calls without explicit owner
 approval; checking or recording tester keys, cookies, answer text or provider payloads.
 
 ## Capabilities
@@ -56,10 +62,10 @@ None.
 ## Impact
 
 - Affected layers: `deploy` (Neon dev proof, guarded API release, locked config recreation,
-  demo release, rollback), `db` (application of existing additive migration
-  `20261226_0001`, no schema code change), `api` (activation of existing disabled-by-default
-  routes), `docs` (runbook corrections and TUI-006 evidence); no `research`, `auth` or `ci`
-  contract redesign.
+  demo release, rollback compatibility evidence), `db` (application of existing additive
+  migration `20261226_0001`, no schema code change), `api` (activation of existing
+  disabled-by-default routes and root logging-handler fix), `docs` (runbook corrections and
+  TUI-006 evidence); no `research`, `auth` or `ci` contract redesign.
 - Production resources: `/opt/ai-researcher/.env` (mode `600`), the guarded API release
   state/log, the matching demo version under `/opt/ai-researcher-demo`, temporary tester
   rows, `demo_model_interactions` rows and the GitHub Actions release-state artifacts.
