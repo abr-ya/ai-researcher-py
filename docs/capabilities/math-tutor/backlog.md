@@ -14,13 +14,15 @@ The [technical UI sprint](technical-ui-sprint.md) supplies the existing React sh
 
 These decisions amend the earlier Fraction/text-intent plan. Record their normative details in the MVP/API documents and the relevant OpenSpec delta before implementation. A CAP identifier can be assigned separately; it does not block MATH-001.
 
+The detailed backend implementation checklist for MATH-001–007 is [backend-todo-0.1.md](backend-todo-0.1.md); it is an implementation annex only, while this backlog, [mvp-0.1.md](mvp-0.1.md) and the [OpenSpec backlog](../../../openspec/backlog.md) remain authoritative for scope, status and estimates.
+
 ## Development tasks
 
 Estimates are rough focused engineering hours from planning, excluding approvals, CI waiting, provider access, VPS work and any persistence dependency. Re-estimate after MATH-001; they are not a release date.
 
 | ID | Outcome | Depends on | OpenSpec slice | Exit evidence | Hours |
 |---|---|---|---|---|---:|
-| MATH-001 | Read-only preflight: current SHA, active slot, contracts, provider/tool API, demo auth/gateway, worker topology, test baseline and reusable parts | — | Before `feature-028` | Recorded facts, gaps and agreed contract amendments | 1–2 |
+| MATH-001 | Read-only preflight: current SHA, active slot, contracts, provider/tool API, demo auth/gateway, worker topology, test baseline and reusable parts | — | `feature-028` preflight | Recorded facts, gaps and agreed contract amendments | 1–2 |
 | MATH-002 | Safe parser and exact SymPy arithmetic | 001 | `feature-028` | MT04–07; grammar, injection and size limits | 2–3 |
 | MATH-003 | Exercise generator, equivalent-step and completion verdicts | 002 | `feature-028` | MT01–07; seeded cases, alternate paths, no answer leakage | 1–2 |
 | MATH-004 | Bounded sessions, owner/audience, revision and hint policy | 003 | `feature-029` | MT08, MT12–13, MT19; token, expiry, concurrency and fallback | 2–3 |

@@ -102,14 +102,15 @@ only one at a time; the final hosted acceptance follows the gateway and model sl
 |---|---|---|---|
 | `feature-034-math-demo-react-shell` | Done | Separately built React/TypeScript shell and Math Tutor placeholder page with offline checks (TUI-001). Reuse `feature-027` if already available, without requiring Movie UI work. | `docs/capabilities/math-tutor/technical-ui-sprint.md` |
 | `feature-035-math-demo-access-hosting` | Done | Individual temporary tester access, protected same-origin gateway, versioned HTTPS static hosting and bypass checks (TUI-002–003). | `docs/capabilities/math-tutor/technical-ui-sprint.md` |
-| `feature-036-math-demo-model-record` | Done | Feature-gated fixed model smoke, server-verified tester attribution, Alembic interaction records and usage display, verified offline (TUI-004–005); hosted activation and TUI-006 follow in `ops-023`. | `openspec/changes/archive/2026-12-26-feature-036-math-demo-model-record/` |
+| `feature-036-math-demo-model-record` | Done | Feature-gated fixed model smoke, server-verified tester attribution, Alembic interaction records and usage display, verified offline (TUI-004–005); hosted activation and TUI-006 core acceptance completed in archived `ops-023` (deferred rollback/log QA tracked as `ops-025`). | `openspec/changes/archive/2026-12-26-feature-036-math-demo-model-record/` |
 
 ### Math Tutor v0.1 — proposed product changes
 
 The owner prioritizes a closed Math Tutor MVP after the technical UI sprint. These
 rows are separate change-sized outcomes, not an active change or a new platform version.
 The [product backlog](../docs/capabilities/math-tutor/backlog.md) supplies MATH task
-labels and acceptance. Promote one row at a time; the original temporary draft
+labels and acceptance, and [backend-todo-0.1.md](../docs/capabilities/math-tutor/backend-todo-0.1.md)
+is the detailed implementation annex for MATH-001–007. Promote one row at a time; the original temporary draft
 was removed after its product-level content was integrated here and in the product docs.
 
 | ID | Status | Scope | Design reference |

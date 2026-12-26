@@ -1,6 +1,6 @@
 # Math Tutor v0.1 — Draft REST API
 
-**Status:** Proposed, not a published contract. Confirm exact bodies, ownership and new error mappings in an OpenSpec delta before implementation. This is additive under `/api/v1`; Research and Movie contracts do not change. JSON is UTF-8. Examples are illustrative, not fixtures.
+**Status:** Proposed, not a published contract. Confirm exact bodies, ownership and new error mappings in an OpenSpec delta before implementation. This is additive under `/api/v1`; Research and Movie contracts do not change. JSON is UTF-8. Examples are illustrative, not fixtures. Implementation tracking is in [backend-todo-0.1.md](backend-todo-0.1.md), which remains subordinate to this contract and the MVP scope.
 
 ## Operations and authentication
 

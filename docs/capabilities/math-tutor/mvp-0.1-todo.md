@@ -6,6 +6,8 @@ This checklist tracks the [canonical product backlog](backlog.md) across the exi
 
 The [technical UI sprint](technical-ui-sprint.md) has TUI-001–006 complete: TUI-004–005 were implemented and verified offline in archived `feature-036-math-demo-model-record`, and TUI-006 hosted acceptance was completed in archived `ops-023-math-demo-live-acceptance` (deferred rollback/log QA in proposed `ops-025`). Its fixed model smoke and attributed record do not complete any MATH task. The offline engine can be planned/read locally now; the hosted product release waits for `ops-022`, the `ops-025` follow-up and the product work below.
 
+The detailed backend implementation checklist for MATH-001–007 is [backend-todo-0.1.md](backend-todo-0.1.md); it expands these lead tasks without replacing this canonical checklist or the acceptance matrix.
+
 ## 1. Offline math core — `feature-028`
 
 - [ ] **MATH-001 — Preflight.** Record base SHA, active change slot, canonical contracts, actual provider/tool API, demo tester/gateway behavior, worker topology, reusable parts/gaps and baseline. Settle the first change scope.
