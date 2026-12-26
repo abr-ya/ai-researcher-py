@@ -1,10 +1,22 @@
 """Offline Math Tutor engine tests, also collected by the normal pytest suite."""
 
+import re
 import unittest
+from dataclasses import asdict
+from inspect import signature
+from random import Random
 
 from sympy import Rational
 
-from app.services.math_tutor_engine import UnsupportedEquation, parse_equation
+from app.services.math_tutor_engine import (
+    LEVELS,
+    MAX_INPUT_LENGTH,
+    MAX_TOKENS,
+    UnsupportedEquation,
+    _generate_exercise_with_rng,
+    generate_exercise,
+    parse_equation,
+)
 
 
 class MathTutorParserTests(unittest.TestCase):
@@ -89,6 +101,52 @@ class MathTutorParserTests(unittest.TestCase):
         self.assertEqual(str(captured.exception), "unsupported equation")
         if source:
             self.assertNotIn(source, str(captured.exception))
+
+
+class MathTutorGenerationTests(unittest.TestCase):
+    def test_one_hundred_seeds_per_level_are_valid_and_reproducible(self) -> None:
+        for level in LEVELS:
+            forms: set[str] = set()
+            for seed in range(100):
+                with self.subTest(level=level, seed=seed):
+                    exercise = _generate_exercise_with_rng(level, Random(seed))
+                    replay = _generate_exercise_with_rng(level, Random(seed))
+                    self.assertEqual(exercise.view, replay.view)
+                    parsed = parse_equation(exercise.view.equation)
+                    self.assertEqual(parsed.root, exercise._parsed.root)
+                    self.assertEqual(parsed.root.q, 1)
+                    self.assertLessEqual(len(exercise.view.equation), MAX_INPUT_LENGTH)
+                    self.assertLessEqual(len(parsed.normalized_tokens), MAX_TOKENS)
+                    forms.add(self._form(level, exercise.view.equation))
+            self.assertEqual(len(forms), 2)
+
+    def test_public_view_has_no_answer_fields_or_seed_argument(self) -> None:
+        self.assertEqual(list(signature(generate_exercise).parameters), ["level"])
+        exercise = generate_exercise()
+        self.assertEqual(exercise.view.level, "standard")
+        self.assertEqual(set(asdict(exercise.view)), {"level", "equation"})
+        self.assertNotIn("root", repr(exercise.view))
+        self.assertNotIn("answer", repr(exercise.view))
+        self.assertNotIn("_parsed", repr(exercise))
+        with self.assertRaisesRegex(ValueError, "unsupported exercise level"):
+            generate_exercise("unknown")
+
+    def _form(self, level: str, equation: str) -> str:
+        if level == "basic":
+            if re.fullmatch(r"x [+-] [1-9] = -?\d+", equation):
+                return "shift"
+            self.assertRegex(equation, r"^-?[2-5]x = -?\d+$")
+            return "scale"
+        if level == "standard":
+            if re.fullmatch(r"x/[2-5] [+-] [1-9] = -?\d+", equation):
+                return "divide"
+            self.assertRegex(equation, r"^-?[2-5]x [+-] [1-9] = -?\d+$")
+            return "affine"
+        if equation.startswith("("):
+            self.assertRegex(equation, r"^\(x \+ \d+\)/[2-5] = -?\d+$")
+            return "fraction"
+        self.assertRegex(equation, r"^[2-5]x [+-] [1-9] = -?[1-3]x [+-] \d+$")
+        return "both_sides"
 
 
 if __name__ == "__main__":

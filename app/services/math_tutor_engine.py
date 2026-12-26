@@ -6,7 +6,8 @@ literals reach SymPy's exact number constructors; no symbolic text parser runs.
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
+from random import Random, SystemRandom
 
 from sympy import Rational
 
@@ -277,3 +278,74 @@ def _check_number(number: Rational) -> None:
     numerator, denominator = number.as_numer_denom()
     if abs(int(numerator)) > MAX_INTERMEDIATE_ABS or abs(int(denominator)) > MAX_INTERMEDIATE_ABS:
         raise UnsupportedEquation()
+
+
+LEVELS = ("basic", "standard", "challenge")
+_SMALL_NONZERO_COEFFICIENTS = (-5, -4, -3, -2, 2, 3, 4, 5)
+_SMALL_NONZERO_OFFSETS = tuple(value for value in range(-9, 10) if value != 0)
+
+
+@dataclass(frozen=True, slots=True)
+class ExerciseView:
+    """The only generated exercise fields intended for a learner response."""
+
+    level: str
+    equation: str
+
+
+@dataclass(frozen=True, slots=True)
+class GeneratedExercise:
+    """Server-owned state; `_parsed` contains the private verified root."""
+
+    view: ExerciseView
+    _parsed: ParsedEquation = field(repr=False)
+
+
+def generate_exercise(level: str = "standard") -> GeneratedExercise:
+    """Create a fresh server-owned exercise without caller-controlled randomness."""
+    return _generate_exercise_with_rng(level, SystemRandom())
+
+
+def _generate_exercise_with_rng(level: str, rng: Random) -> GeneratedExercise:
+    """Private deterministic seam for seed-driven tests."""
+    if level not in LEVELS:
+        raise ValueError("unsupported exercise level")
+    root = rng.randint(-10, 10)
+    form = rng.randrange(2)
+    if level == "basic":
+        if form == 0:
+            offset = rng.choice(_SMALL_NONZERO_OFFSETS)
+            equation = f"x{_format_offset(offset)} = {root + offset}"
+        else:
+            coefficient = rng.choice(_SMALL_NONZERO_COEFFICIENTS)
+            equation = f"{coefficient}x = {coefficient * root}"
+    elif level == "standard":
+        offset = rng.choice(_SMALL_NONZERO_OFFSETS)
+        if form == 0:
+            coefficient = rng.choice(_SMALL_NONZERO_COEFFICIENTS)
+            equation = f"{coefficient}x{_format_offset(offset)} = {coefficient * root + offset}"
+        else:
+            divisor = rng.randint(2, 5)
+            root = divisor * rng.randint(-5, 5)
+            equation = f"x/{divisor}{_format_offset(offset)} = {root // divisor + offset}"
+    elif form == 0:
+        left_coefficient = rng.randint(2, 5)
+        right_coefficient = rng.choice((-3, -2, -1, 1))
+        left_offset = rng.choice(_SMALL_NONZERO_OFFSETS)
+        right_offset = (left_coefficient - right_coefficient) * root + left_offset
+        equation = (
+            f"{left_coefficient}x{_format_offset(left_offset)} = "
+            f"{right_coefficient}x{_format_offset(right_offset)}"
+        )
+    else:
+        divisor = rng.randint(2, 5)
+        offset = (-root) % divisor + divisor
+        equation = f"(x + {offset})/{divisor} = {(root + offset) // divisor}"
+    parsed = parse_equation(equation)
+    if parsed.root != Rational(root):
+        raise RuntimeError("generated equation failed verification")
+    return GeneratedExercise(view=ExerciseView(level=level, equation=equation), _parsed=parsed)
+
+
+def _format_offset(offset: int) -> str:
+    return f" + {offset}" if offset >= 0 else f" - {-offset}"

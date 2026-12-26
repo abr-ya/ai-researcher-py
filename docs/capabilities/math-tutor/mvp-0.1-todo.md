@@ -45,5 +45,6 @@ The detailed backend implementation checklist for MATH-001–007 is [backend-tod
 |---|---|---|---|---|
 | 2026-12-26 | MATH-001 | `feature-028`, stage 1 | Base `96018a9`; local code/contract/topology inventory and exact verdict reconciliation in `tasks.md`; SymPy 1.14.0 locked; exact-rational assertion, strict OpenSpec validation and `uv run ruff check .` passed. No Math engine tests existed yet; no PostgreSQL/provider call. | Passed |
 | 2026-12-26 | MATH-002 | `feature-028`, stage 2 | Offline bounded AST parser and exact rational evaluation; 7 `unittest` cases passed for valid, fractional, negative and unsafe input, plus all resource limits; targeted Ruff passed. See change `tasks.md` for commands. | Passed |
+| 2026-12-26 | MATH-003 generator | `feature-028`, stage 3 | 100 fixed seeds per level and both forms per level passed; generated equations reparse to one specified integer root; learner view exposes only level/equation. 9 offline tests and targeted Ruff passed. Verdict half of MATH-003 remains open. | Partial |
 
 Add a row when a task passes; keep failed or deferred results visible. The [OpenSpec backlog](../../../openspec/backlog.md) controls change status.

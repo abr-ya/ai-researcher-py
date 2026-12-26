@@ -13,8 +13,8 @@
 
 ## 3. Exercise generation (MATH-003)
 
-- [ ] 3.1 Generate the three level-specific forms from small coefficients and a private integer root, then reparse and verify each generated equation; verify 100 test-only seeds per level have a unique specified root, valid bounded grammar, and reproducible seeded results.
-- [ ] 3.2 Expose a learner-safe exercise view separate from private generation state; verify tests find no root, answer, or computed next equality in that view and no caller-controlled seed on the normal entry point.
+- [x] 3.1 Generate the three level-specific forms from small coefficients and a private integer root, then reparse and verify each generated equation; verify 100 test-only seeds per level have a unique specified root, valid bounded grammar, and reproducible seeded results.
+- [x] 3.2 Expose a learner-safe exercise view separate from private generation state; verify tests find no root, answer, or computed next equality in that view and no caller-controlled seed on the normal entry point.
 
 ## 4. Step and completion verdicts (MATH-003)
 
@@ -40,6 +40,12 @@
 - Added `app/services/math_tutor_engine.py`: restricted tokenization, bounded AST, exact SymPy rational coefficients, syntactic `x` dependence, unique-root check, and one fixed `unsupported` exception with no input echo.
 - `uv run python -m unittest discover -s tests -p 'test_math_tutor_engine.py' -v`: 7 tests passed, including supported/negative/fractional forms, precedence, Unicode normalization, prohibited syntax, nonlinear and dependent-denominator cases, each resource limit and inclusive bounds. The initial run caught `(2)x` acceptance and an empty-input test assertion; both were fixed before this passing run.
 - `uv run ruff check app/services/math_tutor_engine.py tests/test_math_tutor_engine.py`: passed. No PostgreSQL, model, route, or VPS call.
+
+### Stage 3 exercise generator (2026-12-26)
+
+- Added `basic`, `standard`, and `challenge` templates driven by a private integer root. Each output is parsed again and checked for the selected unique root before return; the public `generate_exercise(level)` has no seed parameter.
+- `ExerciseView` contains only `level` and the starting `equation`; private parsed state is excluded from `GeneratedExercise`'s `repr`. The test-only RNG seam is private.
+- `uv run python -m unittest discover -s tests -p 'test_math_tutor_engine.py' -v`: 9 tests passed, including 100 fixed seeds per level, both forms per level, exact integer root, bounded valid grammar, reproducibility, and safe view shape. Targeted Ruff passed. No database or provider call.
 
 ## Workflow follow-up
 
