@@ -620,6 +620,7 @@ def test_demo_release_is_called_after_the_api_order_and_skips_when_api_fails():
     assert job["uses"] == "./.github/workflows/react-release.yml"
     assert job["with"]["sha"] == "${{ github.event.workflow_run.head_sha }}"
     assert job["with"]["previous_sha"] == "${{ needs.select.outputs.demo_previous_sha }}"
+    assert job["secrets"] == "inherit"
     assert job["permissions"] == {"contents": "read", "actions": "read"}
     condition = job["if"]
     assert "!cancelled()" in condition

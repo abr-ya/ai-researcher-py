@@ -489,6 +489,7 @@ jobs:
       actions: read
     if: ${{ !cancelled() && github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push' && github.event.workflow_run.head_branch == 'master' && github.event.workflow_run.head_repository.full_name == github.repository && needs.select.result == 'success' && needs.select.outputs.demo == 'true' && needs.publish.result != 'failure' && needs.publish.result != 'cancelled' && needs.deploy.result != 'failure' && needs.deploy.result != 'cancelled' }}
     uses: ./.github/workflows/react-release.yml
+    secrets: inherit
     with:
       sha: ${{ github.event.workflow_run.head_sha }}
       previous_sha: ${{ needs.select.outputs.demo_previous_sha }}
