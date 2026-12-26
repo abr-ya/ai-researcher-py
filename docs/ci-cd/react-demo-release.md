@@ -111,7 +111,9 @@ private key into the Environment secret.
 ## 3. Running a release
 
 1. Pick a `master` commit whose push-event CI run is green (the workflow
-   refuses anything else).
+   refuses anything else). The requested SHA must contain `ops/react-artifact.py`;
+   older green `master` commits from before the `ops-018` tooling fail in
+   **Package React artifact**.
 2. GitHub → Actions → **React release** → Run workflow → the full 40-hex SHA.
 3. The run packages (`npm ci` / `npm test` / `npm run build` from the exact
    SHA), verifies the sealed archive, delivers it through the restricted
