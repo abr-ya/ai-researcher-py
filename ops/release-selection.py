@@ -184,6 +184,19 @@ def write_state(args: argparse.Namespace) -> int:
     return 0
 
 
+class _StripAuthOnCrossHostRedirect(urllib.request.HTTPRedirectHandler):
+    """Do not forward the GitHub Authorization header to a signed redirect target."""
+
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        redirected = super().redirect_request(req, fp, code, msg, headers, newurl)
+        if redirected is not None:
+            old_host = urllib.parse.urlsplit(req.full_url).netloc
+            new_host = urllib.parse.urlsplit(newurl).netloc
+            if old_host != new_host:
+                redirected.remove_header("Authorization")
+        return redirected
+
+
 def _api_headers(token: str) -> dict[str, str]:
     return {
         "Accept": "application/vnd.github+json",
@@ -244,8 +257,9 @@ def fetch_state(args: argparse.Namespace) -> int:
     if not isinstance(archive_url, str) or not archive_url.startswith("http"):
         raise SelectionError("the release state artifact has no download URL")
     request = urllib.request.Request(archive_url, headers=_api_headers(args.token))
+    opener = urllib.request.build_opener(_StripAuthOnCrossHostRedirect())
     try:
-        with urllib.request.urlopen(request, timeout=30) as response:
+        with opener.open(request, timeout=30) as response:
             archive_bytes = response.read()
     except (OSError, urllib.error.URLError) as exc:
         raise SelectionError(f"could not download release state artifact: {exc}") from exc

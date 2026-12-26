@@ -557,3 +557,99 @@ def test_manual_release_runbook_documents_selective_state_cleanup_and_retention(
         "staging",
     ):
         assert needle in text, needle
+
+
+def test_fetch_state_does_not_forward_authorization_to_the_signed_redirect_host(tmp_path):
+    state_data = {
+        "schema": 1,
+        "component": "api",
+        "sha": OTHER_SHA,
+        "digest": DIGEST,
+        "recorded_at": "2026-12-26T12:00:00Z",
+    }
+    archive = BytesIO()
+    with zipfile.ZipFile(archive, "w") as bundle:
+        bundle.writestr("api-release-state.json", json.dumps(state_data))
+    archive_bytes = archive.getvalue()
+    seen_headers: list[str | None] = []
+
+    class SignedHandler(BaseHTTPRequestHandler):
+        def log_message(self, format, *args):
+            return
+
+        def do_GET(self):
+            seen_headers.append(self.headers.get("Authorization"))
+            self.send_response(200)
+            self.send_header("Content-Length", str(len(archive_bytes)))
+            self.end_headers()
+            self.wfile.write(archive_bytes)
+
+    signed = ThreadingHTTPServer(("127.0.0.1", 0), SignedHandler)
+    signed_thread = threading.Thread(target=signed.serve_forever, daemon=True)
+    signed_thread.start()
+
+    class ApiHandler(BaseHTTPRequestHandler):
+        def log_message(self, format, *args):
+            return
+
+        def do_GET(self):
+            if self.path.startswith("/repos/abr-ya/ai-researcher-py/actions/artifacts"):
+                payload = {
+                    "artifacts": [
+                        {
+                            "id": 9,
+                            "name": "release-state-api",
+                            "expired": False,
+                            "created_at": "2026-12-26T12:01:00Z",
+                            "archive_download_url": (
+                                f"http://127.0.0.1:{self.server.server_port}/download/9"
+                            ),
+                        }
+                    ]
+                }
+                body = json.dumps(payload).encode("utf-8")
+                self.send_response(200)
+                self.send_header("Content-Length", str(len(body)))
+                self.end_headers()
+                self.wfile.write(body)
+                return
+            if self.path == "/download/9":
+                self.send_response(302)
+                self.send_header(
+                    "Location",
+                    f"http://127.0.0.1:{signed.server_port}/signed/artifact.zip",
+                )
+                self.end_headers()
+                return
+            self.send_error(404)
+
+    api = ThreadingHTTPServer(("127.0.0.1", 0), ApiHandler)
+    api_thread = threading.Thread(target=api.serve_forever, daemon=True)
+    api_thread.start()
+    try:
+        output = tmp_path / "redirected.json"
+        result = _run(
+            [
+                "fetch-state",
+                "--repository",
+                "abr-ya/ai-researcher-py",
+                "--token",
+                "test-token",
+                "--component",
+                "api",
+                "--artifact-name",
+                "release-state-api",
+                "--output",
+                str(output),
+                "--api-url",
+                f"http://127.0.0.1:{api.server_port}",
+            ]
+        )
+        assert result.returncode == 0, result.stderr
+        assert json.loads(output.read_text(encoding="utf-8"))["sha"] == OTHER_SHA
+        assert seen_headers == [None]
+    finally:
+        api.shutdown()
+        api.server_close()
+        signed.shutdown()
+        signed.server_close()
