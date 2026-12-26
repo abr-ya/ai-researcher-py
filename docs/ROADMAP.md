@@ -76,10 +76,11 @@ proposed product MVP to bring to a closed production demo quickly.
 Its [vision](capabilities/math-tutor/product-vision.md), [scope](capabilities/math-tutor/mvp-0.1.md),
 [draft API](capabilities/math-tutor/api-contract.md), [backlog](capabilities/math-tutor/backlog.md),
 and [development todo](capabilities/math-tutor/mvp-0.1-todo.md)
-are planning documents. The technical sprint may establish a reusable React/Vite shell;
-Movie can use it later. The hosted gateway and independent UI release do not exist yet.
-Math's deterministic engine and offline API follow the technical sprint under the newly
-chosen priority. English Tutor remains
+are planning documents. The technical sprint has delivered the React/Vite shell, invited-
+tester access, protected gateway and hosted release; its fixed model call, attributed record
+and hosted acceptance remain proposed in `feature-036`. Movie can use the shell later.
+Math's deterministic engine and offline API are planned after the technical sprint under
+the current priority, while read-only preflight can start earlier. English Tutor remains
 planned after this short Math Tutor slice; this priority does not change CAP-001 v0.1 acceptance.
 The [Researcher vision](capabilities/researcher/product-vision.md) summarizes the general
 research product behind the platform stages.

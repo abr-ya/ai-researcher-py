@@ -1,34 +1,45 @@
 # Math Tutor v0.1 — Product Backlog
 
-**Status:** Proposed · **Track:** Product · **Prefix:** `MATH`. These are product tasks, not OpenSpec change IDs. The [scope and MT acceptance matrix](mvp-0.1.md) define the product gate. Estimates are rough active hours for a familiar repository, not a release commitment.
+**Status:** Proposed · **Track:** Product · **Prefix:** `MATH`. Product task labels are distinct from OpenSpec change IDs. The [vision](product-vision.md) defines learner value, [MVP scope](mvp-0.1.md) defines behavior and MT01–20 acceptance, [draft API](api-contract.md) defines proposed wire contracts, and the [development todo](mvp-0.1-todo.md) records verified progress.
 
-For checkbox progress across changes, use the [MVP development todo](mvp-0.1-todo.md).
-The [technical UI sprint](technical-ui-sprint.md) is proposed ahead of this product backlog to validate invited-tester access, hosting, a fixed model call, and attributed persistence. Its acceptance does not satisfy the MT product criteria.
+The [technical UI sprint](technical-ui-sprint.md) supplies the existing React shell, invited-tester access and protected hosting. Its fixed model/record milestone (TUI-004–006, `feature-036`) is still proposed. It proves infrastructure, not Math Tutor product acceptance. `ops-022` selective release live acceptance is also pending; neither blocks read-only MATH-001 or offline engine work, but both must be resolved before the hosted product release.
 
-| ID | Outcome | Depends on | Acceptance | Hours |
-|---|---|---|---|---:|
-| MATH-001 | Confirm current code, contracts, topology, priority, and change slot | — | Record SHA, auth/LLM/UI/worker facts, reuse and gaps, baseline | 1–2 |
-| MATH-002 | Restricted exact parser | 001 | Grammar, `Fraction`, size/security bounds; MT04–07 | 2–3 |
-| MATH-003 | Generator and equivalence engine | 002 | Seeded tests, alternate valid steps and completion; MT01–07 | 1–2 |
-| MATH-004 | Session store and tutor policy | 003 | TTL/cap/secret/revision, safe hints and fallback; MT08,12–13 | 2–3 |
-| MATH-005 | FastAPI schemas and routes | 004 | Three new routes, existing auth and error envelope; offline curl demo | 1–2 |
-| MATH-006 | LLM question intent adapter | 005 | Text provider/fake, bounded catalog, safe fallback; MT09–11 | 1–2 |
-| MATH-007 | Quotas and safe observations | 005–006 | MT14,17; no private data; unknown usage/cost remains unknown | 1–2 |
-| MATH-008 | React demo page and protected gateway | 005–006, demo infrastructure | Full browser flow, no backend key or answer leakage | 2–3* |
-| MATH-009 | Integration and acceptance | 007–008 | MT01–17, regression, OpenAPI, browser, approved live smoke | 2–3 |
-| MATH-010 | Review, release, closure | 009 | CI, approved merge, HTTPS/digest smoke, release evidence, archive | 1–2 |
+## Product decisions
 
-*The original 2–3 hour UI estimate assumes an existing protected gateway. The current repository has a proposed local Movie React client only; gateway, hosting, quota, and release work need their own estimates and change proposals. The original 14–24 hour total and 2–4 day calendar therefore cannot be used as a credible end-to-end date. Keep the offline engine and API as the first demonstrable milestone while the UI path is prepared.
+- Use a bounded parser that builds trusted SymPy Integer/Rational values from validated tokens. The engine alone decides mathematical equivalence and completion. No arbitrary learner expression reaches `sympify`, `parse_expr` or executable code.
+- Provide three narrowly scoped, typed, model-callable Math tools. The real question path must demonstrate model-selected `analyze_equation`; `validate_step` and `check_solution` are independently verified deterministic handlers. The model never judges correctness or supplies learner-facing raw text.
+- Preserve the three proposed public session operations. Reuse the hosted `demo/` SPA and gateway for protected Math adapters; add no separate frontend or browser API key.
+- Start with a bounded in-memory session store only if the serving topology is one worker and one replica. A shared store needs a separate approved change. Keep the product disabled by default.
+- Keep Research and Movie contracts unchanged. Use existing `feature-028`–`033` OpenSpec slices, one active change at a time; do not revive the removed `add-math-tutor-mvp` draft.
 
-## Fastest dependency path
+These decisions amend the earlier Fraction/text-intent plan. Record their normative details in the MVP/API documents and the relevant OpenSpec delta before implementation. A CAP identifier can be assigned separately; it does not block MATH-001.
 
-1. Complete the [technical UI sprint](technical-ui-sprint.md) first. Reuse `feature-027-movie-demo-local-client` only if its shell is already available; Movie-specific functionality is not required for the Tutor technical milestone.
-2. Build the pure math engine and offline API in change-sized slices. Keep the existing Research and Movie contracts untouched. The current production container uses one Uvicorn process; verify that the deployed service still has one replica before enabling in-memory sessions.
-3. Implement a production same-origin gateway, authentication, rate limits, budget, static UI release and rollback through reviewed changes. Movie's proposed DMO-005–007 cover similar infrastructure, but their scope is not yet implemented and must explicitly admit Tutor paths before reuse. A local Vite proxy is not a production gateway.
-4. Run closed browser acceptance, bounded paid LLM smoke, and Research/Movie regression. Enable the flag only after these gates pass. Merge to `master` is an explicit owner action and triggers the existing automatic API release.
+## Development tasks
 
-The OpenSpec backlog holds separate proposed changes for the engine/API, Tutor browser page, and hosted gateway/release path. Promote only one change at a time. The original temporary draft has been removed; the product documents and proposed backlog rows are the retained planning input.
+Estimates are rough focused engineering hours from planning, excluding approvals, CI waiting, provider access, VPS work and any persistence dependency. Re-estimate after MATH-001; they are not a release date.
 
-## Deferred product work
+| ID | Outcome | Depends on | OpenSpec slice | Exit evidence | Hours |
+|---|---|---|---|---|---:|
+| MATH-001 | Read-only preflight: current SHA, active slot, contracts, provider/tool API, demo auth/gateway, worker topology, test baseline and reusable parts | — | Before `feature-028` | Recorded facts, gaps and agreed contract amendments | 1–2 |
+| MATH-002 | Safe parser and exact SymPy arithmetic | 001 | `feature-028` | MT04–07; grammar, injection and size limits | 2–3 |
+| MATH-003 | Exercise generator, equivalent-step and completion verdicts | 002 | `feature-028` | MT01–07; seeded cases, alternate paths, no answer leakage | 1–2 |
+| MATH-004 | Bounded sessions, owner/audience, revision and hint policy | 003 | `feature-029` | MT08, MT12–13, MT19; token, expiry, concurrency and fallback | 2–3 |
+| MATH-005 | Three public API operations, DTOs and errors | 004 | `feature-029` | Offline create → incorrect/accepted step → hint → solved; OpenAPI | 1–2 |
+| MATH-006 | Three typed tools, bounded question intent and provider/fake integration | 005 | `feature-030` | MT09–11, MT18; direct tool tests, fake and authorized real tool smoke | 2–4 |
+| MATH-007 | Rate/concurrency bounds, safe usage and cost observations | 005–006 | `feature-030` | MT14, MT17; actual values or null, no private text | 1–2 |
+| MATH-008 | Authenticated demo adapters and React exercise screen | 005–007, technical UI sprint | `feature-031` client; `feature-032` gateway | MT16, MT19; two-tester isolation, browser recovery, no key/root exposure | 2–4 |
+| MATH-009 | Integration guide, regression and product acceptance | 007–008 | `feature-033` | MT01–20 recorded PASS/FAIL/NOT_RUN with redacted evidence | 2–3 |
+| MATH-010 | Release readiness, controlled rollout and closure | 009, `ops-022` | `feature-033` | Approved release, API digest/UI SHA, HTTPS smoke, rollback and archive | 1–2 |
 
-MATH-101 full fraction arithmetic and rational answers; MATH-102 percentages and proportions; MATH-103 adaptive generator; MATH-104 durable history and PostgreSQL ownership; MATH-105 teacher view; MATH-106 controlled open-ended explanations after leakage evaluation; MATH-107 public access/privacy/safety and multiworker scaling. Prioritize after closed-demo evidence.
+**Planning total:** 15–27 focused hours, subject to MATH-001 findings. A missing provider capability, shared store, or host change is a separately scoped dependency, not an implicit addition to these estimates.
+
+## Delivery order and gates
+
+1. **Preflight:** MATH-001 can start now. Confirm current code and product contract before proposing `feature-028`.
+2. **Offline engine:** `feature-028` delivers MATH-002–003 and independent parser/engine tests. No API, model or live deployment is needed for this gate.
+3. **Usable API:** `feature-029` delivers MATH-004–005. A client can complete a generated exercise with the LLM disabled. Settle token, revision, owner and error mappings in its proposal.
+4. **Pedagogical tools:** `feature-030` delivers MATH-006–007. Verify deterministic tool results first, then fake tool calling and one budgeted real model-selected question tool call before expanding telemetry.
+5. **Protected browser:** `feature-031` and `feature-032` deliver MATH-008 against the existing hosted shell and gateway. Product routes require the tester session and independent Math token.
+6. **Acceptance/release:** `feature-033` delivers MATH-009–010 after TUI-004–006 and `ops-022` evidence. Verify API/demo compatibility, Research/Movie regression, bounded live question, controlled enablement and recovery.
+
+Promote one OpenSpec row at a time. Each change has its own proposal, design, spec delta, tasks, tests, verification and archive. The [OpenSpec backlog](../../../openspec/backlog.md) controls change status; this product backlog does not mark implementation complete.

@@ -1,18 +1,24 @@
 # Math Tutor v0.1 — Draft REST API
 
-**Status:** Proposed, not a published contract. Confirm exact bodies and error mappings in an OpenSpec delta before implementation. New routes are additive under `/api/v1`; the Research and Movie APIs do not change. JSON is UTF-8. Examples are illustrative, not fixtures.
+**Status:** Proposed, not a published contract. Confirm exact bodies, ownership and new error mappings in an OpenSpec delta before implementation. This is additive under `/api/v1`; Research and Movie contracts do not change. JSON is UTF-8. Examples are illustrative, not fixtures.
 
-| Method | Path | Purpose |
+## Operations and authentication
+
+| Public method | Path | Purpose |
 |---|---|---|
-| `POST` 201 | `/api/v1/math-tutor/sessions` | Create an exercise. |
+| `POST` 201 | `/api/v1/math-tutor/sessions` | Generate one exercise and return its independent session token once. |
 | `GET` 200 | `/api/v1/math-tutor/sessions/{id}` | Read a safe session snapshot. |
-| `POST` 200 | `/api/v1/math-tutor/sessions/{id}/messages` | Check a step, request a hint, or ask a question. |
+| `POST` 200 | `/api/v1/math-tutor/sessions/{id}/messages` | Process one step, hint or question. |
 
-All routes require the existing `X-API-Key`. Create returns a separate cryptographically random session secret with at least 128 bits of entropy. Subsequent reads and writes require the provisional `X-Math-Session-Token` header. Store only its hash, compare in constant time, and return no session data for an invalid secret. The shared API key does not establish individual ownership; add a stable principal check only if one is introduced. Use `Cache-Control: no-store` on successes and errors. The gateway holds the upstream key; the browser never receives it.
+The browser uses the same three logical operations through `/api/demo/v1/math-tutor/sessions`, `/api/demo/v1/math-tutor/sessions/{id}` and `/api/demo/v1/math-tutor/sessions/{id}/messages`. These are thin adapters over the same application service and schemas, not a second math implementation. The existing `/api/demo/v1/session` login contract remains unchanged.
+
+All public routes require `X-API-Key`. Creation returns a separate cryptographically random `session_token` with at least 128 bits entropy. Subsequent reads and writes require `X-Math-Session-Token`; only its hash is stored and comparisons are constant-time. The shared API key is not a learner principal. A session is bound to the direct-API audience or the demo audience; tokens cannot cross audiences. The demo adapter requires an active verified tester session cookie, rechecks its database row on each action and binds sessions to that tester's stable ID, never a browser-supplied username. The Nginx gateway supplies `X-API-Key` server-side; the browser never receives or sends it.
+
+Use `Cache-Control: no-store` on all product/session responses, including errors. Reject unknown schema fields. Cookie-authenticated mutations reject missing or untrusted `Origin` except an explicitly configured local development origin; do not enable wildcard CORS. Keep tokens out of URLs, logs and browser persistence.
 
 ## Create and snapshot
 
-Request: `{"level":"standard"}`. Allowed levels: `basic`, `standard` (default), `challenge`. Reject unknown fields according to the final schema. No custom equation, answer, or seed is accepted.
+Request: `{"level":"standard"}`. Allowed levels: `basic`, `standard` (default), `challenge`. No custom equation, answer or random seed is accepted.
 
 Illustrative `201` response:
 
@@ -30,54 +36,51 @@ Illustrative `201` response:
     "revision": 0,
     "hint_level": 0,
     "remaining_messages": 40,
-    "expires_at": "2026-12-22T13:00:00Z",
+    "expires_at": "2026-12-26T14:00:00Z",
     "last_feedback": null
   }
 }
 ```
 
-`GET` returns `{"session": {...}}` and never returns the secret. Status is `active` or `solved`; UTC expiry uses server time. After completion, `current_equation` may contain only the learner's verified final equality. There is no history endpoint; the client may keep a display-only conversation in browser memory.
+`GET` returns `{"session":{...}}` without the token. Status is `active` or `solved`; UTC expiry uses server time. After completion, `current_equation` may contain only the learner's verified final equality. No answer key, grading evidence, provider output or full history is returned. There is no history endpoint; the client may keep a display-only conversation in browser memory.
 
 ## Messages and transitions
 
-Every message carries nonnegative `expected_revision`. A step has one equality of at most 256 characters; a question has at most 512 characters; a hint has no text.
+Every message has a nonnegative `expected_revision`. A step has one equality of at most 256 characters; a question has at most 512 characters; a hint has no text.
 
 ```json
 {"type":"step","text":"2x=12","expected_revision":0}
-```
-
-```json
 {"type":"hint","expected_revision":1}
+{"type":"question","text":"Почему нужно делить обе части?","expected_revision":2}
 ```
 
-```json
-{"type":"question","text":"Why divide both sides?","expected_revision":2}
-```
+The response contains the same safe `session` snapshot as `GET`, with updated revision, remaining count, expiry and `last_feedback`. A feedback item has `code`, short reviewed Russian `message` and `degraded`. Proposed codes: `accepted`, `incorrect`, `unsupported`, `no_progress`, `solved`, `hint`, `explanation`, `refuse_answer`, `off_topic`, `fallback`. `degraded=true` signals provider failure/invalid output or quota fallback; ordinary out-of-scope redirection is not degraded. Raw model output and malformed learner input are never echoed.
 
-The response contains the same safe `session` snapshot as `GET`, with updated `revision`, `remaining_messages`, expiry, and `last_feedback`. A feedback item has `code`, Russian `message`, and `degraded`. Codes proposed: `accepted`, `incorrect`, `unsupported`, `no_progress`, `solved`, `hint`, `explanation`, `refuse_answer`, `off_topic`, `fallback`. `degraded=true` means provider failure, invalid output, or quota fallback; an ordinary out-of-scope question is not degraded. Raw model output and malformed learner input are never echoed. A supported but incorrect step returns HTTP 200 with feedback; invalid request shape or oversize text returns 422.
+Every processed step, hint or question increments revision once and consumes one message, including incorrect steps and fallbacks. Only accepted/solved updates `current_equation`; accepted resets hint level. Hint level stops at two; a question classified `ask_hint` follows the same cap. Other questions leave it unchanged. Solved sessions are terminal for messages but readable until expiry. Deterministic step checking and hints work while the LLM is disabled/unavailable.
 
-Each processed step, hint, or question increments the revision and consumes one message, including incorrect steps and fallbacks. Only an accepted or solved step updates `current_equation`; an accepted step resets `hint_level`. Hint level stops at two; a question classified `ask_hint` follows the same policy. Other questions leave it unchanged. Solved sessions are terminal for messages, but readable until expiry.
-
-Serialize mutation per session; compare `expected_revision` before applying it and commit the snapshot atomically. Do not hold a global store lock during provider I/O. On stale revision, return 409 and let the client `GET` before an intentional retry. Do not automatically replay a mutation after an ambiguous timeout. A new session replaces the old browser secret; the old session expires naturally.
+Serialize mutations per session and compare `expected_revision` under the lock/reservation. Do not hold a global store lock during provider I/O. On stale revision or ambiguous timeout, `GET` first and let the client retry deliberately. Do not automatically replay mutations. A restart loses in-memory sessions; the UI offers a new exercise.
 
 ## Draft error mapping
 
-Use the platform envelope `{"error":{"code":"...","message":"..."}}` exactly; do not add a top-level `request_id`. The existing status-to-code convention is in [the published API contract](../../api-contract.md) and [error spec](../../../openspec/specs/error-contract/spec.md). Any new 409, 410, or 429 behavior needs an explicit spec delta and matching handler/tests.
+Use the platform envelope `{"error":{"code":"...","message":"..."}}`, with optional `details` and no top-level `request_id`. Existing [published API errors](../../api-contract.md) and [error spec](../../../openspec/specs/error-contract/spec.md) remain authoritative. New 403/409/410/429 behavior requires explicit delta, handlers and tests.
 
-| Status | Condition |
+| Status | Proposed condition |
 |---|---|
-| 401 | Existing API key authorization fails. |
-| 404 | Feature disabled, unknown session, or missing/wrong session secret. |
-| 409 | Stale revision or a message on a solved session. |
-| 410 | Expired session only if its valid secret can be checked against a bounded tombstone; otherwise 404. |
-| 422 | Invalid schema or oversized input. |
-| 429 | An agreed create/message quota or per-session message cap is reached. |
-| 503 | Store capacity or service unavailable. |
+| 401 | Existing API key or demo tester authentication fails. |
+| 403 | Authenticated but suspended tester cannot execute a product action; exact gateway behavior to settle in the API change. |
+| 404 | Feature disabled, unknown/evicted session, missing/wrong token, foreign tester or wrong audience; do not disclose state. |
+| 409 | Stale revision, concurrent in-flight mutation or mutation of a solved session; client GETs to reconcile. |
+| 410 | Optional authenticated expiry only with a bounded tombstone; otherwise use 404 consistently. |
+| 422 | Invalid schema or oversized input. A well-formed step outside the supported math grammar returns 200 `unsupported`. |
+| 429 | Agreed create/message/question limit or exhausted per-session message budget. |
+| 503 | Session store unavailable/capacity; a model outage returns safe degraded 200 when the service can still respond. |
 
-Exact codes, the per-session cap status, and whether 410 is useful remain decisions for the first API proposal. No unbounded tombstone store. An LLM failure yields a safe fallback when possible, not a 5xx. Unexpected failures use the generic error handler without stack traces, secrets, or provider text.
+Exact error codes, per-session cap mapping and the value of 410 remain decisions for `feature-029`. No unbounded tombstone store. Unexpected failures use the generic safe handler without stack traces, SQL, provider text or secrets.
 
-## Browser and smoke integration
+## Provider and browser integration
 
-Proposed browser route: `/math-tutor` inside the planned React demo module. Keep the session secret and conversation only in memory. Submit the latest revision; on 409 fetch the server snapshot and let the user retry deliberately. On expiry or restart, clear the secret and offer a new exercise. Render equations and feedback as escaped text; never use raw HTML. The client must not calculate or contain the expected solution.
+The internal Math tools are not HTTP endpoints. `analyze_equation`, `validate_step` and `check_solution` have strict empty-object argument schemas; actual session and step are server context, not model arguments. See the [MVP scope](mvp-0.1.md) for tool policy and bounds. On question turns the provider normally sees only `analyze_equation`; the other two handlers are tested directly and do not replace the deterministic pre-commit verdict. A model-selected tool continuation may use at most two model requests and one tool call per question; only a validated intent maps to a reviewed template.
 
-For development smoke, create a session with `X-API-Key` and `{"level":"standard"}`, keep returned ID/secret private, then `GET` and post a hint with `X-Math-Session-Token` and `expected_revision:0`. Solve the generated equation rather than assuming the illustrative example. Check incorrect and alternate steps, question fallback, and final confirmation. Use an internal seeded generator for tests only. Operational observations may include request ID, duration, outcome, call count and provider-reported usage; unknown cost remains null, and no student text, root, secret, prompt or raw provider output is recorded.
+The protected client runs inside the existing `/demo/` SPA, using same-origin `/api/demo/v1/math-tutor/*` routes. It keeps the Math token and conversation only in memory. It submits the latest revision, reconciles conflicts with `GET`, clears state on expiry/sign-out and renders escaped text. The session cookie stays HttpOnly; the API key remains in the gateway. No clean `/demo/math-tutor` deep link is promised without a separate routing decision.
+
+For development smoke, create a session with `X-API-Key`, keep the returned ID/token private, read it and post a hint with `expected_revision:0`. Solve the generated equation rather than assuming this illustrative example. Test wrong/alternate steps, question fallback and final confirmation. Use seeded generation only in tests. A future Next.js client uses an authorized server-side gateway/BFF, keeps the upstream API key server-side and propagates the independent Math session token safely; implementing that client is outside v0.1.

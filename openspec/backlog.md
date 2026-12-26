@@ -114,12 +114,12 @@ was removed after its product-level content was integrated here and in the produ
 
 | ID | Status | Scope | Design reference |
 |---|---|---|---|
-| `feature-028-math-tutor-engine` | Proposed | Restricted exact parser, seeded exercise generator, deterministic step equivalence and completion, with offline tests (MATH-001–003). No public route. | `docs/capabilities/math-tutor/mvp-0.1.md` §Mathematical invariants |
+| `feature-028-math-tutor-engine` | Proposed | Preflight, bounded AST parser with trusted exact SymPy arithmetic, seeded exercise generator, deterministic step equivalence/completion and offline tests (MATH-001–003). No public route. | `docs/capabilities/math-tutor/mvp-0.1.md` §Mathematical invariants |
 | `feature-029-math-tutor-session-api` | Proposed | Feature-gated bounded sessions, safe hint policy, schemas and authorized create/read/message routes with tests (MATH-004–005). Resolve token, revision and error mappings in the proposal. | `docs/capabilities/math-tutor/api-contract.md` |
-| `feature-030-math-tutor-question-intents` | Proposed | Reuse the text LLM provider for bounded question intent classification, safe template responses, quotas and privacy-safe observations (MATH-006–007). | `docs/capabilities/math-tutor/mvp-0.1.md` §Tutor and browser behavior |
-| `feature-031-math-tutor-demo-client` | Proposed | Extend the technical React Tutor page with the product exercise flow, browser recovery and offline client checks (MATH-008 local part). Reuse the technical sprint shell. | `docs/capabilities/math-tutor/backlog.md` §Fastest dependency path |
-| `feature-032-math-tutor-demo-gateway` | Proposed | Extend the technical same-origin gateway to the product Tutor routes, with session-secret handling, quotas, budget, bypass and concurrency tests. | `docs/capabilities/math-tutor/backlog.md` §Fastest dependency path |
-| `feature-033-math-tutor-demo-release` | Proposed | Independent versioned static UI release and rollback, closed remote browser acceptance, live bounded question smoke, Research/Movie regression and release evidence (MATH-009–010). | `docs/capabilities/math-tutor/mvp-0.1.md` §Acceptance matrix |
+| `feature-030-math-tutor-question-intents` | Proposed | Add three typed Math tool handlers, bounded model-selected `analyze_equation` question intent, safe templates/fallback, quotas and privacy-safe observations (MATH-006–007). | `docs/capabilities/math-tutor/mvp-0.1.md` §Tutor policy and model tools |
+| `feature-031-math-tutor-demo-client` | Proposed | Extend the hosted React Tutor view with the product exercise flow, browser recovery and offline client checks (MATH-008 client part). | `docs/capabilities/math-tutor/backlog.md` §Delivery order and gates |
+| `feature-032-math-tutor-demo-gateway` | Proposed | Add protected Math demo adapters through the existing same-origin gateway, with tester ownership, session-token handling, quotas, budget, Origin/bypass and concurrency tests. | `docs/capabilities/math-tutor/backlog.md` §Delivery order and gates |
+| `feature-033-math-tutor-demo-release` | Proposed | Release the Math view through the existing versioned demo channel, with closed browser acceptance, real model-selected tool smoke, Research/Movie regression, selective-release readiness and rollback evidence (MATH-009–010). | `docs/capabilities/math-tutor/mvp-0.1.md` §Acceptance matrix |
 
 Row template:
 

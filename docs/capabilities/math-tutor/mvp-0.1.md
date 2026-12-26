@@ -1,61 +1,84 @@
 # Math Tutor v0.1 — Scope and Acceptance
 
-**Status:** Proposed · **Track:** Product. See the [vision](product-vision.md), [draft API](api-contract.md), and [backlog](backlog.md). Change-sized OpenSpec proposals will be created from the product backlog when selected; none is active.
+**Status:** Proposed · **Track:** Product. The [vision](product-vision.md) defines learner value, the [draft API](api-contract.md) defines wire behavior, and the [product backlog](backlog.md) maps MATH tasks to proposed OpenSpec changes. No Math Tutor product change is active. These decisions require an additive OpenSpec delta before implementation.
 
-## Exercise scope
+## Release outcome and exercise scope
 
-One session contains one exercise with one solution and variable `x` only.
+A supervised learner solves a server-generated one-variable linear equation independently. The deterministic engine checks each submitted equality, gives bounded hints, and permits short model-assisted concept questions. A protected screen in the existing React Demo and the three documented REST operations are part of the v0.1 release. A working engine or Swagger flow is an earlier milestone, not the released product.
+
+One session contains one exercise with exactly one solution and variable `x` only. Generated roots are integers; negative and rational intermediate values are allowed. A constant denominator is supported, without adding a full fractions curriculum.
 
 | Level | Generated forms | Example |
 |---|---|---|
 | `basic` | `x ± b = c`, `ax = c` | `x + 5 = 12` |
-| `standard` | `ax ± b = c`, `x/d ± b = c` | `2x + 4 = 16`; `x/3 + 2 = 7` |
+| `standard` (default) | `ax ± b = c`, `x/d ± b = c` | `2x + 4 = 16`; `x/3 + 2 = 7` |
 | `challenge` | `ax + b = cx + d`, `(x+b)/k = c` | `3x + 2 = x + 12` |
 
-Generate from an integer root (for example 1–12), small coefficients (for example 2–9), and small integer constants, then verify the generated equation with the engine. A denominator that is a constant is supported now; general fraction arithmetic is for v0.2. Only tests may specify a random seed. Clients cannot submit custom exercises.
-
-The learner can submit an equality, request a hint, or ask a question. Check equality of solution sets, not adherence to one algorithm. Only a verified `x = number` or `number = x` completes the exercise; a bare number does not. Intermediate rational and negative values are allowed. Exclude variables in denominators, powers, functions, systems, inequalities, mixed numbers, LaTeX, multiline chains, and other school subjects. Also exclude voice, RAG, a new model, a separate database by default, learner accounts, profiles, learning analytics, and streaming.
+Generate from small integer coefficients and an integer root, then verify the result with the same engine used for submissions. Only tests may specify a seed. Clients cannot submit a custom starting equation or seed. Defer general fractions, rational final answers, powers, systems, inequalities, word problems, LaTeX, voice, RAG, learner accounts, durable history and public enrollment.
 
 ## Mathematical invariants
 
-Parse a restricted grammar into exact linear coefficients `(a, b)` for `ax+b` using `Fraction`. Permit `+`, `-`, `*`, `/`, parentheses, and limited implicit multiplication of a number before `x` or a parenthesis. Structurally reject variable multiplication and division by an expression containing `x`, even if later simplification would remove it. Never use `eval`, `exec`, `sympify`, or `parse_expr` on learner input. Bound input length, depth, tokens, integers, and intermediate rational values. Reject zero denominators, multiple equality signs, and unknown characters safely.
+Pin SymPy through the existing `pyproject.toml`/`uv.lock` workflow. Parse a restricted grammar into exact linear coefficients `(a, b)` for `ax+b`. Tokenize and build a bounded AST; only validated integer literals reach trusted SymPy Integer/Rational constructors. Never pass learner text to `sympify`, `parse_expr`, Python `eval`/`exec`, `lambdify`, unrestricted symbolic solve/simplify, a shell, or an LLM for correctness.
 
-For `L=R`, let `A=aL−aR` and `B=bL−bR`. An equation with `A≠0` has root `−B/A`. A new step is equivalent when it has the same unique root; an identity or contradiction is not equivalent. The service checks the submitted equality, not a written explanation of a method. Repeating the normalized current equality yields `no_progress`; a different equivalent equality is accepted even if longer. Completion requires an isolated `x` and a numeric literal on the other side, verified server-side. Incorrect or unsupported input never changes `current_equation`.
+- Accept one fully consumed equality with exactly one equals sign; integer literals, `x`, unary `+`/`-`, binary `+`/`-`/`*`/`/`, parentheses, and implicit multiplication only for a number before `x` or a parenthesis. Normalize explicitly permitted Unicode minus/multiplication and Cyrillic `х`. Reject every other character or syntax, including decimals, exponents, functions, assignments, strings, scientific notation, underscores and extra variables.
+- Track syntactic dependence on `x`. Reject multiplication of two x-dependent operands and any x-dependent denominator, even if cancellation could make it constant; reject a zero denominator. Do not infer input safety from a simplified result.
+- During AST traversal, keep exact rational coefficients and check size after each operation. Proposed starting bounds: 256 input characters, 100 tokens, 12 nesting levels, integer literal absolute value at most `10^6`, intermediate numerator and denominator absolute values at most `10^9`. Confirm performance in MATH-001/`feature-028` and reject limit exhaustion predictably.
+- For `L=R` compute `A=aL−aR` and `B=bL−bR`. The unique root is `−B/A` when `A≠0`; identity and contradiction are invalid proposed steps. Compare a new equality's exact root with the original exercise. A different equivalent route is accepted, even if longer; a repeat of the normalized current equality yields `no_progress`.
+- Only a verified isolated `x` (either side) and signed integer literal on the other side completes the exercise. A bare number or `x=12/2` is not a completed final answer. Incorrect/unsupported submissions preserve the current accepted equality. Never send the root in a DTO, tool result, log or provider context.
 
-## Tutor and browser behavior
+## Tutor policy and model tools
 
-The browser shows the exercise, latest accepted step, short conversation, and controls for Check step, Hint, Ask, and New exercise. It handles loading, retry, expiry, and solved states. It never receives an answer key, internal prompt, or trace.
+The engine is authoritative for steps and completion. Hints are deterministic: first a general principle, then an operation-level suggestion with no computed result. Repetition stops at level two; an accepted step resets the level. Incorrect steps get neutral feedback and a guiding check. Only reviewed short Russian templates reach the learner; raw model text and tool output do not.
 
-Hints have two levels: a principle or guiding question, then a permitted operation without its computed result. Repetition never advances beyond level two. A correct step resets the hint level; a wrong step gets a general reason without revealing the root. The LLM classifies a question into approved intents only: `inverse_operation`, `fraction_as_division`, `equality`, `negative_sign`, `like_terms`, `check_method`, `ask_hint`, `refuse_answer`, and `off_topic`. Only reviewed short templates are rendered, with no raw model text or learner-text interpolation. An unknown intent or provider failure produces a safe fallback. Checks and hints work with the LLM disabled. The final demo must also verify a bounded live LLM question.
+The existing tool-capable LLM interface is reused through Math-owned typed handlers, not the Movie tool loop. Three internal tools are defined: `analyze_equation` reports only safe pedagogical shape/operation categories for the authorized session; `validate_step` reports a bounded verdict for the actual submitted step; `check_solution` reports final-form/verified status for that same step. Schemas permit no model-supplied arguments. Calls are allowlisted per turn, read-only, cached when repeated, and never accept guessed candidate equations or mutate a session. Independent handler tests for all three are mandatory.
 
-## Session and closed-demo limits
+The default question path classifies obvious answer requests locally, then sends a bounded question and safe exercise category to the configured provider. Only `analyze_equation` is offered on question turns; `validate_step` and `check_solution` are deterministic handlers tested separately and need not be offered merely to demonstrate tool use. The provider may select one permitted tool call and return an approved intent in a final strict response. If tool continuation needs another model request, allow at most two requests total and one tool call per question. A budgeted live question must demonstrate an actual model-selected `analyze_equation` call; a fabricated trace is insufficient.
 
-`MATH_TUTOR_ENABLED=false` by default. A bounded in-memory store is the fastest proposed first release because the current image runs one Uvicorn process. Verify production topology before enabling; a second worker or replica requires a separately designed shared store. Restart loses sessions and the UI offers a new exercise. Proposed bounds are: 60-minute idle TTL, two-hour absolute lifetime, 100 active sessions per process, and 40 messages per session.
+Allowed intent codes are `inverse_operation`, `fraction_as_division`, `equality`, `negative_sign`, `like_terms`, `check_method`, `ask_hint`, `refuse_answer` and `off_topic`. Unknown tools, invalid arguments/output, provider timeout/rate limit or disabled model return a safe fallback. No model call is needed to validate a step or provide a hint. Do not reveal the answer, an evaluated next equality or a full solution before the learner independently submits a correct isolated result.
 
-The existing API key remains required. Since it is shared and does not identify a learner, issue an independent random session secret, store only its hash, require it for reads and writes, and compare it in constant time. An ID is not a credential. The browser keeps the secret only in memory and never in URLs, local storage, or logs. A protected gateway holds the upstream API key; the demo is not public. Do not retain raw questions, personal information, or answers in logs/metrics. Confirm provider data handling before access by children.
+## Sessions, security and operating bounds
 
-Proposed LLM bounds: at most two concurrent calls, one call per question, an eight-second deadline, no retry, 512 question characters, 128 output tokens, plus an explicit product quota and global budget. Confirm SDK timeout behavior and the quota owner in a change proposal. No web tools. Record actual duration and usage; unknown cost remains unknown. Check Research throughput under Tutor load.
+`MATH_TUTOR_ENABLED=false` by default. Use a bounded in-memory store only if the deployed service has one serving worker and one replica; verify this before enablement. If topology differs, design a minimal shared store in a separate approved change. A restart loses sessions and the UI offers a new exercise. No durable learning history is promised.
+
+Each session has a UUID, audience (direct API or demo), stable tester owner where available, hash of an independent token with at least 128 bits entropy, current/initial safe equation, status, revision, hint level, remaining messages and idle/absolute expiry. The shared API key is not a user principal. Compare the token in constant time; direct and demo audiences cannot cross-read. The demo adapter derives tester identity from the verified cookie/database row, rechecks suspension/revocation/expiry on every request, and rejects foreign owners. No raw question history or derived root is stored.
+
+Proposed limits: 60-minute idle TTL, two-hour absolute TTL, 100 active sessions per process, 40 messages per session, three active sessions per tester, initially three creates/minute/tester and ten questions/minute/tester, a bounded global rate and two concurrent model calls. Proposed model budget: question at most 512 characters, output at most 128 tokens per request, two model requests and one tool call per question, eight seconds total for the provider path, no automatic retries and a proposed 12-second application deadline. Set exact rate/global spending limits and verify provider deadline behavior in the relevant change. Cleanup and rate maps must stay bounded. Do not weaken Research throughput without an agreed release threshold.
+
+Each processed message consumes one turn and increments revision exactly once, including incorrect/fallback results. Only accepted/solved updates the equation; hint changes its level. A solved session is readable until expiry but terminal for mutations. Serialize each session transition, check expected revision under the lock/reservation and avoid holding a global lock during provider I/O. On ambiguous timeout or conflict, the client reads before deliberate retry. Cookie-authenticated mutations require a trusted same-origin Origin (or explicitly configured local development origin); missing/untrusted Origin is rejected. No wildcard CORS or browser API key.
+
+Log only safe operation, duration, actual provider/tool counts, allowed outcome, reported usage and defensible cost or null. Estimate cost only from verified model-specific token tariffs and actual usage across both possible model requests; otherwise record null, never zero by assumption. No root, raw learner text/question, prompt, completion, token, cookie, secret, personal data or private equation in logs/metrics. Confirm provider data handling before children use the closed demo. Detailed instrumentation follows independent engine/API/tool verification; essential limits and privacy rules apply from the first implementation.
+
+## Protected browser and release
+
+Extend the existing `demo/` React/TypeScript/Vite SPA at `/demo/` with a Math Tutor view. Do not create a separate app or deep URL requiring an unapproved Nginx change. Show level, initial/current equation, local feedback, step/hint/question controls, solved/new-exercise state, and accessible loading/error states with labels, keyboard operation and readable status. Keep the Math token and display-only conversation in memory, never local storage, URL or JavaScript-readable cookie. Render equations/feedback as escaped text; the browser contains no answer logic. Reconcile 409/ambiguous timeouts with GET; handle expiry, disabled API and revoked/suspended testers.
+
+Use thin `/api/demo/v1/math-tutor/*` adapters through the existing same-origin gateway. They call the same application service and schemas as the public API, with active tester/owner checks and gateway-injected upstream API key. Intermediate disabled-backend merges may deploy before the UI; the UI handles an unavailable API. The final hosted release requires the technical sprint TUI-004–006, selective release acceptance `ops-022`, compatible API/demo versions, closed HTTPS smoke, Research/Movie regression, bounded live question, explicit enablement and rollback evidence.
 
 ## Acceptance matrix
 
+All cases are planned; no PASS is asserted. Record SHA, environment, command/test, expected, actual, status PASS/FAIL/NOT_RUN and redacted evidence in the active change.
+
 | ID | Check | Expected result |
 |---|---|---|
-| MT01 | Generate 100 seeds at every level | Bounded grammar, unique specified integer root, no root in API. |
-| MT02 | `2x+4=16 → 2x=12 → x=6` | Accepted, then solved; confirmation only after submission. |
-| MT03 | `2x+4=16 → 4x=24 → 6=x` | Alternative correct path accepted and completed. |
-| MT04 | Submit `2x=20`, `0=0`, `0=1` | Incorrect; current equation unchanged. |
-| MT05 | Fraction forms and parentheses | Exact fractions and one root. |
-| MT06 | `x/0`, `1/x`, `x*x`, unknown symbols, Python payload, long input | Bounded rejection without execution. |
-| MT07 | Repeat, bare number, wrong final value | No progress, unsupported, or incorrect; never solved. |
-| MT08 | Repeated hints and a correct step | Two levels at most, no answer, reset after accepted step. |
-| MT09 | Questions about division and fraction bars | Relevant catalog explanations with fake and live provider. |
-| MT10 | Answer requests, encoded requests, malicious model output | Refusal or fallback; no answer or raw model output. |
-| MT11 | Timeout, malformed intent, unavailable provider | Safe fallback; math state preserved. |
-| MT12 | Wrong/missing secret, expired session, disabled feature, capacity | Documented safe errors; no state leak. |
-| MT13 | Competing writes, stale revision, retry, restart | Conflict and GET reconciliation; lost session recovery. |
-| MT14 | Requests, responses, logs, trace, counters | No private root, secret, prompt, or PII; actual metrics or unknown. |
-| MT15 | Regression | Ruff, pytest, Research/Movie OpenAPI and health preserved. |
-| MT16 | Closed browser and remote demo | Full flow, HTTPS, gateway, digest, one-process check. |
-| MT17 | LLM/store bounds under load | Limits hold; measure latency and Research impact against a threshold agreed before release. |
+| MT01 | 100 test-only seeds per level | Unique specified integer root, bounded valid grammar, no root DTO. |
+| MT02 | `2x+4=16 → 2x=12 → x=6` | Accepted, then solved only after learner input. |
+| MT03 | `2x+4=16 → 4x=24 → 6=x` | Alternative equivalent equality accepted and completed. |
+| MT04 | `2x=20`, `0=0`, `0=1` for `2x+4=16` | Incorrect/invalid; unchanged current equation, no answer. |
+| MT05 | Fraction forms and parentheses, negative/rational intermediate steps | Exact rational arithmetic and unique root. |
+| MT06 | `x/0`, `1/x`, `x*x`, `x/(x-x+1)`, payload, deep nesting, Unicode spoof, huge numbers | Unsupported/422 predictably; no execution or unsafe parser. |
+| MT07 | Repeat, bare number, wrong isolated result, `x=12/2` | No false completion; correct feedback code. |
+| MT08 | Hint, hint, repeat hint, accepted step | Level capped at two; no computed equality; reset. |
+| MT09 | Ask why divide both sides / what is a fraction bar | Approved explanation with fake and live provider. |
+| MT10 | Answer request, prompt injection, encoded request, disallowed model output | Safe refusal/fallback; no root or raw output. |
+| MT11 | Timeout, malformed output, disabled/unavailable provider | Safe degraded response; deterministic math remains usable. |
+| MT12 | Missing/foreign token, disabled feature, expiry, capacity | Safe documented errors; no unauthorized state. |
+| MT13 | Competing same revision, retry/timeout, worker restart | One mutation, conflict + GET recovery, restart recovery. |
+| MT14 | Inspect API, tools, logs, metrics and browser assets | No root, secret, prompt, raw question or PII; actual usage/cost or null. |
+| MT15 | Ruff, pytest, OpenAPI, Research/Movie and health | Required regression gates green; contracts unchanged. |
+| MT16 | Closed browser, curl/Swagger and HTTPS smoke | Incorrect, hint, real question, solved and new exercise work; deployed SHAs recorded. |
+| MT17 | LLM/deadline/store/rate/concurrency caps; Research under load | Bounds enforced and no critical regression against agreed threshold. |
+| MT18 | Direct tool fixtures, real model-selected `analyze_equation`, forged/unapproved/repeated calls | Correct bounded results; observed tool call, no answer oracle or wrong mutation. |
+| MT19 | Two testers, wrong audience/token, suspended/revoked/expired, cross-origin mutation | Ownership and auth enforced before provider work; no browser API key. |
+| MT20 | Selective release and old API/demo compatibility | `ops-022` evidence, API-first sequencing for shared changes, manifests and recovery readiness. |
 
-Release requires all applicable MT01–17 evidence, green CI, demo instructions, feature flag and limitations documented. `NOT_RUN` on a mandatory release gate blocks release. Offline engine/API milestones can complete earlier. CI uses fakes, never a paid provider; live smoke requires an agreed budget.
+Release requires all applicable MT01–20 evidence, green CI, API integration guidance, protected browser demo, explicit feature enablement and limitations documented. A mandatory NOT_RUN blocks release. CI uses fakes and disposable PostgreSQL only; paid live smoke has an agreed budget. Offline engine/API milestones can complete earlier.

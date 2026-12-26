@@ -20,9 +20,9 @@ For example, with `2x + 4 = 16`, the learner may ask how to begin. The tutor ask
 
 ## Place in AI Researcher
 
-Reuse FastAPI, the text `LLMProvider`, configuration, authorization, tests, CI, and deployment. A deterministic Math Engine generates and checks equalities. Tutor policy decides the allowed teaching action. The LLM only classifies a question into an approved explanation category; public text comes from reviewed Russian templates. This deliberately limits conversational freedom to support the no-answer promise.
+Reuse FastAPI, the existing tool-capable `LLMProvider`, configuration, authorization, tests, CI, and deployment. A safe, exact SymPy-backed Math Engine generates and checks equalities from a bounded validated AST. Tutor policy decides the allowed teaching action. Three Math-owned typed tools expose only safe, session-bound pedagogical/verdict categories; the live question path must demonstrate model-selected `analyze_equation`. The LLM selects only approved explanation intents, and public text comes from reviewed Russian templates. The deterministic engine remains the sole judge of correctness and completion.
 
-Keep Math Tutor independent of Research persistence, Movie Research, TMDB, web search, the movie tool loop, and Redis. Add routes without changing existing Research or Movie contracts. The temporary React client should use a product-specific page in the planned demo module and a reviewed gateway; a later Next.js Blog can use the same REST contract through its own protected server gateway.
+Keep Math Tutor independent of Research persistence, Movie Research, TMDB, web search, the movie tool loop, and Redis. Add routes without changing existing Research or Movie contracts. Extend the existing protected `demo/` React SPA and gateway with a Math Tutor view; a later Next.js Blog can use the same REST contract through its own protected server gateway.
 
 ## Product versions
 

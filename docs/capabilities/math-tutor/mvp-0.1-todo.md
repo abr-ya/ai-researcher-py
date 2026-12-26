@@ -1,46 +1,46 @@
 # Math Tutor v0.1 — Development Todo
 
-**Status:** Not started · **Progress:** 0/10 product tasks · **Last reviewed:** 2026-12-22
+**Status:** Not started · **Progress:** 0/10 product tasks · **Last reviewed:** 2026-12-26
 
-The separate [technical UI sprint](technical-ui-sprint.md) is now the proposed first milestone: tester access, hosted page, one bounded model call, and a persisted interaction record. Its smoke result does not complete any product task below. Reuse its client and gateway when implementing the product flow.
+This checklist tracks the [canonical product backlog](backlog.md) across the existing `feature-028`–`033` OpenSpec slices. The [MVP scope and MT01–20 acceptance matrix](mvp-0.1.md) define the product gate; the [draft API](api-contract.md) holds proposed wire behavior. When a change is active, its `tasks.md` is the implementation source of truth. Mark a product box only after verified evidence, not from a proposal. No Math Tutor product change is active.
 
-This checklist tracks the [product backlog](backlog.md) across several OpenSpec changes. The [MVP scope and MT01–17 acceptance matrix](mvp-0.1.md) define what must pass. When a change is active, its `tasks.md` is the implementation source of truth; update this checklist only after the outcome and its evidence are verified. No Math Tutor change is active yet.
+The [technical UI sprint](technical-ui-sprint.md) has TUI-001–003 complete; TUI-004–006 remain in proposed `feature-036`. Its fixed model smoke and attributed record do not complete any MATH task. The offline engine can be planned/read locally now; the hosted product release waits for the remaining technical UI and `ops-022` gates.
 
-## 1. Offline math core
+## 1. Offline math core — `feature-028`
 
-- [ ] **MATH-001 — Preflight.** Record base SHA, current specs, auth/provider/UI/deployment facts, one-process assumption, reusable parts, gaps and baseline checks. Settle the first change scope. Proposed change: `feature-028-math-tutor-engine`.
-- [ ] **MATH-002 — Restricted parser.** Parse bounded linear expressions with exact `Fraction` arithmetic; reject unsafe and unsupported input. Evidence: MT04–07.
+- [ ] **MATH-001 — Preflight.** Record base SHA, active change slot, canonical contracts, actual provider/tool API, demo tester/gateway behavior, worker topology, reusable parts/gaps and baseline. Settle the first change scope.
+- [ ] **MATH-002 — Safe parser.** Build bounded AST parsing and exact SymPy Integer/Rational arithmetic from validated tokens only; reject injection and unsupported syntax. Evidence: MT04–07.
 - [ ] **MATH-003 — Generator and verdicts.** Generate each level from a known integer root and verify equivalent, incorrect, repeated and solved submissions. Evidence: MT01–07.
 
-**First milestone:** the pure engine and its offline tests pass without an LLM, database migration or browser.
+**Gate:** independent engine tests pass without API, LLM, database migration or browser.
 
-## 2. Usable API without a model
+## 2. Usable API without a model — `feature-029`
 
-- [ ] **MATH-004 — Sessions and tutor policy.** Implement bounded session state, independent session secret, revision conflicts, expiry, two hint levels and safe templates. Evidence: MT08, MT12–13. Proposed change: `feature-029-math-tutor-session-api`.
-- [ ] **MATH-005 — Authorized REST API.** Add create/read/message schemas and routes behind the existing API key and a disabled-by-default flag. Confirm the error envelope and OpenAPI. Evidence: offline create → wrong step → hint → correct step → solved flow.
+- [ ] **MATH-004 — Sessions and policy.** Implement bounded audience/owner-bound state, independent hashed token, revision conflicts, expiry, two hint levels and safe templates. Evidence: MT08, MT12–13, MT19.
+- [ ] **MATH-005 — Authorized REST API.** Add create/read/message schemas and routes behind the existing API key and a disabled-by-default flag. Settle new error mappings in the spec. Evidence: offline create → wrong step → hint → correct step → solved flow and OpenAPI.
 
-**Second milestone:** a developer can complete an exercise through Swagger or curl with the LLM disabled.
+**Gate:** a developer completes a generated exercise through curl/Swagger with the LLM disabled.
 
-## 3. Questions and operating limits
+## 3. Questions and operating limits — `feature-030`
 
-- [ ] **MATH-006 — Question intent adapter.** Use the existing text provider and fake to select only approved Russian explanations; return a safe fallback on invalid output or provider failure. Evidence: MT09–11. Proposed change: `feature-030-math-tutor-question-intents`.
-- [ ] **MATH-007 — Quotas and safe observations.** Bound calls and sessions, measure actual work, keep unknown usage/cost unknown, and exclude learner text, solutions and secrets from observations. Evidence: MT14 and MT17.
+- [ ] **MATH-006 — Typed tools and question intents.** Implement and independently test `analyze_equation`, `validate_step` and `check_solution`; reuse the provider/fake for bounded model-selected `analyze_equation` and approved Russian explanation intents. Evidence: MT09–11, MT18, fake tests and one budgeted real tool smoke.
+- [ ] **MATH-007 — Limits and observations.** Bound sessions, per-owner/global rates, provider calls/deadlines and concurrency; record actual safe usage and defensible cost or null. Evidence: MT14, MT17. Privacy and essential limits apply from the first implementation.
 
-## 4. Browser and closed hosting
+## 4. Protected browser — `feature-031` and `feature-032`
 
-- [ ] **MATH-008 — React demo.** Add level selection, step/hint/question controls, feedback, conflict recovery and new exercise to the planned React module. Keep the upstream API key in a reviewed gateway and the session secret in browser memory only. Evidence: browser flow and credential checks. Proposed changes: `feature-031-math-tutor-demo-client` and `feature-032-math-tutor-demo-gateway`.
+- [ ] **MATH-008 — Demo adapters and React screen.** Extend the existing protected `demo/` SPA and gateway with product session operations, owner checks, level/step/hint/question flow, recovery and no browser API key/answer. Evidence: MT16, MT19, two-tester isolation and offline client checks.
 
-**Dependency:** reuse the React shell and protected gateway delivered by the technical UI sprint. A local development proxy does not satisfy the production gateway gate.
+**Dependency:** reuse the completed TUI-001–003 shell/access/hosting; complete or verify TUI-004–006 before the hosted product release.
 
-## 5. Acceptance and release
+## 5. Acceptance and release — `feature-033`
 
-- [ ] **MATH-009 — End-to-end acceptance.** Record PASS/FAIL/NOT_RUN for MT01–17 with SHA, environment and evidence. Run Ruff, disposable-database pytest, API and browser checks, Research/Movie regression, bounded live LLM smoke and closed HTTPS demo. Mandatory NOT_RUN gates block release.
-- [ ] **MATH-010 — Release and closure.** Review feature flag, gateway, quotas, budget, one-process topology, UI/API version pair and rollback. Complete the approved production release and remote smoke, then archive each completed OpenSpec change and update product status. Proposed release change: `feature-033-math-tutor-demo-release`.
+- [ ] **MATH-009 — End-to-end acceptance.** Record PASS/FAIL/NOT_RUN with SHA, environment and evidence for MT01–20. Run Ruff, disposable-database pytest, API and browser checks, Research/Movie regression, bounded live LLM tool smoke and closed HTTPS demo. Mandatory NOT_RUN gates block release.
+- [ ] **MATH-010 — Release and closure.** Review feature flag, gateway, quotas, budget, worker topology, API/UI version pair and rollback. Complete an approved production release and remote smoke after `ops-022` readiness, then archive the completed change and update product status.
 
 ## Progress record
 
 | Date | Product task | OpenSpec change / commit | Evidence | Result |
 |---|---|---|---|---|
-| — | — | — | No implementation evidence yet. | Not started |
+| — | — | — | No product implementation evidence yet. | Not started |
 
-Add a row when a task passes; keep failed or deferred results visible. Do not mark a box from a proposal alone. The [OpenSpec backlog](../../../openspec/backlog.md) controls which change is Proposed, In Progress or Done.
+Add a row when a task passes; keep failed or deferred results visible. The [OpenSpec backlog](../../../openspec/backlog.md) controls change status.
