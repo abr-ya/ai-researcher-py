@@ -21,7 +21,7 @@
 
 ## 4. Controlled activation and hosted acceptance
 
-- [ ] 4.1 Document the flag, allowed Origin, hard caps, provider prerequisites, additive migration, operator budget, monitoring and rollback in the deployment runbook; verify the instructions identify every VPS action and its purpose before any live action.
+- [x] 4.1 Document the flag, allowed Origin, hard caps, provider prerequisites, additive migration, operator budget, monitoring and rollback in the deployment runbook; verify the instructions identify every VPS action and its purpose before any live action.
 - [ ] 4.2 Prove the migration is rollback-compatible on the Neon development branch with the new and previous API images, then record the evidence required by `ops/deploy.sh`; verify the dev database schema and both image smoke checks without touching production.
 - [ ] 4.3 After owner authorization, have the operator perform the guarded API digest deployment with the flag off, configure the production HTTPS Origin and flag on the VPS, then publish the matching demo artifact; verify API readiness, existing endpoints and protected page before a model call, and record digest, SHA and UTC time.
 - [ ] 4.4 With two invited testers and an agreed call budget, perform bounded live model actions and inspect redacted records, usage, owner isolation, revocation and quota refusal; verify the TUI-004–006 acceptance matrix and record observed values without secrets or answer text.
@@ -34,6 +34,7 @@
 - 2026-12-26: API slice (tasks 2.1–2.3): 86 targeted config/route pytest checks passed against disposable local PostgreSQL and a fake LLM; `uv run ruff check .` passed. Cross-feature regression remains task 2.4. No live provider, Neon or VPS command was run.
 - 2026-12-26: Integration task 2.4: 127 targeted demo, Research, Movie and session pytest checks passed; `uv run ruff check .` passed. No live provider, Neon or VPS command was run.
 - 2026-12-26: Client tasks 3.1–3.3: 20 Vitest checks, production TypeScript/Vite build and 12 React artifact pytest checks passed; built JS contains no API/LLM key markers. No live provider, Neon or VPS command was run.
+- 2026-12-26: Task 4.1: deployment runbook now names the Neon dev compatibility proof, each VPS operator action and its purpose, exact Origin/flags, hard caps, a two-attempt trial budget, aggregate monitoring and flag/demo/API rollback. `git diff --check` and strict OpenSpec validation passed; no Neon or VPS command was run.
 
 ## Workflow follow-up
 
