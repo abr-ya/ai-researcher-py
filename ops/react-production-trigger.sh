@@ -89,6 +89,12 @@ run_forced_command() { # reached from authorized_keys via sudo; no arguments acc
   local runuser="${TRIGGER_RUNUSER:-/usr/sbin/runuser}"
   [ -x "$runuser" ] || refuse "the privilege transition helper $runuser is unavailable"
 
+  # The SSH forced command starts in the gateway account's home directory,
+  # which the deploy account may not be able to traverse. Leave it before
+  # dropping privileges so the child commands never inherit that working
+  # directory (find and other tools fail when restoring it).
+  cd /
+
   # Clean environment, fixed helper, validated values as separate arguments only.
   # stdin is left untouched for the archive stream.
   if [ "$REQUEST_MODE" = "publish" ]; then
