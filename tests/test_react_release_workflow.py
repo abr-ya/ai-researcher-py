@@ -24,11 +24,14 @@ def _commands(job: dict) -> str:
 
 
 def test_demo_release_is_manual_and_checks_only_the_exact_sha():
-    assert set(TRIGGERS) == {"workflow_dispatch"}
-    inputs = TRIGGERS["workflow_dispatch"]["inputs"]
-    assert set(inputs) == {"sha"}
-    assert inputs["sha"]["required"] is True
-    assert inputs["sha"]["type"] == "string"
+    assert set(TRIGGERS) == {"workflow_dispatch", "workflow_call"}
+    for trigger_name in ("workflow_dispatch", "workflow_call"):
+        inputs = TRIGGERS[trigger_name]["inputs"]
+        assert set(inputs) == {"sha", "previous_sha"}
+        assert inputs["sha"]["required"] is True
+        assert inputs["sha"]["type"] == "string"
+        assert inputs["previous_sha"]["required"] is False
+        assert inputs["previous_sha"]["type"] == "string"
 
     assert WORKFLOW["permissions"] == {}
     for job in (PACKAGE, VERIFY, DELIVER):
@@ -53,9 +56,11 @@ def test_deliver_job_is_environment_scoped_serialized_and_read_only():
 def test_deliver_job_uses_only_the_react_production_environment_credentials():
     deliver_yaml = yaml.safe_dump(DELIVER)
 
-    assert deliver_yaml.count("secrets.") == 2
+    assert deliver_yaml.count("secrets.") == 4
     assert "secrets.DEPLOY_SSH_KEY" in deliver_yaml
     assert "secrets.DEPLOY_KNOWN_HOSTS" in deliver_yaml
+    assert "DEPLOY_SSH_KEY: ${{ secrets.DEPLOY_SSH_KEY }}" in deliver_yaml
+    assert "DEPLOY_KNOWN_HOSTS: ${{ secrets.DEPLOY_KNOWN_HOSTS }}" in deliver_yaml
     assert "vars.DEPLOY_HOST" in deliver_yaml
     assert "vars.DEPLOY_USER" in deliver_yaml
     assert "vars.DEPLOY_BASE_URL" in deliver_yaml
@@ -257,3 +262,47 @@ def test_every_action_is_pinned_and_every_script_parses():
                 if "<<'PY'\n" in step["run"]:
                     body = step["run"].split("<<'PY'\n", 1)[1].split("\nPY", 1)[0]
                     compile(body, step["name"], "exec")
+
+
+def test_automatic_verification_failure_rolls_back_the_previous_demo_pointer():
+    steps = _steps(DELIVER)
+    rollback = steps["Roll back previous demo on automatic verification failure"]
+    assert rollback["id"] == "rollback"
+    assert rollback["if"] == "${{ steps.verify.outcome == 'failure' && inputs.previous_sha != '' }}"
+    assert rollback["env"]["PREVIOUS_SHA"] == "${{ inputs.previous_sha }}"
+    assert rollback["env"]["DEPLOY_SSH_KEY"] == "${{ secrets.DEPLOY_SSH_KEY }}"
+    assert rollback["env"]["DEPLOY_KNOWN_HOSTS"] == "${{ secrets.DEPLOY_KNOWN_HOSTS }}"
+    run = rollback["run"]
+    assert "^[0-9a-f]{40}$" in run
+    assert "timeout --signal=TERM --kill-after=20s 120" in run
+    assert '"rollback $PREVIOUS_SHA"' in run
+    assert "-o StrictHostKeyChecking=yes" in run
+    assert "trap cleanup EXIT" in run
+    assert "rollback_exit_code=$rc" in run
+
+
+def test_successful_demo_release_uploads_demo_state_artifact():
+    steps = _steps(DELIVER)
+    write = steps["Write demo release state"]
+    upload = steps["Upload demo release state artifact"]
+    assert write["if"] == "${{ steps.verify.outcome == 'success' }}"
+    assert "ops/release-selection.py write-state" in write["run"]
+    assert "--component demo" in write["run"]
+    assert "--sha '${{ inputs.sha }}'" in write["run"]
+    assert upload["if"] == "${{ steps.verify.outcome == 'success' }}"
+    assert upload["uses"] == "actions/upload-artifact@v4.6.2"
+    assert upload["with"]["name"] == "release-state-demo"
+    assert upload["with"]["path"] == "${{ runner.temp }}/demo-release-state.json"
+    assert upload["with"]["if-no-files-found"] == "error"
+    assert upload["with"]["retention-days"] == 90
+
+
+def test_demo_release_report_records_previous_sha_and_automatic_rollback():
+    report = _steps(DELIVER)["Report release"]
+    for env_name in ("PREVIOUS_SHA", "ROLLBACK_OUTCOME", "ROLLBACK_EXIT_CODE"):
+        assert env_name in report["env"]
+    body = report["run"].split("<<'PY'\n", 1)[1].split("\nPY", 1)[0]
+    assert "Previous demo SHA" in body
+    assert "Automatic rollback: previous demo restored" in body
+    assert "Automatic rollback: failed" in body
+    assert "Automatic rollback: not needed" in body

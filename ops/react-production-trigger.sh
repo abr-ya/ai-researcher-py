@@ -28,6 +28,11 @@
 #       publish-demo.sh copy in --staged mode under the existing host release
 #       lock. The client never chooses a path, a script or a flag.
 #
+#   ai-researcher-react-production-trigger --rollback <sha>
+#       Runs as `deploy`: executes the root-owned publisher copy in --rollback
+#       mode for a previously published version; the publisher validates that
+#       the version exists and switches `current` atomically.
+#
 # Environment (production defaults are fixed; disposable checks override them):
 #   REACT_DELIVERY_HELPER    root-owned artifact helper    (/usr/local/lib/ai-researcher-react-artifact.py)
 #   REACT_DELIVERY_PUBLISHER root-owned staged publisher   (/usr/local/sbin/ai-researcher-publish-demo)
@@ -41,8 +46,9 @@ readonly CLEAN_PATH="/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bi
 readonly MAX_ARCHIVE_BYTES=33554432
 # Exactly "<40 lowercase hex> <64 lowercase hex> <positive canonical byte size>".
 readonly UPLOAD_PATTERN='^([0-9a-f]{40}) ([0-9a-f]{64}) ([1-9][0-9]{0,8})$'
-# Exactly "publish <40 lowercase hex>" — the only other accepted request.
+# Exactly "publish <40 lowercase hex>" or "rollback <40 lowercase hex>".
 readonly PUBLISH_PATTERN='^publish ([0-9a-f]{40})$'
+readonly ROLLBACK_PATTERN='^rollback ([0-9a-f]{40})$'
 
 refuse() { echo "react-production-trigger: refused: $*" >&2; exit 64; }
 die()    { echo "react-production-trigger: FAILED: $*" >&2; exit 1; }
@@ -67,6 +73,11 @@ validate_request() { # validate_request <untrusted SSH_ORIGINAL_COMMAND>
     REQUEST_SHA="${BASH_REMATCH[1]}"
     return 0
   fi
+  if [[ "$command" =~ $ROLLBACK_PATTERN ]]; then
+    REQUEST_MODE="rollback"
+    REQUEST_SHA="${BASH_REMATCH[1]}"
+    return 0
+  fi
   return 1
 }
 
@@ -75,7 +86,7 @@ run_forced_command() { # reached from authorized_keys via sudo; no arguments acc
   local command="${SSH_ORIGINAL_COMMAND-}"
   [ -n "$command" ] || refuse "no demo artifact request was supplied"
   validate_request "$command" \
-    || refuse "expected exactly '<40-hex sha> <64-hex sha256> <byte-size>' (size up to $MAX_ARCHIVE_BYTES bytes) or 'publish <40-hex sha>'"
+    || refuse "expected exactly '<40-hex sha> <64-hex sha256> <byte-size>' (size up to $MAX_ARCHIVE_BYTES bytes), 'publish <40-hex sha>' or 'rollback <40-hex sha>'"
 
   local user_home="${TRIGGER_DEPLOY_HOME:-}"
   if [ -z "$user_home" ]; then
@@ -102,6 +113,12 @@ run_forced_command() { # reached from authorized_keys via sudo; no arguments acc
       HOME="$user_home" USER="$DELIVERY_USER" LOGNAME="$DELIVERY_USER" \
       PATH="$CLEAN_PATH" LANG=C.UTF-8 \
       "$self" --publish "$REQUEST_SHA"
+  fi
+  if [ "$REQUEST_MODE" = "rollback" ]; then
+    exec "$runuser" -u "$DELIVERY_USER" -- /usr/bin/env -i \
+      HOME="$user_home" USER="$DELIVERY_USER" LOGNAME="$DELIVERY_USER" \
+      PATH="$CLEAN_PATH" LANG=C.UTF-8 \
+      "$self" --rollback "$REQUEST_SHA"
   fi
   exec "$runuser" -u "$DELIVERY_USER" -- /usr/bin/env -i \
     HOME="$user_home" USER="$DELIVERY_USER" LOGNAME="$DELIVERY_USER" \
@@ -166,6 +183,17 @@ PY
   exec "$publisher" --staged "$stage"
 }
 
+rollback_published() { # reached as deploy through the root wrapper
+  [ "$#" -eq 1 ] || die "usage: --rollback <sha>"
+  local sha="$1"
+  [[ "$sha" =~ ^[0-9a-f]{40}$ ]] || die "the requested commit is not a full lowercase 40-hex SHA"
+
+  local publisher="${REACT_DELIVERY_PUBLISHER:-/usr/local/sbin/ai-researcher-publish-demo}"
+  [ -f "$publisher" ] || die "the root-owned publisher $publisher is missing"
+  note "rolling back the demo to published version $sha"
+  exec "$publisher" --rollback "$sha"
+}
+
 case "${1-}" in
   --stage)
     shift
@@ -174,6 +202,10 @@ case "${1-}" in
   --publish)
     shift
     publish_staged "$@"
+    ;;
+  --rollback)
+    shift
+    rollback_published "$@"
     ;;
   *)
     run_forced_command "$@"

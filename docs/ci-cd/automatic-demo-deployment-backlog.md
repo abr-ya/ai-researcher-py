@@ -45,7 +45,16 @@ Split into sequential changes, one active at a time:
 - `ops-017-automatic-demo-deployment` - DEP-001-DEP-004 foundation: audit the actual workflow and host semantics, build and package the verified artifact, deliver it through a restricted forced-command channel, and publish from a verified staging directory under the host lock with the atomic switch. Manual `workflow_dispatch` delivery/publish wiring, live HTTPS verification and operator evidence were split out to keep this change closeable on the staging/publication foundation.
 - `ops-018-react-production-release` - remainder of the manual release path, shipped as code, contract tests and the operator runbook: the narrow publish operation, `react-production` GitHub Environment contract, `workflow_dispatch` delivery/publish, post-switch HTTPS verification and reporting, operator documentation/staging cleanup/retention (scope decision 2026-12-25: the live activation and evidence moved to `ops-020`). After this change a demo release is one button and requires neither a local build nor an API redeploy.
 - `ops-020-react-demo-live-release` - bring the manual release live: install the updated channel pieces on the VPS, activate demo hosting per runbook §7a, create the `react-production` Environment, run the authorized first release with post-switch verification, exercise the documented rollback, and record the requested/served SHA, timings and untouched API/database evidence — proving the runbook commands run as written. Runs after `ops-018` archives.
-- `ops-019-selective-demo-release` - DEP-005-DEP-007: per-component target selection from last-deployed state, selective API release semantics, combined-release ordering, smoke and per-component rollback, reporting and authorized acceptance evidence. Implementation starts only after `ops-020` records the live evidence (execution order: `ops-018` → `ops-020` → `ops-019`).
+- `ops-019-selective-demo-release` - DEP-005–DEP-007 implementation: per-component target
+  selection from last-deployed state, selective API release semantics, combined-release
+  ordering, automatic demo smoke/per-component rollback wiring, reporting, staging cleanup
+  and retention policy, proved with offline unit and workflow-contract tests. Implementation
+  starts only after `ops-020` records the live evidence (execution order: `ops-018` →
+  `ops-020` → `ops-019`); live selective-release acceptance is deferred to `ops-022`.
+- `ops-022-selective-demo-release-live-acceptance` - deferred live acceptance for DEP-006–DEP-007:
+  authorized real selective releases (frontend-only, docs-only, combined), live HTTPS
+  smoke/rollback and restore evidence, staging cleanup/retention evidence, disposable
+  failure/recovery checks and operational-readiness sign-off.
 
 Each change carries proposal, design and spec deltas; tasks stay at DEP granularity until its apply phase details them against the DEP-001 audit. Archive only after tests and authorized deployment verification.
 

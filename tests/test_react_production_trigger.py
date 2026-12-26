@@ -182,6 +182,13 @@ def test_the_forced_command_requires_the_request_environment(fake_runuser):
         f"publish --staged {SHA}",
         "publish $HOME",
         f"publish --publish {SHA}",
+        "rollback",
+        f"rollback {SHA} extra",
+        f"rollback {SHA.upper()}",
+        f"rollback {'a' * 39}",
+        f"rollback {'a' * 41}",
+        f"rollback /opt/ai-researcher-demo/versions/{SHA}",
+        f"Rollback {SHA}",
     ],
 )
 def test_the_forced_command_rejects_invalid_or_foreign_requests(
@@ -415,3 +422,29 @@ def test_publish_mode_rejects_malformed_arguments_before_any_call(
 
     assert result.returncode != 0
     assert not log.exists()
+
+
+def test_the_forced_rollback_reaches_deploy_with_only_the_requested_sha(fake_runuser):
+    result = _forced(fake_runuser, f"rollback {SHA}")
+
+    assert result.returncode == 0, result.stderr
+    _, log, home = fake_runuser
+    args = log.read_text(encoding="utf-8").splitlines()
+    assert args[:3] == ["-u", "deploy", "--"]
+    assert f"HOME={home}" in args
+    rollback_index = args.index("--rollback")
+    assert args[rollback_index + 1 :] == [SHA]
+
+
+def test_rollback_mode_executes_the_root_owned_publisher_for_a_published_version(tmp_path):
+    publisher, log = _fake_publisher(tmp_path)
+    result = _run(
+        ["bash", str(TRIGGER), "--rollback", SHA],
+        env={
+            "REACT_DELIVERY_PUBLISHER": str(publisher),
+            "FAKE_PUBLISHER_LOG": str(log),
+        },
+    )
+
+    assert result.returncode == 0, result.stderr
+    assert log.read_text(encoding="utf-8").splitlines() == ["--rollback", SHA]

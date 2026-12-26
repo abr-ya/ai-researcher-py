@@ -9,8 +9,60 @@ on:
 permissions: {}
 
 jobs:
-  publish:
+  select:
+    name: Select release targets
     if: ${{ github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push' && github.event.workflow_run.head_branch == 'master' && github.event.workflow_run.head_repository.full_name == github.repository }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      actions: read
+    outputs:
+      api: ${{ steps.select.outputs.api }}
+      demo: ${{ steps.select.outputs.demo }}
+      api_previous_sha: ${{ steps.select.outputs.api_previous_sha }}
+      demo_previous_sha: ${{ steps.select.outputs.demo_previous_sha }}
+    steps:
+      - name: Check out verified commit history
+        uses: actions/checkout@v7.0.1
+        with:
+          ref: ${{ github.event.workflow_run.head_sha }}
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Fetch per-component release state artifacts
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPOSITORY: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          python3 ops/release-selection.py fetch-state \
+            --repository "$REPOSITORY" --token "$GH_TOKEN" \
+            --component api --artifact-name release-state-api \
+            --output "$RUNNER_TEMP/api-state.json"
+          python3 ops/release-selection.py fetch-state \
+            --repository "$REPOSITORY" --token "$GH_TOKEN" \
+            --component demo --artifact-name release-state-demo \
+            --output "$RUNNER_TEMP/demo-state.json"
+
+      - name: Select release targets
+        id: select
+        env:
+          SHA: ${{ github.event.workflow_run.head_sha }}
+        run: |
+          set -euo pipefail
+          git fetch --no-tags origin +refs/heads/master:refs/remotes/origin/master
+          MASTER_SHA="$(git rev-parse origin/master)"
+          python3 ops/release-selection.py select \
+            --repo-root . --head "$SHA" --master-sha "$MASTER_SHA" \
+            --api-state "$RUNNER_TEMP/api-state.json" \
+            --demo-state "$RUNNER_TEMP/demo-state.json" \
+            --github-output "$GITHUB_OUTPUT" \
+            --summary-path "$GITHUB_STEP_SUMMARY"
+
+  publish:
+    needs: select
+    if: ${{ github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push' && github.event.workflow_run.head_branch == 'master' && github.event.workflow_run.head_repository.full_name == github.repository && needs.select.result == 'success' && needs.select.outputs.api == 'true' }}
     runs-on: ubuntu-latest
     outputs:
       image: ${{ steps.image.outputs.name }}
@@ -158,8 +210,8 @@ jobs:
           } >> "$GITHUB_STEP_SUMMARY"
 
   deploy:
-    needs: publish
-    if: ${{ github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push' && github.event.workflow_run.head_branch == 'master' && github.event.workflow_run.head_repository.full_name == github.repository && needs.publish.result == 'success' && needs.publish.outputs.digest != '' }}
+    needs: [select, publish]
+    if: ${{ github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push' && github.event.workflow_run.head_branch == 'master' && github.event.workflow_run.head_repository.full_name == github.repository && needs.select.result == 'success' && needs.select.outputs.api == 'true' && needs.publish.result == 'success' && needs.publish.outputs.digest != '' }}
     runs-on: ubuntu-latest
     environment: production
     timeout-minutes: 15
@@ -263,6 +315,40 @@ jobs:
               if not isinstance(smoke, str) or not smoke.endswith("Z"):
                   raise SystemExit("The successful release has no external HTTPS smoke completion time.")
           PY
+
+      - name: Write API release state
+        if: ${{ steps.deploy.outcome == 'success' }}
+        env:
+          SHA: ${{ github.event.workflow_run.head_sha }}
+          DIGEST: ${{ needs.publish.outputs.digest }}
+        run: |
+          set -euo pipefail
+          python3 - "$RUNNER_TEMP/api-release-state.json" "$SHA" "$DIGEST" <<'PY'
+          import json
+          import sys
+          from datetime import datetime, timezone
+          from pathlib import Path
+
+          output = Path(sys.argv[1])
+          payload = {
+              "schema": 1,
+              "component": "api",
+              "sha": sys.argv[2],
+              "digest": sys.argv[3],
+              "recorded_at": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
+          }
+          output.write_text(json.dumps(payload, indent=2, sort_keys=True) + "\n", encoding="utf-8")
+          print(json.dumps(payload, sort_keys=True))
+          PY
+
+      - name: Upload API release state artifact
+        if: ${{ steps.deploy.outcome == 'success' }}
+        uses: actions/upload-artifact@v4.6.2
+        with:
+          name: release-state-api
+          path: ${{ runner.temp }}/api-release-state.json
+          if-no-files-found: error
+          retention-days: 90
 
       - name: Report deployment
         if: always()
@@ -388,6 +474,71 @@ jobs:
               else:
                   reason = "not completed"
               lines.append(f"- Result: failed ({reason})")
+          summary_path = os.environ.get("GITHUB_STEP_SUMMARY")
+          if summary_path:
+              with open(summary_path, "a", encoding="utf-8") as stream:
+                  stream.write("\n".join(lines) + "\n")
+          print("\n".join(lines))
+          PY
+
+  demo:
+    name: Deploy demo client
+    needs: [select, publish, deploy]
+    permissions:
+      contents: read
+      actions: read
+    if: ${{ !cancelled() && github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push' && github.event.workflow_run.head_branch == 'master' && github.event.workflow_run.head_repository.full_name == github.repository && needs.select.result == 'success' && needs.select.outputs.demo == 'true' && needs.publish.result != 'failure' && needs.publish.result != 'cancelled' && needs.deploy.result != 'failure' && needs.deploy.result != 'cancelled' }}
+    uses: ./.github/workflows/react-release.yml
+    with:
+      sha: ${{ github.event.workflow_run.head_sha }}
+      previous_sha: ${{ needs.select.outputs.demo_previous_sha }}
+
+  report:
+    name: Report selective release
+    needs: [select, publish, deploy, demo]
+    if: ${{ always() && github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push' && github.event.workflow_run.head_branch == 'master' && github.event.workflow_run.head_repository.full_name == github.repository && needs.select.result == 'success' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions: {}
+    steps:
+      - name: Report per-component outcomes
+        env:
+          SHA: ${{ github.event.workflow_run.head_sha }}
+          API_TARGET: ${{ needs.select.outputs.api }}
+          DEMO_TARGET: ${{ needs.select.outputs.demo }}
+          API_PREVIOUS_SHA: ${{ needs.select.outputs.api_previous_sha }}
+          DEMO_PREVIOUS_SHA: ${{ needs.select.outputs.demo_previous_sha }}
+          PUBLISH_RESULT: ${{ needs.publish.result }}
+          DEPLOY_RESULT: ${{ needs.deploy.result }}
+          DEMO_RESULT: ${{ needs.demo.result }}
+          PUBLISH_DIGEST: ${{ needs.publish.outputs.digest }}
+        run: |
+          python3 - <<'PY'
+          import os
+          from pathlib import Path
+
+          def env(name):
+              return os.environ.get(name, "").strip()
+
+          sha = env("SHA")
+          api_target = env("API_TARGET") or "unknown"
+          demo_target = env("DEMO_TARGET") or "unknown"
+          publish_result = env("PUBLISH_RESULT") or "unknown"
+          deploy_result = env("DEPLOY_RESULT") or "unknown"
+          demo_result = env("DEMO_RESULT") or "unknown"
+          digest = env("PUBLISH_DIGEST")
+          lines = [
+              "## Selective release summary",
+              "",
+              f"- Verified head: `{sha}`",
+              f"- API target: {api_target}; previous: `{env('API_PREVIOUS_SHA') or 'unknown'}`; publish: {publish_result}; deploy: {deploy_result}; digest: `{digest or 'unavailable'}`",
+              f"- Demo target: {demo_target}; previous: `{env('DEMO_PREVIOUS_SHA') or 'unknown'}`; release: {demo_result}",
+          ]
+          failed = any(
+              value in ("failure", "cancelled")
+              for value in (publish_result, deploy_result, demo_result)
+          )
+          lines.append(f"- Outcome: {'failed' if failed else 'success'}")
           summary_path = os.environ.get("GITHUB_STEP_SUMMARY")
           if summary_path:
               with open(summary_path, "a", encoding="utf-8") as stream:

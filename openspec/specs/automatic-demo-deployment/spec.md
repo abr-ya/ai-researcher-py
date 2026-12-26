@@ -1,4 +1,4 @@
-# Spec Delta
+# automatic-demo-deployment Specification
 
 ## Purpose
 
@@ -6,7 +6,7 @@ Defines how a verified `master` update selects which components (API, demo clien
 released automatically, in what order combined releases run, and which verification,
 rollback and reporting guarantees each component's release carries.
 
-## ADDED Requirements
+## Requirements
 
 ### Requirement: Release targets are selected from per-component deployed state
 
@@ -103,13 +103,10 @@ SHALL NOT leave an unverified demo active.
 - **THEN** the gateway rejects the request and the release counts that rejection as the
   expected result
 
-### Requirement: Selective releases are reported and operational readiness is proven
+### Requirement: Selective releases are reported and manual redeploy remains available
 
 Each release run SHALL report both components' revisions and outcomes separately, and a
-reviewed manual redeploy option SHALL remain available for either component. Before the
-selective release path is declared operationally verified, the operator SHALL record an
-authorized real release and isolated failure-recovery checks on disposable infrastructure,
-together with a staging cleanup and retention policy.
+reviewed manual redeploy option SHALL remain available for either component.
 
 #### Scenario: A selective release reports both components
 
@@ -117,9 +114,9 @@ together with a staging cleanup and retention policy.
 - **THEN** the run summary records each component's requested revision, its outcome and
   its completed stages separately
 
-#### Scenario: Recovery behavior is proven before the path is declared verified
+#### Scenario: A reviewed manual redeploy remains available
 
-- **WHEN** the selective release path is exercised with simulated failures on disposable
-  infrastructure
-- **THEN** the recorded evidence shows the prior frontend restored, the API and database
-  untouched for frontend-only failures, and any unverified case recorded as a limit
+- **WHEN** the operator decides to redeploy either component regardless of the automatic
+  selection
+- **THEN** the documented reviewed manual path deploys the verified revision or digest for
+  that component without relying on the selective selection result

@@ -32,20 +32,30 @@ under `ops-017`) records the actual workflow semantics this change must respect.
   without explicit authorization.
 - Any automatic reversal of database migrations; contract-breaking frontend/API changes
   keep requiring an explicit compatibility plan in their own change.
+- Authorized real selective releases, isolated live failure/recovery checks and
+  operational-readiness evidence — deferred to `ops-022-selective-demo-release-live-acceptance`.
+  This change proves the implementation with offline unit and workflow-contract tests.
 
 ## Decisions
 
-1. **Per-component release state lives in GitHub Environment variables, written by the
-   successful release jobs themselves.** Each component's job stores its deployed full
-   SHA (for the API, alongside the digest) as an environment variable after the host
-   confirms success — the API job already receives `HOST_RELEASE_RESULT`; the demo job
-   gains the equivalent from the `ops-017`/`ops-018` publication result. Selection reads these
-   variables and fails closed when one is missing. Alternatives considered: committing a
-   state file to the repository (noisy commits racing `master`) and querying the host
-   through a read-only forced command (a second channel and a second trust path for
-   information the workflow itself produced). Environment variables keep the writer and
-   the reader on the same side, and a missing variable is exactly the fail-closed case
-   the spec demands.
+1. **Per-component release state lives in immutable GitHub Actions artifacts.**
+   Each successful component release job uploads a small JSON artifact named
+   `release-state-api` or `release-state-demo` carrying the deployed full SHA (for the API,
+   alongside the published digest) and a UTC recording time; failed or skipped jobs upload
+   nothing, so the previous state stays authoritative and pending changes are never hidden.
+   The selection job reads the latest non-expired artifact of each name through the GitHub
+   Actions API with the existing `actions:read` token, validates its component/SHA, and
+   fails closed if the artifact is missing, expired or not an ancestor of the current
+   `master` head. An operator re-seeds the current deployed revisions through the
+   `workflow_dispatch` "Seed release state" workflow when no state exists (for example
+   after initial setup or the 90-day artifact retention limit). Alternatives considered:
+   GitHub Environment variables cannot be written by Actions jobs with `GITHUB_TOKEN`
+   (no environment/secrets write permission), committing state files to the repository
+   would race `master` and need contents write, and querying the host through a new
+   read-only forced command would create a second host trust channel for information the
+   workflow itself can produce. Artifacts keep the writer and reader inside Actions, need
+   no new secret or repository write permission and work for both the automatic and manual
+   release paths.
 
 2. **Selection is a new head job of the existing `workflow_run` pipeline, not a new
    workflow.** A `select` job runs after the CI workflow completes successfully for a
@@ -84,12 +94,24 @@ under `ops-017`) records the actual workflow semantics this change must respect.
    immediately (served revisions and outcomes per component), and the reviewed manual
    redeploy remains the escape hatch.
 
+6. **Split implementation from live acceptance.** This change implements selection,
+   selective gating, ordering, automatic demo release orchestration, smoke/rollback wiring
+   and reporting, and proves them with offline unit and workflow-contract tests. The
+   operator seeding of the last-deployed state artifacts from the currently served
+   `9e2f542...` API and demo revisions is a configuration prerequisite for enabling
+   selection, not a release run. Authorized production selective releases, isolated live
+   failure/recovery drills, staging cleanup/retention evidence and operational-readiness
+   sign-off are tracked separately as `ops-022-selective-demo-release-live-acceptance`
+   (medium priority).
+
 ## Risks / Trade-offs
 
-- [Environment variables can drift from real host state] → every successful release job
-  writes them from the host's own confirmed result, and a mismatch fails closed at the
-  next selection rather than deploying on top of an assumption; reconciliation is a
-  reviewed full release.
+- [GitHub Actions state artifacts can expire or drift from real host state] → every
+  successful release job uploads the state only after the host confirms success; the
+  selection job fails closed on missing/expired/non-ancestor state, and the documented
+  Seed release state workflow or a reviewed full release reconciles it instead of
+  deploying on top of an assumption. Artifacts are retained for 90 days and the host
+  remains the authority for the served/service revisions.
 - [Selectivity weakens a currently dumb-but-safe trigger] → the change is gated on the
   DEP-001 audit, the identity checks in `publish` and on the host are untouched, and a
   manual full release remains documented; the CI check pipeline itself stays
@@ -101,16 +123,23 @@ under `ops-017`) records the actual workflow semantics this change must respect.
 - [A skipped release can hide pending changes] → state advances only on confirmed
   success, so a failed or skipped run leaves its range pending and the next selection
   re-detects it — the exact property the first requirement encodes.
+- [The live selective path remains operationally unproven until the follow-up] →
+  `ops-019` explicitly leaves live evidence to `ops-022`; manual API/demo release paths
+  remain available, and the automatic selective path is not declared operationally
+  verified until that evidence is recorded.
 
 ## Migration Plan
 
-The first deployment of this change is itself the first selective release: seed the
-component state variables with the actually deployed revisions (the running API digest's
-SHA and the demo version `current` points at), then let one real documentation-only or
-frontend-only update prove the "no API deploy" path before a combined update exercises
-ordering. Rollback of the orchestration is reverting the workflow gate to
-deploy-on-every-push; component rollback stays the existing per-component paths and never
-touches the database.
+Implementation is enabled only after the operator seeds the component release-state
+artifacts with the actually deployed revisions (the running API digest's SHA and the demo
+version `current` points at; currently `9e2f542...` for both) through the Seed release
+state workflow. Offline unit and workflow-contract tests prove selection, ordering and
+reporting before merge. The first real selective releases, including
+documentation-only/frontend-only/combined coverage and live failure/recovery evidence,
+are recorded under `ops-022-selective-demo-release-live-acceptance`; until then the
+existing manual API and demo release paths remain available. Rollback of the
+orchestration is reverting the workflow gate to deploy-on-every-push; component rollback
+stays the existing per-component paths and never touches the database.
 
 ## Open Questions
 

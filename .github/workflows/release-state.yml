@@ -1,0 +1,62 @@
+name: Seed release state
+
+on:
+  workflow_dispatch:
+    inputs:
+      component:
+        description: Component whose last-deployed state is being seeded
+        required: true
+        type: choice
+        options:
+          - api
+          - demo
+      sha:
+        description: Full 40-character master commit SHA currently deployed
+        required: true
+        type: string
+      digest:
+        description: Published GHCR digest for the api component (leave empty for demo)
+        required: false
+        type: string
+        default: ""
+
+permissions: {}
+
+jobs:
+  seed:
+    name: Seed component release state
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      actions: read
+    steps:
+      - name: Check out master history
+        uses: actions/checkout@v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Validate and write release state
+        env:
+          COMPONENT: ${{ inputs.component }}
+          SHA: ${{ inputs.sha }}
+          DIGEST: ${{ inputs.digest }}
+        run: |
+          set -euo pipefail
+          [[ "$SHA" =~ ^[0-9a-f]{40}$ ]] || { echo 'The sha input must be a full 40-character lowercase commit SHA.' >&2; exit 1; }
+          [[ "$COMPONENT" =~ ^(api|demo)$ ]] || { echo 'The component input must be api or demo.' >&2; exit 1; }
+          git fetch --no-tags origin +refs/heads/master:refs/remotes/origin/master
+          git merge-base --is-ancestor "$SHA" origin/master \
+            || { echo 'The requested SHA is not an ancestor of origin/master.' >&2; exit 1; }
+          python3 ops/release-selection.py write-state \
+            --component "$COMPONENT" --sha "$SHA" --digest "$DIGEST" \
+            --output "$RUNNER_TEMP/release-state.json"
+
+      - name: Upload release state artifact
+        uses: actions/upload-artifact@v4.6.2
+        with:
+          name: release-state-${{ inputs.component }}
+          path: ${{ runner.temp }}/release-state.json
+          if-no-files-found: error
+          retention-days: 90
