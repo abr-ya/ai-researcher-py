@@ -253,10 +253,14 @@ path.chmod(0o600)
 PY
 ```
 
-Apply the new value by recreating the API container through the normal release path
-(`ops/deploy.sh` with the verified digest) or the emergency route; a restart alone does not
-reload the Compose environment. Replacing the value invalidates every existing tester
-session.
+Apply the new value on the already running digest with the locked credentials-only procedure
+described in §8 ("Movie Research provider activation"): it holds `.deploy/lock`, checks the
+recorded digest against the running container, backs up `.env` at mode `600`, runs
+`docker compose -p ai-researcher -f compose.prod.yml up -d --no-build --force-recreate api`,
+checks the container identity and readiness, and restores the previous `.env` on failure. A
+plain `ops/deploy.sh` run for the same digest only verifies the service and does not recreate
+the container; a restart alone does not reload the Compose environment. Replacing the value
+invalidates every existing tester session.
 
 ### Host-only gateway key snippet
 
