@@ -83,6 +83,10 @@ def test_the_settings_declare_the_whole_configuration_contract():
         "tmdb_read_access_token",
         "tmdb_timeout_seconds",
         "demo_session_secret",
+        "demo_model_smoke_enabled",
+        "demo_model_smoke_allowed_origin",
+        "demo_model_smoke_per_tester_limit",
+        "demo_model_smoke_global_limit",
     }
 
 
@@ -374,7 +378,13 @@ def test_a_rejected_configuration_does_not_print_the_tmdb_token():
 
 
 def test_the_demo_session_secret_is_documented_empty_in_the_env_example():
-    assert _env_example_values("DEMO_") == {"DEMO_SESSION_SECRET": ""}
+    assert _env_example_values("DEMO_") == {
+        "DEMO_SESSION_SECRET": "",
+        "DEMO_MODEL_SMOKE_ENABLED": "false",
+        "DEMO_MODEL_SMOKE_ALLOWED_ORIGIN": "",
+        "DEMO_MODEL_SMOKE_PER_TESTER_LIMIT": "3",
+        "DEMO_MODEL_SMOKE_GLOBAL_LIMIT": "20",
+    }
     assert Settings(demo_session_secret="").demo_session_secret.get_secret_value() == ""
 
 
@@ -396,3 +406,74 @@ def test_a_valid_demo_session_secret_is_accepted_and_masked():
     printed = repr(settings)
     assert secret not in printed
     assert "**********" in printed
+
+
+def test_demo_model_smoke_defaults_to_disabled_with_hard_caps():
+    settings = Settings()
+    assert settings.demo_model_smoke_enabled is False
+    assert settings.demo_model_smoke_allowed_origin == ""
+    assert settings.demo_model_smoke_per_tester_limit == 3
+    assert settings.demo_model_smoke_global_limit == 20
+    assert settings.demo_model_smoke_timeout_seconds == 8.0
+    assert settings.demo_model_smoke_max_output_tokens == 128
+
+
+@pytest.mark.parametrize(
+    ("app_env", "origin"),
+    [
+        ("production", "https://31.187.73.201.sslip.io"),
+        ("development", "http://127.0.0.1:5173"),
+        ("development", "http://localhost:5173"),
+    ],
+)
+def test_demo_model_smoke_accepts_exact_safe_origins(app_env, origin):
+    settings = Settings(
+        app_env=app_env,
+        demo_model_smoke_enabled=True,
+        demo_model_smoke_allowed_origin=origin,
+    )
+    assert settings.demo_model_smoke_allowed_origin == origin
+    assert settings.llm_enabled is False  # Route stays fail-closed without provider setup.
+
+
+@pytest.mark.parametrize(
+    "origin",
+    [
+        "", "http://example.org", "https://example.org/path",
+        "https://example.org/", "https://user@example.org",
+        "https://example.org?x=1", "https://example.org:bad",
+        "https://[broken", "https://example.org#fragment",
+    ],
+)
+def test_demo_model_smoke_rejects_untrusted_origins(origin):
+    with pytest.raises(ValidationError, match="DEMO_MODEL_SMOKE_ALLOWED_ORIGIN"):
+        Settings(
+            app_env="production",
+            demo_model_smoke_enabled=True,
+            demo_model_smoke_allowed_origin=origin,
+        )
+
+
+@pytest.mark.parametrize("field,value", [
+    ("demo_model_smoke_per_tester_limit", 0),
+    ("demo_model_smoke_per_tester_limit", 4),
+    ("demo_model_smoke_global_limit", 0),
+    ("demo_model_smoke_global_limit", 21),
+])
+def test_demo_model_smoke_rejects_invalid_budgets(field, value):
+    with pytest.raises(ValidationError, match="DEMO_MODEL_SMOKE"):
+        Settings(
+            demo_model_smoke_enabled=True,
+            demo_model_smoke_allowed_origin="https://demo.example.org",
+            **{field: value},
+        )
+
+
+def test_demo_model_smoke_cannot_expand_provider_limits():
+    settings = Settings(
+        demo_model_smoke_enabled=True,
+        demo_model_smoke_allowed_origin="https://demo.example.org",
+        **{**_enabled_llm_settings(), "llm_timeout_seconds": 4, "llm_max_output_tokens": 32},
+    )
+    assert settings.demo_model_smoke_timeout_seconds == 4
+    assert settings.demo_model_smoke_max_output_tokens == 32

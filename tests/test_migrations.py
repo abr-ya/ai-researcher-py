@@ -14,6 +14,7 @@ from sqlalchemy.engine import make_url
 
 from app.core.config import get_settings
 from app.models.base import Base
+from app.models.demo_model_interaction import DemoModelInteraction
 from app.models.demo_tester import DemoTester
 from app.models.research import Research
 
@@ -36,10 +37,14 @@ def test_the_revision_chain_has_one_head(config):
     script = ScriptDirectory.from_config(config)
     revisions = list(script.walk_revisions())
 
-    assert script.get_heads() == ["20261222_0001"]
-    assert len(revisions) == 2
+    assert script.get_heads() == ["20261226_0001"]
+    assert len(revisions) == 3
     chain = {revision.revision: revision.down_revision for revision in revisions}
-    assert chain == {"20261222_0001": "20261210_0001", "20261210_0001": None}
+    assert chain == {
+        "20261226_0001": "20261222_0001",
+        "20261222_0001": "20261210_0001",
+        "20261210_0001": None,
+    }
 
 
 def test_the_upgrade_sql_creates_the_table(config):
@@ -84,6 +89,7 @@ def test_the_upgrade_sql_creates_the_demo_testers_table(config):
 def test_the_downgrade_sql_drops_both_tables(config):
     sql = _offline_sql(config, direction="downgrade")
 
+    assert "DROP TABLE demo_model_interactions" in sql
     assert "DROP TABLE demo_testers" in sql
     assert "DROP TABLE research" in sql
 
@@ -91,10 +97,10 @@ def test_the_downgrade_sql_drops_both_tables(config):
 def test_the_migration_and_the_model_name_the_same_columns(config):
     sql = _offline_sql(config, direction="upgrade")
 
-    for table in (Research.__table__, DemoTester.__table__):
+    for table in (Research.__table__, DemoTester.__table__, DemoModelInteraction.__table__):
         for column in table.columns:
             assert column.name in sql
-    assert set(Base.metadata.tables) == {"research", "demo_testers"}
+    assert set(Base.metadata.tables) == {"research", "demo_testers", "demo_model_interactions"}
 
 
 def test_the_offline_sql_never_prints_the_connection_string(config):
@@ -123,7 +129,7 @@ def test_the_migrations_run_up_and_down_against_postgresql(test_engine, monkeypa
         command.upgrade(config, "head")
         temporary_engine = create_engine(temporary_url)
         try:
-            assert {"research", "demo_testers"} <= set(
+            assert {"research", "demo_testers", "demo_model_interactions"} <= set(
                 inspect(temporary_engine).get_table_names()
             )
         finally:
@@ -132,7 +138,7 @@ def test_the_migrations_run_up_and_down_against_postgresql(test_engine, monkeypa
         command.downgrade(config, "base")
         temporary_engine = create_engine(temporary_url)
         try:
-            assert not {"research", "demo_testers"} & set(
+            assert not {"research", "demo_testers", "demo_model_interactions"} & set(
                 inspect(temporary_engine).get_table_names()
             )
         finally:
@@ -157,5 +163,5 @@ def _offline_sql(config: Config, direction: str) -> str:
         if direction == "upgrade":
             command.upgrade(config, "head", sql=True)
         else:
-            command.downgrade(config, "20261222_0001:base", sql=True)
+            command.downgrade(config, "20261226_0001:base", sql=True)
     return buffer.getvalue()

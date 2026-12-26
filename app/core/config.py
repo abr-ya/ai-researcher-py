@@ -24,6 +24,10 @@ DEFAULT_LLM_MODEL = "deepseek/deepseek-v4.1-flash-1214"
 DEFAULT_LLM_TIMEOUT_SECONDS = 30.0
 DEFAULT_LLM_MAX_OUTPUT_TOKENS = 2000
 SUPPORTED_LLM_PROVIDERS = frozenset({DEFAULT_LLM_PROVIDER})
+DEMO_SMOKE_MAX_TIMEOUT_SECONDS = 8.0
+DEMO_SMOKE_MAX_OUTPUT_TOKENS = 128
+DEMO_SMOKE_MAX_PER_TESTER_ATTEMPTS = 3
+DEMO_SMOKE_MAX_GLOBAL_ATTEMPTS = 20
 
 DEFAULT_TMDB_BASE_URL = "https://api.themoviedb.org/3"
 DEFAULT_TMDB_TIMEOUT_SECONDS = 5.0
@@ -66,6 +70,10 @@ class Settings(BaseSettings):
     tmdb_timeout_seconds: float = DEFAULT_TMDB_TIMEOUT_SECONDS
 
     demo_session_secret: SecretStr = SecretStr("")
+    demo_model_smoke_enabled: bool = False
+    demo_model_smoke_allowed_origin: str = ""
+    demo_model_smoke_per_tester_limit: int = DEMO_SMOKE_MAX_PER_TESTER_ATTEMPTS
+    demo_model_smoke_global_limit: int = DEMO_SMOKE_MAX_GLOBAL_ATTEMPTS
 
     @field_validator("database_url", mode="after")
     @classmethod
@@ -170,6 +178,66 @@ class Settings(BaseSettings):
         if isinstance(value, str) and not value.strip():
             return DEFAULT_TMDB_TIMEOUT_SECONDS
         return value
+
+    @field_validator("demo_model_smoke_enabled", mode="before")
+    @classmethod
+    def _blank_demo_smoke_flag_means_disabled(cls, value: object) -> object:
+        if isinstance(value, str) and not value.strip():
+            return False
+        return value
+
+    @field_validator("demo_model_smoke_allowed_origin", mode="before")
+    @classmethod
+    def _trim_demo_smoke_origin(cls, value: object) -> object:
+        return value.strip() if isinstance(value, str) else value
+
+    @model_validator(mode="after")
+    def _validate_demo_smoke_configuration(self) -> "Settings":
+        if not self.demo_model_smoke_enabled:
+            return self
+        origin = self.demo_model_smoke_allowed_origin
+        try:
+            parsed = urlsplit(origin)
+            port = parsed.port
+        except ValueError as exc:
+            raise ValueError("DEMO_MODEL_SMOKE_ALLOWED_ORIGIN is invalid") from exc
+        exact_origin = bool(
+            parsed.scheme
+            and parsed.hostname
+            and parsed.netloc
+            and port != 0
+            and not parsed.username
+            and not parsed.password
+            and not parsed.path
+            and not parsed.query
+            and not parsed.fragment
+            and origin == f"{parsed.scheme}://{parsed.netloc}"
+        )
+        loopback_development = (
+            self.app_env == "development"
+            and parsed.scheme == "http"
+            and parsed.hostname in {"localhost", "127.0.0.1", "::1"}
+        )
+        if not exact_origin or not (parsed.scheme == "https" or loopback_development):
+            raise ValueError(
+                "DEMO_MODEL_SMOKE_ALLOWED_ORIGIN must be an exact HTTPS origin "
+                "or development loopback origin"
+            )
+        if not 1 <= self.demo_model_smoke_per_tester_limit <= DEMO_SMOKE_MAX_PER_TESTER_ATTEMPTS:
+            raise ValueError("DEMO_MODEL_SMOKE_PER_TESTER_LIMIT must be between 1 and 3")
+        if not 1 <= self.demo_model_smoke_global_limit <= DEMO_SMOKE_MAX_GLOBAL_ATTEMPTS:
+            raise ValueError("DEMO_MODEL_SMOKE_GLOBAL_LIMIT must be between 1 and 20")
+        return self
+
+    @property
+    def demo_model_smoke_timeout_seconds(self) -> float:
+        """The effective provider deadline can only narrow the global setting."""
+        return min(self.llm_timeout_seconds, DEMO_SMOKE_MAX_TIMEOUT_SECONDS)
+
+    @property
+    def demo_model_smoke_max_output_tokens(self) -> int:
+        """The effective output bound can only narrow the global setting."""
+        return min(self.llm_max_output_tokens, DEMO_SMOKE_MAX_OUTPUT_TOKENS)
 
     @field_validator("demo_session_secret", mode="before")
     @classmethod

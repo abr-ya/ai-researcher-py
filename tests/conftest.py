@@ -58,6 +58,10 @@ SETTINGS_ENV_VARS = (
     "TMDB_READ_ACCESS_TOKEN",
     "TMDB_TIMEOUT_SECONDS",
     "DEMO_SESSION_SECRET",
+    "DEMO_MODEL_SMOKE_ENABLED",
+    "DEMO_MODEL_SMOKE_ALLOWED_ORIGIN",
+    "DEMO_MODEL_SMOKE_PER_TESTER_LIMIT",
+    "DEMO_MODEL_SMOKE_GLOBAL_LIMIT",
 )
 
 
@@ -136,7 +140,7 @@ def empty_research_table(test_engine: Engine) -> Iterator[None]:
 
 def _truncate(engine: Engine) -> None:
     with engine.begin() as connection:
-        connection.execute(text("TRUNCATE TABLE research, demo_testers"))
+        connection.execute(text("TRUNCATE TABLE research, demo_model_interactions, demo_testers"))
 
 
 @pytest.fixture(autouse=True)

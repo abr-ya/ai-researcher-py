@@ -363,6 +363,86 @@ ops/publish-demo.sh --rollback <full-40-character-git-sha>
 5. Provision testers only after the migration is applied: `ops/demo-testers.sh add <username>`
    (see §10, Demo testers).
 
+### Fixed Math Tutor model smoke (`feature-036` implementation; `ops-023` activation)
+
+`GET` and `POST /api/demo/v1/model-smoke` serve one fixed question for an invited tester.
+Both return `404` while `DEMO_MODEL_SMOKE_ENABLED=false` (the default). The browser sends
+an empty JSON object; the server supplies the question and derives the owner from the
+verified session. A result proves the technical model path, not Math Tutor teaching.
+
+**Preparation before any VPS action:** The additive Alembic revision `20261226_0001`
+creates `demo_model_interactions`. Apply it to the Neon **dev** branch, then check
+readiness and existing Research, Movie and demo-session behavior with both the candidate
+and previously deployed API images against the migrated dev schema. Record both digests,
+schema revision, UTC time and redacted results in the change verification log. The older
+image must still serve before using `ops/deploy.sh --rollback-compatible` (§8–9). The
+automatic release stops on this schema change; it cannot supply the compatibility proof.
+Never use the production Neon `main` branch for this check.
+
+**VPS operator sequence, after release approval:**
+
+1. Confirm the dev proof, disk space, provider account and spend ceiling. Keep
+   `DEMO_MODEL_SMOKE_ENABLED=false` in `/opt/ai-researcher/.env`. From the clean
+   `master` checkout, release the verified API digest with
+   `ops/deploy.sh --rollback-compatible "$IMAGE_DIGEST"` as in §8. This applies the
+   migration and switches the API while the paid action is inaccessible. Record the
+   digest, full SHA, schema revision and UTC release time.
+2. Verify `/health/ready`, the existing API and demo-session routes, and the protected
+   demo page. For an authenticated active tester, the smoke routes must still be `404`.
+   Stop and follow §8 recovery if readiness or existing behavior regresses.
+3. On the running digest use the **locked configuration-only procedure** in §8
+   ("Movie Research provider activation"): it takes the host release lock, checks the
+   image ID, backs up the mode-600 `.env`, recreates only `api` and runs release smoke.
+   Set `DEMO_MODEL_SMOKE_ALLOWED_ORIGIN=https://31.187.73.201.sslip.io` (no path or
+   trailing slash), `DEMO_MODEL_SMOKE_ENABLED=true` and the approved lifetime limits.
+   `DEMO_SESSION_SECRET` must already be set. `LLM_ENABLED=true` requires the existing
+   valid `LLM_API_KEY`, HTTPS `LLM_BASE_URL` and configured model. Check provider
+   connectivity before paid testing. Never print `.env` or container credentials.
+4. Publish the matching verified demo artifact through `react-demo-release.md` after
+   the API is healthy. Record the full SHA and UTC time. Verify `/demo/login/`,
+   authenticated `/demo/` and the fixed question from GET before any POST.
+5. Agree on the maximum admitted attempts and provider spend with two invited testers.
+   For a first two-call trial, choose `DEMO_MODEL_SMOKE_PER_TESTER_LIMIT=1` and
+   `DEMO_MODEL_SMOKE_GLOBAL_LIMIT=2` in step 3. Each tester gets one attempt;
+   another POST returns `429` without a provider call. Failed or interrupted admitted
+   attempts still consume a slot. Do not raise limits to retry without a new budget
+   decision. Record redacted outcomes, nullable usage, owner isolation, revocation
+   and quota behavior; do not record answer text or credentials.
+
+The lifetime limits can only be lowered from hard caps of 3 attempts per tester and 20
+globally. Admission is durable and permits one in-flight call globally. A reservation
+older than 30 seconds is finalized as failed. Each call is capped at 8 seconds and 128
+output tokens, with no retry; accepted answers are at most 1,000 characters. These
+bounds do not determine a currency price: the operator sets the spend ceiling at the
+provider account. A missing provider or failure returns a safe `503`; missing usage
+remains unknown.
+
+Monitor HTTP statuses, tester-scoped GET totals and redacted `event=demo_model_smoke`
+logs. For global attempt and usage counts, run this **read-only** query in the Neon
+console with production **`main` explicitly selected**, after activation:
+
+```sql
+SELECT outcome, count(*) AS attempts,
+       count(*) FILTER (WHERE input_tokens IS NULL OR output_tokens IS NULL) AS unknown_usage,
+       sum(input_tokens) AS reported_input_tokens,
+       sum(output_tokens) AS reported_output_tokens
+FROM demo_model_interactions
+GROUP BY outcome;
+```
+
+Do not query answer text, tester secrets, cookies or provider payloads. A failure or
+reserved attempt is evidence, not permission for an unbudgeted retry. Record aggregate
+counts, HTTP statuses, digest/SHA and UTC observations in the verification log.
+
+**Recovery:** First set `DEMO_MODEL_SMOKE_ENABLED=false` with the same locked
+configuration-only procedure; verify the protected smoke routes return `404` and the
+rest of the API remains ready. If needed, restore the previous demo pointer with
+`ops/publish-demo.sh --rollback <full-40-character-git-sha>` (§7a). Roll back the
+API digest with §11 only after checking dev proof that the older image serves on the
+new schema. Never downgrade production data; admitted attempts remain counted. After
+any manual API or demo release, refresh the selective release-state baseline per
+`react-demo-release.md` §7 before relying on automatic selection (`ops-022` readiness).
+
 ## 8. Release procedure
 
 A release deploys a verified, immutable GHCR image — never a mutable tag, never another
