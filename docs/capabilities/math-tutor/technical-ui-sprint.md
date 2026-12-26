@@ -1,6 +1,6 @@
 # Math Tutor — Technical UI Sprint
 
-**Status:** In progress (`feature-036` archived; `ops-023` hosted acceptance proposed) · **Progress:** 5/6 · **Track:** Technical enabler before Math Tutor v0.1
+**Status:** In progress (`feature-036` archived; `ops-023` live acceptance active) · **Progress:** 5/6 · **Track:** Technical enabler before Math Tutor v0.1
 
 ## Goal
 
@@ -21,7 +21,7 @@ The fixed question is an infrastructure smoke check, not a tutoring conversation
 
 After TUI-006 passes, complete the hosted Math Tutor v0.1 [development todo](mvp-0.1-todo.md): exact equation engine, checked steps, hints, safe explanations, and its own MT01–20 acceptance. Read-only preflight and offline engine work may start earlier under the one-active-change rule. The technical smoke path is not a public general-purpose prompt endpoint and is retired or kept disabled when product routes replace it. Temporary tester identities and interaction records are not the future platform user model; decide any migration to durable `user_id` in a later change.
 
-The implementation and offline checks are in archived `feature-036-math-demo-model-record`. Proposed `ops-023-math-demo-live-acceptance` owns Neon dev compatibility, production activation and TUI-006. Start it under the one-active-change rule. `feature-034` and `feature-035` are archived; their verified outcomes are checked above.
+The implementation and offline checks are in archived `feature-036-math-demo-model-record`. Active `ops-023-math-demo-live-acceptance` owns Neon dev compatibility, production activation and TUI-006 under the one-active-change rule. `feature-034` and `feature-035` are archived; their verified outcomes are checked above.
 
 ## Evidence log
 
@@ -31,4 +31,4 @@ The implementation and offline checks are in archived `feature-036-math-demo-mod
 | 2026-12-23/26 | TUI-002–003 | `feature-035` archive; `ops-020` archive | Tester access and gateway offline checks; hosted demo releases and rollback over HTTPS. | Done |
 | 2026-12-26 | TUI-004 | `feature-036` implementation | 127 targeted API/Research/Movie/session pytest checks and Ruff passed against disposable PostgreSQL with a fake LLM; fixed prompt, 8-second/128-token cap, admission/refusal and safe failure tested. No paid call or Neon/VPS action. | Implemented and verified offline; hosted call pending TUI-006 |
 | 2026-12-26 | TUI-005 | `feature-036` implementation | Alembic table, owner-filtered history/usage and concurrency checks passed on disposable PostgreSQL; 20 Vitest checks, production build and 12 React artifact checks passed; no browser key markers. No hosted record yet. | Implemented and verified offline; hosted record pending TUI-006 |
-| 2026-12-26 | TUI-006 | `ops-023` proposed | Neon dev image proof, authorized VPS release, two-testers live acceptance and rollback remain to be done. | Pending |
+| 2026-12-26 | TUI-006 | `ops-023` active | Neon dev image proof, authorized VPS release, two-testers live acceptance and rollback remain to be done. | Pending |

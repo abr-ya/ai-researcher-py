@@ -1,6 +1,6 @@
 # Math Tutor v0.1 — Scope and Acceptance
 
-**Status:** Proposed · **Track:** Product. The [vision](product-vision.md) defines learner value, the [draft API](api-contract.md) defines wire behavior, and the [product backlog](backlog.md) maps MATH tasks to proposed OpenSpec changes. No Math Tutor product change is active. These decisions require an additive OpenSpec delta before implementation.
+**Status:** Proposed · **Track:** Product. The [vision](product-vision.md) defines learner value, the [draft API](api-contract.md) defines wire behavior, and the [product backlog](backlog.md) maps MATH tasks to proposed OpenSpec changes. No Math Tutor product change is active; `ops-023-math-demo-live-acceptance` is the active technical-sprint acceptance change. These decisions require an additive OpenSpec delta before implementation.
 
 ## Release outcome and exercise scope
 
@@ -52,7 +52,7 @@ Log only safe operation, duration, actual provider/tool counts, allowed outcome,
 
 Extend the existing `demo/` React/TypeScript/Vite SPA at `/demo/` with a Math Tutor view. Do not create a separate app or deep URL requiring an unapproved Nginx change. Show level, initial/current equation, local feedback, step/hint/question controls, solved/new-exercise state, and accessible loading/error states with labels, keyboard operation and readable status. Keep the Math token and display-only conversation in memory, never local storage, URL or JavaScript-readable cookie. Render equations/feedback as escaped text; the browser contains no answer logic. Reconcile 409/ambiguous timeouts with GET; handle expiry, disabled API and revoked/suspended testers.
 
-Use thin `/api/demo/v1/math-tutor/*` adapters through the existing same-origin gateway. They call the same application service and schemas as the public API, with active tester/owner checks and gateway-injected upstream API key. Intermediate disabled-backend merges may deploy before the UI; the UI handles an unavailable API. The final hosted release requires the technical sprint TUI-004–006, selective release acceptance `ops-022`, compatible API/demo versions, closed HTTPS smoke, Research/Movie regression, bounded live question, explicit enablement and rollback evidence.
+Use thin `/api/demo/v1/math-tutor/*` adapters through the existing same-origin gateway. They call the same application service and schemas as the public API, with active tester/owner checks and gateway-injected upstream API key. Intermediate disabled-backend merges may deploy before the UI; the UI handles an unavailable API. The final hosted release requires the technical sprint TUI-004–006 (live TUI-006 in active `ops-023-math-demo-live-acceptance`), selective release acceptance `ops-022`, compatible API/demo versions, closed HTTPS smoke, Research/Movie regression, bounded live question, explicit enablement and rollback evidence.
 
 ## Acceptance matrix
 
