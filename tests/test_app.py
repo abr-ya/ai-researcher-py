@@ -38,3 +38,18 @@ def test_an_unknown_log_level_falls_back_to_info(monkeypatch):
     create_app()
 
     assert logging.getLogger().level == logging.INFO
+
+
+def test_an_application_installs_a_root_log_handler_when_none_exists():
+    root = logging.getLogger()
+    previous_handlers = root.handlers[:]
+    previous_level = root.level
+    root.handlers[:] = []
+    try:
+        create_app()
+        assert any(
+            isinstance(handler, logging.StreamHandler) for handler in root.handlers
+        )
+    finally:
+        root.handlers[:] = previous_handlers
+        root.setLevel(previous_level)
