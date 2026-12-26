@@ -5,6 +5,7 @@ from importlib.metadata import PackageNotFoundError, version
 
 from fastapi import Depends, FastAPI
 
+from app.api.demo.model_smoke import router as model_smoke_router
 from app.api.demo.session import router as demo_router
 from app.api.errors import register_error_handlers
 from app.api.v1.health import router as health_router
@@ -40,6 +41,17 @@ def create_app() -> FastAPI:
         demo_router,
         dependencies=[Depends(require_api_key)],
     )
+    application.include_router(
+        model_smoke_router,
+        dependencies=[Depends(require_api_key)],
+    )
+
+    @application.middleware("http")
+    async def disable_demo_smoke_caching(request, call_next):
+        response = await call_next(request)
+        if request.url.path == "/api/demo/v1/model-smoke":
+            response.headers["Cache-Control"] = "no-store"
+        return response
     # One throttle per application process, so isolated test apps do not share it.
     application.state.demo_sign_in_throttle = SignInThrottle()
     return application

@@ -27,8 +27,8 @@ class UsageTotals:
     """Reported token totals and the number of attempts with unknown usage."""
 
     attempts: int
-    input_tokens: int
-    output_tokens: int
+    input_tokens: int | None
+    output_tokens: int | None
     unknown_usage: int
 
 
@@ -174,8 +174,8 @@ class DemoModelInteractionRepository:
         row = self._session.execute(
             select(
                 func.count(),
-                func.coalesce(func.sum(DemoModelInteraction.input_tokens), 0),
-                func.coalesce(func.sum(DemoModelInteraction.output_tokens), 0),
+                func.sum(DemoModelInteraction.input_tokens),
+                func.sum(DemoModelInteraction.output_tokens),
                 func.coalesce(
                     func.sum(
                         case(

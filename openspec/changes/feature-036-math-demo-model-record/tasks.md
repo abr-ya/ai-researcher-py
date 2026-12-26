@@ -8,9 +8,9 @@
 
 ## 2. Protected fixed model action
 
-- [ ] 2.1 Add disabled-by-default smoke settings and startup/config validation for allowed Origin and effective provider limits; verify config tests cover disabled startup, valid HTTPS or explicit loopback Origin, and invalid enabled settings.
-- [ ] 2.2 Add demo-only POST/GET schemas and routes using the existing API-key and verified tester-session dependencies, strict empty POST body, exact Origin check, non-cacheable responses and the existing suspended notice; verify route tests cover active, suspended, missing/revoked/expired, disabled, malformed and cross-origin cases.
-- [ ] 2.3 Implement one server-defined, text-only provider call with finite deadline/output bound, no retry, bounded answer validation and safe result/failure finalization; verify fake-provider tests cover success, absent usage, timeout, invalid output, unavailable configuration, final-write failure, fixed 503 and budget consumption.
+- [x] 2.1 Add disabled-by-default smoke settings and startup/config validation for allowed Origin and effective provider limits; verify config tests cover disabled startup, valid HTTPS or explicit loopback Origin, and invalid enabled settings.
+- [x] 2.2 Add demo-only POST/GET schemas and routes using the existing API-key and verified tester-session dependencies, strict empty POST body, exact Origin check, non-cacheable responses and the existing suspended notice; verify route tests cover active, suspended, missing/revoked/expired, disabled, malformed and cross-origin cases.
+- [x] 2.3 Implement one server-defined, text-only provider call with finite deadline/output bound, no retry, bounded answer validation and safe result/failure finalization; verify fake-provider tests cover success, absent usage, timeout, invalid output, unavailable configuration, final-write failure, fixed 503 and budget consumption.
 - [ ] 2.4 Add route-level history, cap and error-envelope coverage, including 429 and 503, and check existing Research, Movie and demo-session regression tests; verify the targeted pytest suite and Ruff pass without live credentials or Neon access.
 
 ## 3. Math Tutor technical page
@@ -31,6 +31,7 @@
 ## Verification log
 
 - 2026-12-26: Stage 1 (tasks 1.1–1.3): 85 targeted pytest checks passed against disposable local PostgreSQL; `uv run ruff check .` passed. The full suite is reserved for integration task 2.4. No Neon or VPS command was run.
+- 2026-12-26: API slice (tasks 2.1–2.3): 86 targeted config/route pytest checks passed against disposable local PostgreSQL and a fake LLM; `uv run ruff check .` passed. Cross-feature regression remains task 2.4. No live provider, Neon or VPS command was run.
 
 ## Workflow follow-up
 

@@ -163,3 +163,5 @@ def test_empty_history_keeps_usage_unknown(factory):
         assert repository.list_for_tester(alice, limit=3) == []
         assert repository.totals_for_tester(alice).attempts == 0
         assert repository.totals_for_tester(alice).unknown_usage == 0
+        assert repository.totals_for_tester(alice).input_tokens is None
+        assert repository.totals_for_tester(alice).output_tokens is None
