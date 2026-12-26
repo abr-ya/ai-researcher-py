@@ -1,6 +1,7 @@
 """The FastAPI application of the service."""
 
 import logging
+import sys
 from importlib.metadata import PackageNotFoundError, version
 
 from fastapi import Depends, FastAPI
@@ -58,8 +59,13 @@ def create_app() -> FastAPI:
 
 
 def _apply_log_level(log_level: str) -> None:
-    """Set the log level of the service, falling back to INFO."""
+    """Set the root logger level and configure an application log handler once."""
     level = getattr(logging, log_level.upper(), logging.INFO)
+    logging.basicConfig(
+        level=level,
+        format="%(asctime)s %(levelname)s %(name)s %(message)s",
+        stream=sys.stderr,
+    )
     logging.getLogger().setLevel(level)
 
 

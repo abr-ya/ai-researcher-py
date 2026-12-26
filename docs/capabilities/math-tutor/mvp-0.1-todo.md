@@ -2,9 +2,9 @@
 
 **Status:** Not started · **Progress:** 0/10 product tasks · **Last reviewed:** 2026-12-26
 
-This checklist tracks the [canonical product backlog](backlog.md) across the existing `feature-028`–`033` OpenSpec slices. The [MVP scope and MT01–20 acceptance matrix](mvp-0.1.md) define the product gate; the [draft API](api-contract.md) holds proposed wire behavior. When a change is active, its `tasks.md` is the implementation source of truth. Mark a product box only after verified evidence, not from a proposal. No Math Tutor product change is active.
+This checklist tracks the [canonical product backlog](backlog.md) across the existing `feature-028`–`033` OpenSpec slices. The [MVP scope and MT01–20 acceptance matrix](mvp-0.1.md) define the product gate; the [draft API](api-contract.md) holds proposed wire behavior. When a change is active, its `tasks.md` is the implementation source of truth. Mark a product box only after verified evidence, not from a proposal. No Math Tutor product change is active; TUI-006 core acceptance is complete in archived `ops-023-math-demo-live-acceptance`, with deferred post-release QA in proposed `ops-025-math-demo-post-release-qa`.
 
-The [technical UI sprint](technical-ui-sprint.md) has TUI-001–003 complete; TUI-004–006 remain in proposed `feature-036`. Its fixed model smoke and attributed record do not complete any MATH task. The offline engine can be planned/read locally now; the hosted product release waits for the remaining technical UI and `ops-022` gates.
+The [technical UI sprint](technical-ui-sprint.md) has TUI-001–006 complete: TUI-004–005 were implemented and verified offline in archived `feature-036-math-demo-model-record`, and TUI-006 hosted acceptance was completed in archived `ops-023-math-demo-live-acceptance` (deferred rollback/log QA in proposed `ops-025`). Its fixed model smoke and attributed record do not complete any MATH task. The offline engine can be planned/read locally now; the hosted product release waits for `ops-022`, the `ops-025` follow-up and the product work below.
 
 ## 1. Offline math core — `feature-028`
 
@@ -35,7 +35,7 @@ The [technical UI sprint](technical-ui-sprint.md) has TUI-001–003 complete; TU
 ## 5. Acceptance and release — `feature-033`
 
 - [ ] **MATH-009 — End-to-end acceptance.** Record PASS/FAIL/NOT_RUN with SHA, environment and evidence for MT01–20. Run Ruff, disposable-database pytest, API and browser checks, Research/Movie regression, bounded live LLM tool smoke and closed HTTPS demo. Mandatory NOT_RUN gates block release.
-- [ ] **MATH-010 — Release and closure.** Review feature flag, gateway, quotas, budget, worker topology, API/UI version pair and rollback. Complete an approved production release and remote smoke after `ops-022` readiness, then archive the completed change and update product status.
+- [ ] **MATH-010 — Release and closure.** Review feature flag, gateway, quotas, budget, worker topology, API/UI version pair and rollback. Complete an approved production release and remote smoke after TUI-006 (archived `ops-023`), `ops-022` readiness and the `ops-025` deferred QA, then archive the completed change and update product status.
 
 ## Progress record
 
