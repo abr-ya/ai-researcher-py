@@ -1,6 +1,6 @@
 # Math Tutor — Technical UI Sprint
 
-**Status:** In progress (`feature-036-math-demo-model-record` proposed) · **Progress:** 3/6 · **Track:** Technical enabler before Math Tutor v0.1
+**Status:** In progress (`feature-036-math-demo-model-record` active) · **Progress:** 3/6 · **Track:** Technical enabler before Math Tutor v0.1
 
 ## Goal
 
@@ -29,4 +29,4 @@ Implement the remaining sprint work through `feature-036-math-demo-model-record`
 |---|---|---|---|---|
 | 2026-12-22 | TUI-001 | `feature-034` archive | React shell, offline client checks and secret-free CI recorded above. | Done |
 | 2026-12-23/26 | TUI-002–003 | `feature-035` archive; `ops-020` archive | Tester access and gateway offline checks; hosted demo releases and rollback over HTTPS. | Done |
-| — | TUI-004–006 | `feature-036` proposed | No model/record/hosted acceptance evidence yet. | Not started |
+| 2026-12-26 | TUI-004–006 | `feature-036` OpenSpec plan | Proposal, specs, design and tasks prepared; implementation and hosted acceptance have no evidence yet. | In progress |
