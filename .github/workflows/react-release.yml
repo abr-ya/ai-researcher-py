@@ -23,11 +23,6 @@ on:
         required: false
         type: string
         default: ""
-    secrets:
-      DEPLOY_SSH_KEY:
-        required: true
-      DEPLOY_KNOWN_HOSTS:
-        required: true
 
 permissions: {}
 
