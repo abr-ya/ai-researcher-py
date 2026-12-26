@@ -8,8 +8,8 @@
 
 ## 2. Bounded exact parser (MATH-002)
 
-- [ ] 2.1 Implement normalization, tokenization, one-equality bounded AST parsing, and exact linear coefficient evaluation with syntactic `x` dependence; verify offline unit cases for supported forms, precedence, signed literals, implicit multiplication, and exact fractions.
-- [ ] 2.2 Enforce character, token, nesting, literal, intermediate, nonlinear, and denominator limits before unsafe work; verify offline boundary/adversarial unit cases reject each prohibited form and preserve a safe fixed error category.
+- [x] 2.1 Implement normalization, tokenization, one-equality bounded AST parsing, and exact linear coefficient evaluation with syntactic `x` dependence; verify offline unit cases for supported forms, precedence, signed literals, implicit multiplication, and exact fractions.
+- [x] 2.2 Enforce character, token, nesting, literal, intermediate, nonlinear, and denominator limits before unsafe work; verify offline boundary/adversarial unit cases reject each prohibited form and preserve a safe fixed error category.
 
 ## 3. Exercise generation (MATH-003)
 
@@ -34,6 +34,12 @@
 - Reusable patterns: service modules live in `app/services/`; focused tests live in `tests/`. `tests/conftest.py` requires `TEST_DATABASE_URL` and applies an autouse database fixture, so the new `unittest.TestCase` module will also run directly without PostgreSQL as specified in `design.md`.
 - Contract reconciliation: `mvp-0.1.md` and the delta agree on one equality, exact rational coefficients, syntactic `x` dependence, 256 characters, 100 tokens, 12 nesting levels, literal `10^6`, and intermediate `10^9` bounds. The draft API feedback vocabulary uses `unsupported` for unsafe/invalid steps, so proposal/design/spec now name the five engine verdict categories `unsupported`, `incorrect`, `no_progress`, `accepted`, and `solved`. Engine remains internal with no route, session, model, or migration. `openspec validate feature-028-math-tutor-engine --strict`: valid.
 - Dependency and baseline: `uv add sympy` resolved SymPy 1.14.0 and mpmath 1.3.0 in `uv.lock`; the specified `uv run python -c` exact-rational assertion passed. `uv run ruff check .` passed. No Math engine tests existed before this stage; repository pytest needs disposable PostgreSQL, so no database tests were run.
+
+### Stage 2 bounded parser (2026-12-26)
+
+- Added `app/services/math_tutor_engine.py`: restricted tokenization, bounded AST, exact SymPy rational coefficients, syntactic `x` dependence, unique-root check, and one fixed `unsupported` exception with no input echo.
+- `uv run python -m unittest discover -s tests -p 'test_math_tutor_engine.py' -v`: 7 tests passed, including supported/negative/fractional forms, precedence, Unicode normalization, prohibited syntax, nonlinear and dependent-denominator cases, each resource limit and inclusive bounds. The initial run caught `(2)x` acceptance and an empty-input test assertion; both were fixed before this passing run.
+- `uv run ruff check app/services/math_tutor_engine.py tests/test_math_tutor_engine.py`: passed. No PostgreSQL, model, route, or VPS call.
 
 ## Workflow follow-up
 
