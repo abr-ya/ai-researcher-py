@@ -32,6 +32,9 @@ def test_demo_release_is_manual_and_checks_only_the_exact_sha():
         assert inputs["sha"]["type"] == "string"
         assert inputs["previous_sha"]["required"] is False
         assert inputs["previous_sha"]["type"] == "string"
+    secrets = TRIGGERS["workflow_call"]["secrets"]
+    assert set(secrets) == {"DEPLOY_SSH_KEY", "DEPLOY_KNOWN_HOSTS"}
+    assert all(secret["required"] is True for secret in secrets.values())
 
     assert WORKFLOW["permissions"] == {}
     for job in (PACKAGE, VERIFY, DELIVER):
