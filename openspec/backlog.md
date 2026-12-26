@@ -102,7 +102,7 @@ only one at a time; the final hosted acceptance follows the gateway and model sl
 |---|---|---|---|
 | `feature-034-math-demo-react-shell` | Done | Separately built React/TypeScript shell and Math Tutor placeholder page with offline checks (TUI-001). Reuse `feature-027` if already available, without requiring Movie UI work. | `docs/capabilities/math-tutor/technical-ui-sprint.md` |
 | `feature-035-math-demo-access-hosting` | Done | Individual temporary tester access, protected same-origin gateway, versioned HTTPS static hosting and bypass checks (TUI-002–003). | `docs/capabilities/math-tutor/technical-ui-sprint.md` |
-| `feature-036-math-demo-model-record` | In Progress | Feature-gated fixed model smoke, server-verified tester attribution, Alembic interaction records and usage display, verified offline (TUI-004–005); hosted activation and TUI-006 follow in `ops-023`. | `openspec/changes/feature-036-math-demo-model-record/` |
+| `feature-036-math-demo-model-record` | Done | Feature-gated fixed model smoke, server-verified tester attribution, Alembic interaction records and usage display, verified offline (TUI-004–005); hosted activation and TUI-006 follow in `ops-023`. | `openspec/changes/archive/2026-12-26-feature-036-math-demo-model-record/` |
 
 ### Math Tutor v0.1 — proposed product changes
 

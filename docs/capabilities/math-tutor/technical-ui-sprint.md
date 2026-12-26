@@ -1,6 +1,6 @@
 # Math Tutor — Technical UI Sprint
 
-**Status:** In progress (`feature-036` implementation; `ops-023` hosted acceptance proposed) · **Progress:** 5/6 · **Track:** Technical enabler before Math Tutor v0.1
+**Status:** In progress (`feature-036` archived; `ops-023` hosted acceptance proposed) · **Progress:** 5/6 · **Track:** Technical enabler before Math Tutor v0.1
 
 ## Goal
 
@@ -21,7 +21,7 @@ The fixed question is an infrastructure smoke check, not a tutoring conversation
 
 After TUI-006 passes, complete the hosted Math Tutor v0.1 [development todo](mvp-0.1-todo.md): exact equation engine, checked steps, hints, safe explanations, and its own MT01–20 acceptance. Read-only preflight and offline engine work may start earlier under the one-active-change rule. The technical smoke path is not a public general-purpose prompt endpoint and is retired or kept disabled when product routes replace it. Temporary tester identities and interaction records are not the future platform user model; decide any migration to durable `user_id` in a later change.
 
-The implementation and offline checks are in `feature-036-math-demo-model-record`. Proposed `ops-023-math-demo-live-acceptance` owns Neon dev compatibility, production activation and TUI-006. Start it only after `feature-036` is archived under the one-active-change rule. `feature-034` and `feature-035` are archived; their verified outcomes are checked above.
+The implementation and offline checks are in archived `feature-036-math-demo-model-record`. Proposed `ops-023-math-demo-live-acceptance` owns Neon dev compatibility, production activation and TUI-006. Start it under the one-active-change rule. `feature-034` and `feature-035` are archived; their verified outcomes are checked above.
 
 ## Evidence log
 
