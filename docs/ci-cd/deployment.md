@@ -397,7 +397,9 @@ Never use the production Neon `main` branch for this check.
    trailing slash), `DEMO_MODEL_SMOKE_ENABLED=true` and the approved lifetime limits.
    `DEMO_SESSION_SECRET` must already be set. `LLM_ENABLED=true` requires the existing
    valid `LLM_API_KEY`, HTTPS `LLM_BASE_URL` and configured model. Check provider
-   connectivity before paid testing. Never print `.env` or container credentials.
+   connectivity before paid testing. Both Compose files pass the four
+`DEMO_MODEL_SMOKE_*` settings through from `.env`; changing them requires the locked
+configuration-only recreate. Never print `.env` or container credentials.
 4. Publish the matching verified demo artifact through `react-demo-release.md` after
    the API is healthy. Record the full SHA and UTC time. Verify `/demo/login/`,
    authenticated `/demo/` and the fixed question from GET before any POST.
