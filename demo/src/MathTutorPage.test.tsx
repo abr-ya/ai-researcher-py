@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { MathTutorPage } from "./MathTutorPage";
+import { MODEL_SMOKE_PATH } from "./modelSmoke";
 import {
   FIXED_QUESTION,
   TECH_LABEL,
@@ -27,9 +28,35 @@ function mockFetch(handler: FetchHandler) {
   return fetchMock;
 }
 
+const FIXED_MODEL_QUESTION = "Что означает знак равенства в уравнении?";
+
+function emptyHistory() {
+  return {
+    fixed_question: { id: "equality-v1", text: FIXED_MODEL_QUESTION },
+    items: [],
+    total: 0,
+    usage_totals: {
+      attempts: 0, input_tokens: null, output_tokens: null, unknown_usage: 0,
+    },
+  };
+}
+
+function interaction(answer: string | null, outcome: "succeeded" | "failed" = "succeeded") {
+  return {
+    id: "entry-1", question_id: "equality-v1", outcome, answer,
+    usage: { input_tokens: 8, output_tokens: 5 },
+    started_at: "2026-12-26T12:00:00Z",
+    completed_at: "2026-12-26T12:00:01Z",
+    duration_ms: 1000,
+  };
+}
+
 function activeSession(url: string, init?: RequestInit) {
   if (url === SESSION_PATH && (init?.method ?? "GET") === "GET") {
     return jsonResponse(200, { username: "alice", status: "active" });
+  }
+  if (url === MODEL_SMOKE_PATH && (init?.method ?? "GET") === "GET") {
+    return jsonResponse(200, emptyHistory());
   }
   return jsonResponse(500, {});
 }
@@ -57,9 +84,10 @@ describe("MathTutorPage", () => {
 
     expect(screen.queryByLabelText("Логин")).toBeNull();
     expect(screen.getByText(TECH_LABEL)).toBeTruthy();
-    expect(screen.getByText(FIXED_QUESTION)).toBeTruthy();
-    expect(screen.getByText(/не ответ модели/i)).toBeTruthy();
-    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(screen.getByText("Пример вопроса: " + FIXED_QUESTION)).toBeTruthy();
+    expect(await screen.findByText(FIXED_MODEL_QUESTION)).toBeTruthy();
+    expect(screen.getByText(/не продуктовый тьютор/i)).toBeTruthy();
+    expect(fetchMock).toHaveBeenCalledTimes(2);
     const [url, init] = fetchMock.mock.calls[0];
     expect(url).toBe(SESSION_PATH);
     expect(init?.method).toBe("GET");
@@ -142,7 +170,7 @@ describe("MathTutorPage", () => {
 
     render(<MathTutorPage />);
     const username = await screen.findByLabelText("Логин");
-    expect(screen.queryByText(FIXED_QUESTION)).toBeNull();
+    expect(screen.queryByText("Пример вопроса: " + FIXED_QUESTION)).toBeNull();
 
     fireEvent.change(username, { target: { value: "alice" } });
     fireEvent.change(screen.getByLabelText("Секрет"), {
@@ -151,7 +179,7 @@ describe("MathTutorPage", () => {
     fireEvent.click(screen.getByRole("button", { name: "Войти" }));
 
     await screen.findByText(/Вы вошли как alice/);
-    expect(screen.getByText(FIXED_QUESTION)).toBeTruthy();
+    expect(screen.getByText("Пример вопроса: " + FIXED_QUESTION)).toBeTruthy();
     expect(window.location.pathname).toBe("/demo/");
 
     const postCall = fetchMock.mock.calls.find(
@@ -199,7 +227,7 @@ describe("MathTutorPage", () => {
     const alert = await screen.findByRole("alert");
     expect(alert.textContent).toContain("Не удалось войти");
     expect(screen.queryByText(/Вы вошли как/)).toBeNull();
-    expect(screen.queryByText(FIXED_QUESTION)).toBeNull();
+    expect(screen.queryByText("Пример вопроса: " + FIXED_QUESTION)).toBeNull();
     expect(window.location.pathname).toBe("/demo/login/");
   });
 
@@ -285,7 +313,7 @@ describe("MathTutorPage", () => {
     expect(await screen.findByText("Demo access is suspended")).toBeTruthy();
     expect(screen.getByText(/Вы вошли как alice/)).toBeTruthy();
     expect(screen.getByRole("button", { name: "Выйти" })).toBeTruthy();
-    expect(screen.queryByText(FIXED_QUESTION)).toBeNull();
+    expect(screen.queryByText("Пример вопроса: " + FIXED_QUESTION)).toBeNull();
     expect(screen.queryByTestId("fixture-state")).toBeNull();
     expect(screen.queryByRole("button", { name: "Войти" })).toBeNull();
   });
@@ -310,7 +338,7 @@ describe("MathTutorPage", () => {
     await screen.findByLabelText("Логин");
     expect(window.location.pathname).toBe("/demo/login/");
     expect(screen.queryByText(/Вы вошли как/)).toBeNull();
-    expect(screen.queryByText(FIXED_QUESTION)).toBeNull();
+    expect(screen.queryByText("Пример вопроса: " + FIXED_QUESTION)).toBeNull();
 
     const deleteCall = fetchMock.mock.calls.find(
       ([url, init]) => url === SESSION_PATH && init?.method === "DELETE",
@@ -318,6 +346,169 @@ describe("MathTutorPage", () => {
     expect(deleteCall).toBeDefined();
     expect(deleteCall![1]?.credentials).toBe("same-origin");
     expect(deleteCall![1]?.headers).toBeUndefined();
+  });
+
+  it("runs one fixed real action, blocks duplicate submits and refreshes own history", async () => {
+    let finishPost: (response: Response) => void = () => {};
+    const pendingPost = new Promise<Response>((resolve) => { finishPost = resolve; });
+    let historyReads = 0;
+    const fetchMock = mockFetch((url, init) => {
+      const method = init?.method ?? "GET";
+      if (url === SESSION_PATH && method === "GET") return activeSession(url, init);
+      if (url === MODEL_SMOKE_PATH && method === "GET") {
+        historyReads += 1;
+        return jsonResponse(200, historyReads === 1 ? emptyHistory() : {
+          ...emptyHistory(),
+          items: [interaction("<script>alert(1)</script>")],
+          total: 1,
+          usage_totals: {
+            attempts: 1, input_tokens: 8, output_tokens: 5, unknown_usage: 0,
+          },
+        });
+      }
+      if (url === MODEL_SMOKE_PATH && method === "POST") return pendingPost;
+      return jsonResponse(500, {});
+    });
+    render(<MathTutorPage />);
+    expect(await screen.findByText(FIXED_MODEL_QUESTION)).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Проверить модель" }));
+    expect(screen.getByRole("button", { name: "Запрос выполняется…" }).hasAttribute("disabled")).toBe(true);
+    fireEvent.click(screen.getByRole("button", { name: "Запрос выполняется…" }));
+    expect(fetchMock.mock.calls.filter(([url, init]) => url === MODEL_SMOKE_PATH && init?.method === "POST")).toHaveLength(1);
+    finishPost(jsonResponse(200, { interaction: interaction("<script>alert(1)</script>") }));
+    expect(await screen.findByText("Реальный ответ технической проверки:")).toBeTruthy();
+    await waitFor(() => { expect(historyReads).toBe(2); });
+    expect(screen.getByText(/Попыток: 1/)).toBeTruthy();
+    expect(screen.getAllByText("<script>alert(1)</script>")).toHaveLength(2);
+    expect(document.querySelector("script")).toBeNull();
+    const post = fetchMock.mock.calls.find(([url, init]) => url === MODEL_SMOKE_PATH && init?.method === "POST");
+    expect(post).toBeDefined();
+    expect(post![1]?.credentials).toBe("same-origin");
+    expect(post![1]?.body).toBe("{}");
+    expect(new Headers(post![1]?.headers).has("X-API-Key")).toBe(false);
+  });
+
+  it("shows a safe failure and refreshes failed attempt history", async () => {
+    let reads = 0;
+    mockFetch((url, init) => {
+      const method = init?.method ?? "GET";
+      if (url === SESSION_PATH && method === "GET") return activeSession(url, init);
+      if (url === MODEL_SMOKE_PATH && method === "GET") {
+        reads += 1;
+        const failed = { ...interaction(null, "failed"), usage: { input_tokens: null, output_tokens: null } };
+        return jsonResponse(200, reads === 1 ? emptyHistory() : {
+          ...emptyHistory(), items: [failed], total: 1,
+          usage_totals: {
+            attempts: 1, input_tokens: null, output_tokens: null, unknown_usage: 1,
+          },
+        });
+      }
+      if (url === MODEL_SMOKE_PATH && method === "POST") {
+        return jsonResponse(503, { error: { code: "service_unavailable", message: "Unavailable" } });
+      }
+      return jsonResponse(500, {});
+    });
+    render(<MathTutorPage />);
+    await screen.findByText(FIXED_MODEL_QUESTION);
+    fireEvent.click(screen.getByRole("button", { name: "Проверить модель" }));
+    expect(await screen.findByRole("alert")).toBeTruthy();
+    await waitFor(() => { expect(reads).toBe(2); });
+    expect(screen.getByText(/Попыток: 1/)).toBeTruthy();
+    expect(screen.queryByText("Реальный ответ технической проверки:")).toBeNull();
+    expect(screen.getByText(/попыток с неизвестным/)).toBeTruthy();
+  });
+
+  it("does not label a malformed successful HTTP response as a real answer", async () => {
+    mockFetch((url, init) => {
+      const method = init?.method ?? "GET";
+      if (url === SESSION_PATH && method === "GET") return activeSession(url, init);
+      if (url === MODEL_SMOKE_PATH && method === "GET") return jsonResponse(200, emptyHistory());
+      if (url === MODEL_SMOKE_PATH && method === "POST") {
+        return jsonResponse(200, { interaction: interaction(null, "failed") });
+      }
+      return jsonResponse(500, {});
+    });
+    render(<MathTutorPage />);
+    await screen.findByText(FIXED_MODEL_QUESTION);
+    fireEvent.click(screen.getByRole("button", { name: "Проверить модель" }));
+    expect(await screen.findByRole("alert")).toBeTruthy();
+    expect(screen.queryByText("Реальный ответ технической проверки:")).toBeNull();
+  });
+
+  it("shows the unavailable state when the feature is disabled", async () => {
+    mockFetch((url, init) => {
+      if (url === SESSION_PATH) return activeSession(url, init);
+      if (url === MODEL_SMOKE_PATH) return jsonResponse(404, {});
+      return jsonResponse(500, {});
+    });
+    render(<MathTutorPage />);
+    expect(await screen.findByText("Проверка модели сейчас недоступна.")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Проверить модель" })).toBeNull();
+    expect(screen.queryByText("Реальный ответ технической проверки:")).toBeNull();
+  });
+
+  it("clears private history when access is revoked during an action", async () => {
+    mockFetch((url, init) => {
+      const method = init?.method ?? "GET";
+      if (url === SESSION_PATH && method === "GET") return activeSession(url, init);
+      if (url === MODEL_SMOKE_PATH && method === "GET") {
+        return jsonResponse(200, {
+          ...emptyHistory(), items: [interaction("private old answer")], total: 1,
+          usage_totals: {
+            attempts: 1, input_tokens: 8, output_tokens: 5, unknown_usage: 0,
+          },
+        });
+      }
+      if (url === MODEL_SMOKE_PATH && method === "POST") return jsonResponse(401, {});
+      return jsonResponse(500, {});
+    });
+    render(<MathTutorPage />);
+    await screen.findByText("private old answer");
+    fireEvent.click(screen.getByRole("button", { name: "Проверить модель" }));
+    await screen.findByLabelText("Логин");
+    expect(screen.queryByText("private old answer")).toBeNull();
+    expect(window.location.pathname).toBe("/demo/login/");
+  });
+
+  it("switches to suspended without exposing stored records", async () => {
+    mockFetch((url, init) => {
+      if (url === SESSION_PATH) return activeSession(url, init);
+      if (url === MODEL_SMOKE_PATH) {
+        return jsonResponse(200, {
+          username: "alice", status: "suspended", notice: "Demo access is suspended",
+        });
+      }
+      return jsonResponse(500, {});
+    });
+    render(<MathTutorPage />);
+    expect(await screen.findByText("Demo access is suspended")).toBeTruthy();
+    expect(screen.queryByLabelText("Моя история проверки")).toBeNull();
+    expect(screen.queryByRole("button", { name: "Проверить модель" })).toBeNull();
+  });
+
+  it("ignores an old history response after sign-out", async () => {
+    let finishHistory: (response: Response) => void = () => {};
+    const pendingHistory = new Promise<Response>((resolve) => { finishHistory = resolve; });
+    mockFetch((url, init) => {
+      const method = init?.method ?? "GET";
+      if (url === SESSION_PATH && method === "GET") return activeSession(url, init);
+      if (url === SESSION_PATH && method === "DELETE") return jsonResponse(204);
+      if (url === MODEL_SMOKE_PATH && method === "GET") return pendingHistory;
+      return jsonResponse(500, {});
+    });
+    render(<MathTutorPage />);
+    await screen.findByText(/Вы вошли как alice/);
+    fireEvent.click(screen.getByRole("button", { name: "Выйти" }));
+    await screen.findByLabelText("Логин");
+    finishHistory(jsonResponse(200, {
+      ...emptyHistory(), items: [interaction("old account answer")], total: 1,
+      usage_totals: {
+        attempts: 1, input_tokens: 8, output_tokens: 5, unknown_usage: 0,
+      },
+    }));
+    await waitFor(() => {
+      expect(screen.queryByText("old account answer")).toBeNull();
+    });
   });
 
   it("keeps the signed-in state when sign-out fails", async () => {

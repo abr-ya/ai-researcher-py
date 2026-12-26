@@ -10,7 +10,7 @@ export type TutorFixture =
   | { kind: "failure" };
 
 export const TECH_LABEL =
-  "Техническое демо Math Tutor: проверка интерфейса, не продукт и не ответ модели";
+  "Техническое демо Math Tutor: ограниченная проверка модели, не продуктовый тьютор";
 
 export const FIXED_QUESTION = "Объясни, как решить уравнение 2x + 3 = 11";
 

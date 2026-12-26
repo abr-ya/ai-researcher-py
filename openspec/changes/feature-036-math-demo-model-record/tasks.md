@@ -11,13 +11,13 @@
 - [x] 2.1 Add disabled-by-default smoke settings and startup/config validation for allowed Origin and effective provider limits; verify config tests cover disabled startup, valid HTTPS or explicit loopback Origin, and invalid enabled settings.
 - [x] 2.2 Add demo-only POST/GET schemas and routes using the existing API-key and verified tester-session dependencies, strict empty POST body, exact Origin check, non-cacheable responses and the existing suspended notice; verify route tests cover active, suspended, missing/revoked/expired, disabled, malformed and cross-origin cases.
 - [x] 2.3 Implement one server-defined, text-only provider call with finite deadline/output bound, no retry, bounded answer validation and safe result/failure finalization; verify fake-provider tests cover success, absent usage, timeout, invalid output, unavailable configuration, final-write failure, fixed 503 and budget consumption.
-- [ ] 2.4 Add route-level history, cap and error-envelope coverage, including 429 and 503, and check existing Research, Movie and demo-session regression tests; verify the targeted pytest suite and Ruff pass without live credentials or Neon access.
+- [x] 2.4 Add route-level history, cap and error-envelope coverage, including 429 and 503, and check existing Research, Movie and demo-session regression tests; verify the targeted pytest suite and Ruff pass without live credentials or Neon access.
 
 ## 3. Math Tutor technical page
 
-- [ ] 3.1 Add a typed client for the protected fixed-question GET/POST endpoints and render the server question, real pending/result/failure, nullable usage, own history and totals while keeping local fixtures labeled as samples; verify client tests cover each state and prevent duplicate submissions.
-- [ ] 3.2 Handle suspended, revoked and expired access during action/history refresh without retaining another tester's records; verify client session tests and the production build pass.
-- [ ] 3.3 Update `demo/README.md` with the fixed-smoke UI behavior, disabled state and safe usage display; verify documented local checks match the client commands and no browser bundle contains the upstream API key.
+- [x] 3.1 Add a typed client for the protected fixed-question GET/POST endpoints and render the server question, real pending/result/failure, nullable usage, own history and totals while keeping local fixtures labeled as samples; verify client tests cover each state and prevent duplicate submissions.
+- [x] 3.2 Handle suspended, revoked and expired access during action/history refresh without retaining another tester's records; verify client session tests and the production build pass.
+- [x] 3.3 Update `demo/README.md` with the fixed-smoke UI behavior, disabled state and safe usage display; verify documented local checks match the client commands and no browser bundle contains the upstream API key.
 
 ## 4. Controlled activation and hosted acceptance
 
@@ -32,6 +32,8 @@
 
 - 2026-12-26: Stage 1 (tasks 1.1–1.3): 85 targeted pytest checks passed against disposable local PostgreSQL; `uv run ruff check .` passed. The full suite is reserved for integration task 2.4. No Neon or VPS command was run.
 - 2026-12-26: API slice (tasks 2.1–2.3): 86 targeted config/route pytest checks passed against disposable local PostgreSQL and a fake LLM; `uv run ruff check .` passed. Cross-feature regression remains task 2.4. No live provider, Neon or VPS command was run.
+- 2026-12-26: Integration task 2.4: 127 targeted demo, Research, Movie and session pytest checks passed; `uv run ruff check .` passed. No live provider, Neon or VPS command was run.
+- 2026-12-26: Client tasks 3.1–3.3: 20 Vitest checks, production TypeScript/Vite build and 12 React artifact pytest checks passed; built JS contains no API/LLM key markers. No live provider, Neon or VPS command was run.
 
 ## Workflow follow-up
 
