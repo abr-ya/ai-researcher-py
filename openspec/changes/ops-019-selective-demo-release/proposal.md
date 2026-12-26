@@ -9,9 +9,11 @@ button on every `master` update, and
 every such update deploys the API image whether or not the API changed. The remaining gap
 is orchestration: deciding, per `master` update, which components actually need a release
 (API, demo, both or neither), running those releases automatically in a safe order, and
-proving the result — so a frontend-only fix reaches testers in minutes without touching
-the API, its database, or its release state, and a failed release can never leave an
-unverified demo active or hide pending changes.
+reporting the result per component — so a frontend-only fix reaches testers in minutes
+without touching the API, its database, or its release state, and a failed release can
+never leave an unverified demo active or hide pending changes. The authorized live
+selective-release acceptance evidence is deferred to
+`ops-022-selective-demo-release-live-acceptance`.
 
 ## What Changes
 
@@ -36,14 +38,20 @@ unverified demo active or hide pending changes.
   referenced assets, the protected gateway rejecting unauthorized requests — and restore
   the prior frontend on simulated failure without touching the API or the database for
   a frontend-only release; database migrations are never reversed automatically (DEP-006).
-- Report both component revisions and outcomes separately, with staging cleanup and a
-  retention policy, and record the authorized real release as acceptance evidence
-  (DEP-007).
+- Report both component revisions and outcomes separately, and keep a documented staging
+  cleanup and retention policy (DEP-007).
+- Keep verification implementation-focused: selection and orchestration logic plus workflow
+  contracts are covered by offline unit/contract tests, while the authorized real selective
+  release, isolated live failure/recovery checks and operational-readiness evidence are
+  deferred to `ops-022-selective-demo-release-live-acceptance`.
 
 Out of scope: the delivery/publication mechanics built by `ops-017` and the manual
 release wiring/HTTPS verification built by `ops-018-react-production-release`, host key
 provisioning and Nginx configuration, tester management, paid-endpoint smoke checks
-without explicit budget/authorization, and any automatic reversal of database migrations.
+without explicit budget/authorization, any automatic reversal of database migrations, and
+the live operational acceptance of the selective path (authorized real selective releases,
+live failure/rollback evidence, cleanup/retention evidence) tracked in
+`ops-022-selective-demo-release-live-acceptance`.
 
 ## Capabilities
 
@@ -68,4 +76,5 @@ without explicit budget/authorization, and any automatic reversal of database mi
   `ops/release-trigger.sh`, `ops/publish-demo.sh`) are reused, not replaced.
 - Host release state (`.deploy/`): gains per-component last-deployed revision records.
 - Planning source: `docs/ci-cd/automatic-demo-deployment-backlog.md`
-  (DEP-005–DEP-007 of the automatic demo deployment plan).
+  (DEP-005–DEP-007 of the automatic demo deployment plan); deferred live acceptance:
+  `ops-022-selective-demo-release-live-acceptance` in `openspec/backlog.md` (medium priority).

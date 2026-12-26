@@ -32,6 +32,9 @@ under `ops-017`) records the actual workflow semantics this change must respect.
   without explicit authorization.
 - Any automatic reversal of database migrations; contract-breaking frontend/API changes
   keep requiring an explicit compatibility plan in their own change.
+- Authorized real selective releases, isolated live failure/recovery checks and
+  operational-readiness evidence — deferred to `ops-022-selective-demo-release-live-acceptance`.
+  This change proves the implementation with offline unit and workflow-contract tests.
 
 ## Decisions
 
@@ -84,6 +87,16 @@ under `ops-017`) records the actual workflow semantics this change must respect.
    immediately (served revisions and outcomes per component), and the reviewed manual
    redeploy remains the escape hatch.
 
+6. **Split implementation from live acceptance.** This change implements selection,
+   selective gating, ordering, automatic demo release orchestration, smoke/rollback wiring
+   and reporting, and proves them with offline unit and workflow-contract tests. The
+   operator seeding of last-deployed state variables from the currently served
+   `9e2f542...` API and demo revisions is a configuration prerequisite for enabling
+   selection, not a release run. Authorized production selective releases, isolated live
+   failure/recovery drills, staging cleanup/retention evidence and operational-readiness
+   sign-off are tracked separately as `ops-022-selective-demo-release-live-acceptance`
+   (medium priority).
+
 ## Risks / Trade-offs
 
 - [Environment variables can drift from real host state] → every successful release job
@@ -101,16 +114,23 @@ under `ops-017`) records the actual workflow semantics this change must respect.
 - [A skipped release can hide pending changes] → state advances only on confirmed
   success, so a failed or skipped run leaves its range pending and the next selection
   re-detects it — the exact property the first requirement encodes.
+- [The live selective path remains operationally unproven until the follow-up] →
+  `ops-019` explicitly leaves live evidence to `ops-022`; manual API/demo release paths
+  remain available, and the automatic selective path is not declared operationally
+  verified until that evidence is recorded.
 
 ## Migration Plan
 
-The first deployment of this change is itself the first selective release: seed the
-component state variables with the actually deployed revisions (the running API digest's
-SHA and the demo version `current` points at), then let one real documentation-only or
-frontend-only update prove the "no API deploy" path before a combined update exercises
-ordering. Rollback of the orchestration is reverting the workflow gate to
-deploy-on-every-push; component rollback stays the existing per-component paths and never
-touches the database.
+Implementation is enabled only after the operator seeds the component state variables
+with the actually deployed revisions (the running API digest's SHA and the demo version
+`current` points at; currently `9e2f542...` for both). Offline unit and workflow-contract
+tests prove selection, ordering and reporting before merge. The first real selective
+releases, including documentation-only/frontend-only/combined coverage and live
+failure/recovery evidence, are recorded under
+`ops-022-selective-demo-release-live-acceptance`; until then the existing manual API and
+demo release paths remain available. Rollback of the orchestration is reverting the
+workflow gate to deploy-on-every-push; component rollback stays the existing
+per-component paths and never touches the database.
 
 ## Open Questions
 
