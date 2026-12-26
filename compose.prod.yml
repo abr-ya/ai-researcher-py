@@ -38,6 +38,12 @@ services:
       # Demo tester sessions: empty keeps the demo API fail-closed (503) while the rest of the
       # service runs. Never print the expanded production config: it would show the secret.
       DEMO_SESSION_SECRET: ${DEMO_SESSION_SECRET:-}
+      # Demo fixed model smoke — pass-through from the host .env; disabled by default.
+      # Activation and limits are operator-controlled (docs/ci-cd/deployment.md section 7a).
+      DEMO_MODEL_SMOKE_ENABLED: ${DEMO_MODEL_SMOKE_ENABLED:-false}
+      DEMO_MODEL_SMOKE_ALLOWED_ORIGIN: ${DEMO_MODEL_SMOKE_ALLOWED_ORIGIN:-}
+      DEMO_MODEL_SMOKE_PER_TESTER_LIMIT: ${DEMO_MODEL_SMOKE_PER_TESTER_LIMIT:-3}
+      DEMO_MODEL_SMOKE_GLOBAL_LIMIT: ${DEMO_MODEL_SMOKE_GLOBAL_LIMIT:-20}
     ports:
       - "127.0.0.1:8000:8000"
     init: true

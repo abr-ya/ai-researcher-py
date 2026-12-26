@@ -37,6 +37,12 @@ PROVIDER_DEFAULTS = {
     "TMDB_TIMEOUT_SECONDS": "5",
 }
 PROVIDER_SECRETS = frozenset({"LLM_API_KEY", "TMDB_READ_ACCESS_TOKEN"})
+DEMO_SMOKE_DEFAULTS = {
+    "DEMO_MODEL_SMOKE_ENABLED": "false",
+    "DEMO_MODEL_SMOKE_ALLOWED_ORIGIN": "",
+    "DEMO_MODEL_SMOKE_PER_TESTER_LIMIT": "3",
+    "DEMO_MODEL_SMOKE_GLOBAL_LIMIT": "20",
+}
 
 
 def _environment(path: Path) -> dict[str, str]:
@@ -49,6 +55,14 @@ def test_both_deployments_pass_every_provider_setting(path):
     environment = _environment(path)
 
     for name, default in PROVIDER_DEFAULTS.items():
+        assert environment[name] == f"${{{name}:-{default}}}"
+
+
+@pytest.mark.parametrize("path", COMPOSE_FILES)
+def test_both_deployments_pass_demo_model_smoke_settings(path):
+    environment = _environment(path)
+
+    for name, default in DEMO_SMOKE_DEFAULTS.items():
         assert environment[name] == f"${{{name}:-{default}}}"
 
 
