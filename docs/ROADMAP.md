@@ -72,12 +72,12 @@ The [Math Tutor technical UI sprint](capabilities/math-tutor/technical-ui-sprint
 has established the React/Vite shell, invited-tester access, protected gateway, fixed
 model smoke and hosted acceptance. This verifies the delivery path, not the tutoring
 product. The deterministic Math Tutor engine is implemented and archived in
-`feature-028`; `feature-029` is the active direct-session API planning change.
+`feature-028`; the direct-session API is implemented and archived in `feature-029`.
 Its [vision](capabilities/math-tutor/product-vision.md), [scope](capabilities/math-tutor/mvp-0.1.md),
 [draft API](capabilities/math-tutor/api-contract.md), [backlog](capabilities/math-tutor/backlog.md),
 and [development todo](capabilities/math-tutor/mvp-0.1-todo.md)
-record the product gates. The near-term order is API (`feature-029`), tester-bound
-demo gateway (`feature-032`), local/dev React exercise pilot (`feature-031`), model
+record the product gates. The next product order is tester-bound demo gateway (`feature-032`),
+local/dev React exercise pilot (`feature-031`), model
 question intents (`feature-030`) and hosted release/acceptance (`feature-033`).
 The first API slice has a 4–5 focused-hour target; it does not include browser
 or hosted delivery. English Tutor remains planned after Math Tutor; this priority
@@ -118,7 +118,7 @@ MVP 0.1–0.5 scope and target architecture. The cross-product sequence is:
 | Platform | MVP 0.3–0.5 | Planned |
 | Product | CAP-001 Movie Research v0.1 | In progress; title search, Q&A, trace and usage are live; cost and M6 remain |
 | Product | CAP-001 Movie Research v0.2 UI | Proposed next stage; local client development can start, hosted demo and gateway release follow v0.1 acceptance |
-| Product | Math Tutor v0.1 | In progress; exact engine complete, session API planned; browser pilot and closed production release follow separate gates |
+| Product | Math Tutor v0.1 | In progress; exact engine and direct session API complete; browser pilot and closed production release follow separate gates |
 | Product | English Tutor MVP 0.1 | Planned after Math Tutor; detailed scope not yet planned |
 
 Current planning inputs are [MVP_0.2_BACKLOG.md](MVP_0.2_BACKLOG.md) for

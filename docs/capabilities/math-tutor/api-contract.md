@@ -1,6 +1,6 @@
 # Math Tutor v0.1 — Draft REST API
 
-**Status:** Draft for full v0.1; the direct API first slice is specified by active `feature-029-math-tutor-session-api`. Demo ownership and model answers remain later changes. This is additive under `/api/v1`; Research and Movie contracts do not change. JSON is UTF-8. Examples are illustrative, not fixtures. Product progress is tracked in the [development todo](mvp-0.1-todo.md); the active OpenSpec `tasks.md` holds implementation steps.
+**Status:** Direct API implemented in archived `feature-029`; demo and model sections remain draft for full v0.1. Demo ownership and model answers remain later changes. This is additive under `/api/v1`; Research and Movie contracts do not change. JSON is UTF-8. Examples are illustrative, not fixtures. Product progress is tracked in the [development todo](mvp-0.1-todo.md); each OpenSpec change `tasks.md` holds implementation steps.
 
 ## Operations and authentication
 

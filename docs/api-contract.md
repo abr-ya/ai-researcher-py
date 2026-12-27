@@ -209,9 +209,8 @@ or asks a free question. Free questions currently receive a fixed, labelled fall
 there is no model call. The feature is off by default and returns `404` when disabled.
 
 The [Math Tutor API contract](capabilities/math-tutor/api-contract.md) gives the exact
-bodies, limits and recovery behavior. The active
-[`math-tutor-session-api` spec](../openspec/changes/feature-029-math-tutor-session-api/specs/math-tutor-session-api/spec.md)
-is normative until it is synchronized and archived.
+bodies, limits and recovery behavior. The [normative Math Tutor session spec](../openspec/specs/math-tutor-session-api/spec.md)
+defines the implemented direct API behavior.
 
 ### Health
 
@@ -347,6 +346,7 @@ path or API key. A client can log an error body as it is.
 |---|---|
 | Research endpoints, bodies, validation and pagination | [`openspec/specs/research-api/spec.md`](../openspec/specs/research-api/spec.md) |
 | Movie Research search route, Q&A route, candidates, answers and their `503` behavior | [`openspec/specs/movie-research-api/spec.md`](../openspec/specs/movie-research-api/spec.md) |
+| Math Tutor direct sessions, tokens, steps, hints and fallback | [`openspec/specs/math-tutor-session-api/spec.md`](../openspec/specs/math-tutor-session-api/spec.md) |
 | Error envelope, code mapping, validation details, no-internals rule | [`openspec/specs/error-contract/spec.md`](../openspec/specs/error-contract/spec.md) |
 | Health endpoints and readiness bodies | [`openspec/specs/service-health/spec.md`](../openspec/specs/service-health/spec.md) |
 | API key protected endpoints | [`openspec/specs/api-key-authorization/spec.md`](../openspec/specs/api-key-authorization/spec.md) |
