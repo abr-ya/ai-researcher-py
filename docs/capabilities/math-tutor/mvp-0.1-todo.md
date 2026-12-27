@@ -1,6 +1,6 @@
 # Math Tutor v0.1 — Development Todo
 
-**Status:** In progress · **Progress:** 3/10 product tasks · **Last reviewed:** 2026-12-27
+**Status:** In progress · **Progress:** 5/10 product tasks · **Last reviewed:** 2026-12-27
 
 This checklist tracks the [canonical product backlog](backlog.md) across the existing `feature-028`–`033` OpenSpec slices. The [MVP scope and MT01–20 acceptance matrix](mvp-0.1.md) define the product gate; the [draft API](api-contract.md) holds proposed wire behavior. `feature-028-math-tutor-engine` is archived with MATH-001–003 evidence; `feature-029-math-tutor-session-api` is the active backend planning change. Mark a product box only after verified evidence, not from a proposal. TUI-006 core acceptance is complete in archived `ops-023-math-demo-live-acceptance`, with deferred post-release QA in proposed `ops-025-math-demo-post-release-qa`.
 
@@ -33,8 +33,8 @@ This is the single product progress checklist. Detailed implementation steps and
 
 ### 1. Usable API without a model — `feature-029`
 
-- [ ] **MATH-004 — Sessions and policy.** Implement bounded audience/owner-bound state, independent hashed token, revision conflicts, expiry, two hint levels, safe templates and a fixed free-question fallback. Evidence: MT08, MT12–13, MT19.
-- [ ] **MATH-005 — Authorized REST API.** Add create/read/message schemas and routes behind the existing API key and a disabled-by-default flag. Preserve the published error envelope; verify offline create → wrong step → hint → accepted step → solved flow, question fallback and OpenAPI. The 4–5 focused-hour target covers this backend slice only.
+- [x] **MATH-004 — Sessions and policy.** Implement bounded audience/owner-bound state, independent hashed token, revision conflicts, expiry, two hint levels, safe templates and a fixed free-question fallback. Evidence: MT08, MT12–13, MT19.
+- [x] **MATH-005 — Authorized REST API.** Add create/read/message schemas and routes behind the existing API key and a disabled-by-default flag. Preserve the published error envelope; verify offline create → wrong step → hint → accepted step → solved flow, question fallback and OpenAPI. The 4–5 focused-hour target covers this backend slice only.
 
 **Gate:** a developer completes a generated exercise through curl/Swagger with the LLM disabled.
 
@@ -64,5 +64,6 @@ This is the single product progress checklist. Detailed implementation steps and
 | 2026-12-26 | MATH-002 | `feature-028`, stage 2 | Offline bounded AST parser and exact rational evaluation; 7 `unittest` cases passed for valid, fractional, negative and unsafe input, plus all resource limits; targeted Ruff passed. See change `tasks.md` for commands. | Passed |
 | 2026-12-26 | MATH-003 generator | `feature-028`, stage 3 | 100 fixed seeds per level and both forms per level passed; generated equations reparse to one specified integer root; learner view exposes only level/equation. 9 offline tests and targeted Ruff passed. Verdict half of MATH-003 remains open. | Partial |
 | 2026-12-27 | MATH-003 verdicts | `feature-028`, stage 4 | Exact-root alternatives, wrong/unsafe/unchanged proposals, isolated signed integer completion and safe verdict shape passed 14 offline `unittest` cases; targeted Ruff passed. See change `tasks.md` for exact commands. | Passed |
+| 2026-12-27 | MATH-004–005 | `feature-029`, implementation pending commit | Seven offline Math session/API `unittest` cases passed: token/audience/owner and lifetime bounds, concurrent revisions, 40 turns, hints/fallback, 100-session capacity, full TestClient exercise flow, 401/404/409/422/429/503, no-store and OpenAPI. Engine 14/14, Ruff and strict OpenSpec validation passed; see active `tasks.md` for exact commands. No PostgreSQL, provider, browser or VPS check. | Passed for direct API gate |
 
 Add a row when a task passes; keep failed or deferred results visible. The [OpenSpec backlog](../../../openspec/backlog.md) controls change status.

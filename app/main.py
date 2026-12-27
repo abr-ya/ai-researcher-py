@@ -14,6 +14,7 @@ from app.api.v1.router import router as v1_router
 from app.core.config import get_settings
 from app.core.security import require_api_key
 from app.services.demo_testers import SignInThrottle
+from app.services.math_tutor_sessions import MathTutorSessions
 
 try:
     API_VERSION = version("ai-researcher")
@@ -48,13 +49,16 @@ def create_app() -> FastAPI:
     )
 
     @application.middleware("http")
-    async def disable_demo_smoke_caching(request, call_next):
+    async def disable_private_response_caching(request, call_next):
         response = await call_next(request)
-        if request.url.path == "/api/demo/v1/model-smoke":
+        if request.url.path == "/api/demo/v1/model-smoke" or request.url.path.startswith(
+            f"{settings.api_v1_prefix}/math-tutor/sessions"
+        ):
             response.headers["Cache-Control"] = "no-store"
         return response
     # One throttle per application process, so isolated test apps do not share it.
     application.state.demo_sign_in_throttle = SignInThrottle()
+    application.state.math_tutor_sessions = MathTutorSessions()
     return application
 
 
