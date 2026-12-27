@@ -1,6 +1,6 @@
 # Math Tutor v0.1 — Draft REST API
 
-**Status:** Proposed, not a published contract. Confirm exact bodies, ownership and new error mappings in an OpenSpec delta before implementation. This is additive under `/api/v1`; Research and Movie contracts do not change. JSON is UTF-8. Examples are illustrative, not fixtures. Implementation tracking is in [backend-todo-0.1.md](backend-todo-0.1.md), which remains subordinate to this contract and the MVP scope.
+**Status:** Direct API implemented in archived `feature-029`; demo and model sections remain draft for full v0.1. Demo ownership and model answers remain later changes. This is additive under `/api/v1`; Research and Movie contracts do not change. JSON is UTF-8. Examples are illustrative, not fixtures. Product progress is tracked in the [development todo](mvp-0.1-todo.md); each OpenSpec change `tasks.md` holds implementation steps.
 
 ## Operations and authentication
 
@@ -10,7 +10,7 @@
 | `GET` 200 | `/api/v1/math-tutor/sessions/{id}` | Read a safe session snapshot. |
 | `POST` 200 | `/api/v1/math-tutor/sessions/{id}/messages` | Process one step, hint or question. |
 
-The browser uses the same three logical operations through `/api/demo/v1/math-tutor/sessions`, `/api/demo/v1/math-tutor/sessions/{id}` and `/api/demo/v1/math-tutor/sessions/{id}/messages`. These are thin adapters over the same application service and schemas, not a second math implementation. The existing `/api/demo/v1/session` login contract remains unchanged.
+The browser later uses the same three logical operations through `/api/demo/v1/math-tutor/sessions`, `/api/demo/v1/math-tutor/sessions/{id}` and `/api/demo/v1/math-tutor/sessions/{id}/messages`. `feature-032` adds thin adapters over the same application service and schemas, not a second math implementation. The existing `/api/demo/v1/session` login contract remains unchanged.
 
 All public routes require `X-API-Key`. Creation returns a separate cryptographically random `session_token` with at least 128 bits entropy. Subsequent reads and writes require `X-Math-Session-Token`; only its hash is stored and comparisons are constant-time. The shared API key is not a learner principal. A session is bound to the direct-API audience or the demo audience; tokens cannot cross audiences. The demo adapter requires an active verified tester session cookie, rechecks its database row on each action and binds sessions to that tester's stable ID, never a browser-supplied username. The Nginx gateway supplies `X-API-Key` server-side; the browser never receives or sends it.
 
@@ -36,7 +36,7 @@ Illustrative `201` response:
     "revision": 0,
     "hint_level": 0,
     "remaining_messages": 40,
-    "expires_at": "2026-12-26T14:00:00Z",
+    "expires_at": "2026-12-28T14:00:00Z",
     "last_feedback": null
   }
 }
@@ -54,7 +54,7 @@ Every message has a nonnegative `expected_revision`. A step has one equality of 
 {"type":"question","text":"Почему нужно делить обе части?","expected_revision":2}
 ```
 
-The response contains the same safe `session` snapshot as `GET`, with updated revision, remaining count, expiry and `last_feedback`. A feedback item has `code`, short reviewed Russian `message` and `degraded`. Proposed codes: `accepted`, `incorrect`, `unsupported`, `no_progress`, `solved`, `hint`, `explanation`, `refuse_answer`, `off_topic`, `fallback`. `degraded=true` signals provider failure/invalid output or quota fallback; ordinary out-of-scope redirection is not degraded. Raw model output and malformed learner input are never echoed.
+The response contains the same safe `session` snapshot as `GET`, with updated revision, remaining count, expiry and `last_feedback`. A feedback item has `code`, short reviewed Russian `message` and `degraded`. In `feature-029`, codes are `accepted`, `incorrect`, `unsupported`, `no_progress`, `solved`, `hint` and `fallback`. A free question returns a fixed, clearly labelled Russian `fallback` with `degraded=true`, consumes one turn and never calls a model or echoes/stores the question. Later `feature-030` adds `explanation`, `refuse_answer` and `off_topic` and replaces the temporary fallback with bounded model intents. Provider failure/invalid output or quota fallback also uses `degraded=true`; ordinary out-of-scope redirection is not degraded. Raw model output and malformed learner input are never echoed.
 
 Every processed step, hint or question increments revision once and consumes one message, including incorrect steps and fallbacks. Only accepted/solved updates `current_equation`; accepted resets hint level. Hint level stops at two; a question classified `ask_hint` follows the same cap. Other questions leave it unchanged. Solved sessions are terminal for messages but readable until expiry. Deterministic step checking and hints work while the LLM is disabled/unavailable.
 
@@ -62,24 +62,22 @@ Serialize mutations per session and compare `expected_revision` under the lock/r
 
 ## Draft error mapping
 
-Use the platform envelope `{"error":{"code":"...","message":"..."}}`, with optional `details` and no top-level `request_id`. Existing [published API errors](../../api-contract.md) and [error spec](../../../openspec/specs/error-contract/spec.md) remain authoritative. New 403/409/410/429 behavior requires explicit delta, handlers and tests.
+Use the platform envelope `{"error":{"code":"...","message":"..."}}`, with optional `details` and no top-level `request_id`. Existing [published API errors](../../api-contract.md) and [error spec](../../../openspec/specs/error-contract/spec.md) remain authoritative. New Math Tutor statuses use this envelope; the direct API retains the existing `http_error` fallback code for 409 and 429. Demo suspension keeps the published safe `200 status=suspended` notice on a protected demo route and skips the product action.
 
 | Status | Proposed condition |
 |---|---|
 | 401 | Existing API key or demo tester authentication fails. |
-| 403 | Authenticated but suspended tester cannot execute a product action; exact gateway behavior to settle in the API change. |
 | 404 | Feature disabled, unknown/evicted session, missing/wrong token, foreign tester or wrong audience; do not disclose state. |
 | 409 | Stale revision, concurrent in-flight mutation or mutation of a solved session; client GETs to reconcile. |
-| 410 | Optional authenticated expiry only with a bounded tombstone; otherwise use 404 consistently. |
 | 422 | Invalid schema or oversized input. A well-formed step outside the supported math grammar returns 200 `unsupported`. |
-| 429 | Agreed create/message/question limit or exhausted per-session message budget. |
+| 429 | Exhausted per-session message budget in `feature-029`; later demo/model limits add other cases. |
 | 503 | Session store unavailable/capacity; a model outage returns safe degraded 200 when the service can still respond. |
 
-Exact error codes, per-session cap mapping and the value of 410 remain decisions for `feature-029`. No unbounded tombstone store. Unexpected failures use the generic safe handler without stack traces, SQL, provider text or secrets.
+`feature-029` uses the existing `http_error` envelope code for 409 and 429, 404 for expired sessions, 503 for retained-session capacity and 429 for exhausted message budget. It does not introduce 403 or 410 or change the current demo smoke 429 contract. Demo-specific checks are settled in `feature-032`. No unbounded tombstone store. Unexpected failures use the generic safe handler without stack traces, SQL, provider text or secrets.
 
 ## Provider and browser integration
 
-The internal Math tools are not HTTP endpoints. `analyze_equation`, `validate_step` and `check_solution` have strict empty-object argument schemas; actual session and step are server context, not model arguments. See the [MVP scope](mvp-0.1.md) for tool policy and bounds. On question turns the provider normally sees only `analyze_equation`; the other two handlers are tested directly and do not replace the deterministic pre-commit verdict. A model-selected tool continuation may use at most two model requests and one tool call per question; only a validated intent maps to a reviewed template.
+After the first browser pilot, `feature-030` adds the internal Math tools; they are not HTTP endpoints. `analyze_equation`, `validate_step` and `check_solution` have strict empty-object argument schemas; actual session and step are server context, not model arguments. See the [MVP scope](mvp-0.1.md) for tool policy and bounds. On question turns the provider normally sees only `analyze_equation`; the other two handlers are tested directly and do not replace the deterministic pre-commit verdict. A model-selected tool continuation may use at most two model requests and one tool call per question; only a validated intent maps to a reviewed template.
 
 The protected client runs inside the existing `/demo/` SPA, using same-origin `/api/demo/v1/math-tutor/*` routes. It keeps the Math token and conversation only in memory. It submits the latest revision, reconciles conflicts with `GET`, clears state on expiry/sign-out and renders escaped text. The session cookie stays HttpOnly; the API key remains in the gateway. No clean `/demo/math-tutor` deep link is promised without a separate routing decision.
 

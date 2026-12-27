@@ -104,23 +104,25 @@ only one at a time; the final hosted acceptance follows the gateway and model sl
 | `feature-035-math-demo-access-hosting` | Done | Individual temporary tester access, protected same-origin gateway, versioned HTTPS static hosting and bypass checks (TUI-002–003). | `docs/capabilities/math-tutor/technical-ui-sprint.md` |
 | `feature-036-math-demo-model-record` | Done | Feature-gated fixed model smoke, server-verified tester attribution, Alembic interaction records and usage display, verified offline (TUI-004–005); hosted activation and TUI-006 core acceptance completed in archived `ops-023` (deferred rollback/log QA tracked as `ops-025`). | `openspec/changes/archive/2026-12-26-feature-036-math-demo-model-record/` |
 
-### Math Tutor v0.1 — proposed product changes
+### Math Tutor v0.1 — product changes
 
 The owner prioritizes a closed Math Tutor MVP after the technical UI sprint. These
 rows are separate change-sized outcomes, not an active change or a new platform version.
 The [product backlog](../docs/capabilities/math-tutor/backlog.md) supplies MATH task
-labels and acceptance, and [backend-todo-0.1.md](../docs/capabilities/math-tutor/backend-todo-0.1.md)
-is the detailed implementation annex for MATH-001–007. Promote one row at a time; the original temporary draft
+labels and acceptance; the [development todo](../docs/capabilities/math-tutor/mvp-0.1-todo.md)
+tracks progress. Each active change keeps its implementation steps in `tasks.md`. Promote one row at a time; the original temporary draft
 was removed after its product-level content was integrated here and in the product docs.
 
 | ID | Status | Scope | Design reference |
 |---|---|---|---|
 | `feature-028-math-tutor-engine` | Done | Preflight, bounded AST parser with trusted exact SymPy arithmetic, seeded exercise generator, deterministic step equivalence/completion and offline tests (MATH-001–003). No public route. | `openspec/changes/archive/2026-12-27-feature-028-math-tutor-engine/` |
-| `feature-029-math-tutor-session-api` | Proposed | Feature-gated bounded sessions, safe hint policy, schemas and authorized create/read/message routes with tests (MATH-004–005). Resolve token, revision and error mappings in the proposal. | `docs/capabilities/math-tutor/api-contract.md` |
-| `feature-030-math-tutor-question-intents` | Proposed | Add three typed Math tool handlers, bounded model-selected `analyze_equation` question intent, safe templates/fallback, quotas and privacy-safe observations (MATH-006–007). | `docs/capabilities/math-tutor/mvp-0.1.md` §Tutor policy and model tools |
-| `feature-031-math-tutor-demo-client` | Proposed | Extend the hosted React Tutor view with the product exercise flow, browser recovery and offline client checks (MATH-008 client part). | `docs/capabilities/math-tutor/backlog.md` §Delivery order and gates |
-| `feature-032-math-tutor-demo-gateway` | Proposed | Add protected Math demo adapters through the existing same-origin gateway, with tester ownership, session-token handling, quotas, budget, Origin/bypass and concurrency tests. | `docs/capabilities/math-tutor/backlog.md` §Delivery order and gates |
-| `feature-033-math-tutor-demo-release` | Proposed | Release the Math view through the existing versioned demo channel, with closed browser acceptance, real model-selected tool smoke, Research/Movie regression, selective-release readiness and rollback evidence (MATH-009–010). | `docs/capabilities/math-tutor/mvp-0.1.md` §Acceptance matrix |
+| `feature-029-math-tutor-session-api` | Done | Bounded, feature-gated direct REST sessions with exact step checks, two deterministic hints and an honest fixed question fallback (MATH-004–005); verified through offline TestClient and engine checks. No model or browser. | `openspec/changes/archive/2026-12-27-feature-029-math-tutor-session-api/` |
+| `feature-030-math-tutor-question-intents` | Proposed | After the browser pilot, replace the fixed question fallback with three typed Math tool handlers, bounded model-selected `analyze_equation`, safe intents, provider/fake checks, quotas and privacy-safe observations (MATH-006–007). | `docs/capabilities/math-tutor/mvp-0.1.md` §Tutor policy and model tools |
+| `feature-031-math-tutor-demo-client` | Proposed | After `feature-032`, extend the existing React Tutor view with exercise, step, hint and labelled question-fallback UI, recovery and offline client checks (MATH-008 client part). Exit: first protected local browser pilot, still without free-form model answers. | `docs/capabilities/math-tutor/backlog.md` §Delivery order and gates |
+| `feature-032-math-tutor-demo-gateway` | Proposed | After `feature-029`, add protected Math session adapters through the existing same-origin gateway, with verified tester ownership, independent token, per-tester creation limits, Origin/bypass and bounded-concurrency checks. Exit: demo API flow without a browser or model. | `docs/capabilities/math-tutor/backlog.md` §Delivery order and gates |
+| `feature-033-math-tutor-demo-release` | Proposed | After `feature-030` and the browser pilot, release the Math view through the existing versioned demo channel, with closed browser acceptance, real model-selected tool smoke, Research/Movie regression, selective-release readiness and rollback evidence (MATH-009–010). | `docs/capabilities/math-tutor/mvp-0.1.md` §Acceptance matrix |
+
+`feature-029` is complete. Remaining order: `feature-032` → `feature-031` → `feature-030` → `feature-033`. The first local/dev browser pilot follows `feature-031`; model answers and hosted release remain the `feature-030`/`feature-033` gates.
 
 Row template:
 

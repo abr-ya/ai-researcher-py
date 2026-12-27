@@ -197,6 +197,21 @@ envelope below, with no `trace` or `usage` in the error body. The `cost` field i
 of this answer yet; it arrives as an additive field in a later stage and will never replace
 `answer` or `sources`.
 
+### Math Tutor exercise sessions
+
+When `MATH_TUTOR_ENABLED=true`, the API-key-protected direct Math Tutor API offers
+`POST /api/v1/math-tutor/sessions` (`201`),
+`GET /api/v1/math-tutor/sessions/{id}` (`200`), and
+`POST /api/v1/math-tutor/sessions/{id}/messages` (`200`). Creation returns a generated
+exercise, safe session snapshot and independent `session_token`; later requests require
+that token in `X-Math-Session-Token`. A message submits a step, requests a bounded hint,
+or asks a free question. Free questions currently receive a fixed, labelled fallback;
+there is no model call. The feature is off by default and returns `404` when disabled.
+
+The [Math Tutor API contract](capabilities/math-tutor/api-contract.md) gives the exact
+bodies, limits and recovery behavior. The [normative Math Tutor session spec](../openspec/specs/math-tutor-session-api/spec.md)
+defines the implemented direct API behavior.
+
 ### Health
 
 `GET /health` answers `200` and does not touch any dependency:
@@ -331,6 +346,7 @@ path or API key. A client can log an error body as it is.
 |---|---|
 | Research endpoints, bodies, validation and pagination | [`openspec/specs/research-api/spec.md`](../openspec/specs/research-api/spec.md) |
 | Movie Research search route, Q&A route, candidates, answers and their `503` behavior | [`openspec/specs/movie-research-api/spec.md`](../openspec/specs/movie-research-api/spec.md) |
+| Math Tutor direct sessions, tokens, steps, hints and fallback | [`openspec/specs/math-tutor-session-api/spec.md`](../openspec/specs/math-tutor-session-api/spec.md) |
 | Error envelope, code mapping, validation details, no-internals rule | [`openspec/specs/error-contract/spec.md`](../openspec/specs/error-contract/spec.md) |
 | Health endpoints and readiness bodies | [`openspec/specs/service-health/spec.md`](../openspec/specs/service-health/spec.md) |
 | API key protected endpoints | [`openspec/specs/api-key-authorization/spec.md`](../openspec/specs/api-key-authorization/spec.md) |

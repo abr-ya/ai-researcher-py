@@ -69,6 +69,8 @@ class Settings(BaseSettings):
     tmdb_read_access_token: SecretStr = SecretStr("")
     tmdb_timeout_seconds: float = DEFAULT_TMDB_TIMEOUT_SECONDS
 
+    math_tutor_enabled: bool = False
+
     demo_session_secret: SecretStr = SecretStr("")
     demo_model_smoke_enabled: bool = False
     demo_model_smoke_allowed_origin: str = ""

@@ -82,6 +82,7 @@ def test_the_settings_declare_the_whole_configuration_contract():
         "tmdb_base_url",
         "tmdb_read_access_token",
         "tmdb_timeout_seconds",
+        "math_tutor_enabled",
         "demo_session_secret",
         "demo_model_smoke_enabled",
         "demo_model_smoke_allowed_origin",
