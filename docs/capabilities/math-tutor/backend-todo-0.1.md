@@ -1,27 +1,27 @@
 # Math Tutor MVP 0.1 — Backend Implementation Todo
 
-**Scope:** Linear Equations backend slice (MATH-001–007) · **Status:** Proposed implementation annex · **Estimate:** 10–18 focused engineering hours
+**Scope:** Linear Equations backend slice (MATH-001–007) · **Status:** In progress; MATH-001–003 complete · **Estimate:** 10–18 focused engineering hours
 
 This is the detailed implementation annex to the canonical [Math Tutor v0.1 development todo](mvp-0.1-todo.md) and [product backlog](backlog.md). It expands the backend stages delivered by `feature-028`–`feature-030`; the [MVP scope and acceptance](mvp-0.1.md) defines behavior and MT01–20, the [draft API](api-contract.md) defines proposed wire behavior, and the repository [OpenSpec backlog](../../../openspec/backlog.md) controls change status. If this checklist and those documents disagree, the canonical docs and OpenSpec win.
 
-The technical UI sprint is complete (TUI-001–006 in archived `feature-034`–`feature-036` and `ops-023`), and `ops-022`/`ops-025` follow-ups do not block offline engine work. Start with MATH-001 / `feature-028` proposal from clean `master`; exact grammar bounds, error mappings (for example 403/409/410), rates, global limits and session-store details must be settled in the relevant OpenSpec proposal before implementation. No OpenSpec product change is active yet. Estimates are focused engineering hours excluding preparation, approvals, CI waiting, provider access, extended observability, UI and release; re-estimate after MATH-001.
+The technical UI sprint is complete (TUI-001–006 in archived `feature-034`–`feature-036` and `ops-023`), and `ops-022`/`ops-025` follow-ups do not block offline engine work. `feature-028` is archived with MATH-001–003 verified offline; its plan and evidence record the grammar and engine bounds. Error mappings (for example 403/409/410), rates, global limits and session-store details belong to the relevant later OpenSpec proposals. Estimates are focused engineering hours excluding preparation, approvals, CI waiting, provider access, extended observability, UI and release; re-estimate after MATH-001.
 
-## 0. Preflight prerequisite — MATH-001 (1–2 h, first task of `feature-028` planning)
+## 0. Preflight prerequisite — MATH-001 (1–2 h, first implementation task of `feature-028`)
 
-- [ ] Record the current base SHA, active OpenSpec slot, canonical contracts, actual provider/tool API, demo tester/gateway behavior, worker topology, test baseline and reusable parts/gaps.
-- [ ] Confirm the bounded grammar and coefficient limits, session/error decisions and first change scope; record any contract amendments before coding.
+- [x] Record the current base SHA, active OpenSpec slot, canonical contracts, actual provider/tool API, demo tester/gateway behavior, worker topology, test baseline and reusable parts/gaps.
+- [x] Confirm the bounded grammar, coefficient limits, engine verdict vocabulary and first change scope; record the contract amendment before coding. Session/error policy remains for `feature-029`.
 
 ## 1. Math Engine — 3–5 h (MATH-002–003, `feature-028`)
 
 Goal: deterministic mathematical core independent of the LLM.
 
-- [ ] Add SymPy through the existing `pyproject.toml`/`uv.lock` workflow.
-- [ ] Implement a bounded AST tokenizer/parser for single-variable linear equalities over `x`: integer literals, unary `+`/`-`, binary `+`/`-`/`*`/`/`, parentheses, implicit multiplication only for a number before `x` or a parenthesis, and constant denominators such as `x/3`, `x/3 + 2 = 7` or `(x + b)/k = c`; normalize explicitly permitted Unicode minus/multiplication and Cyrillic `х`. Reject unsupported or unsafe input (decimals, exponents, functions, assignments, extra variables, multiplication of x-dependent operands, x-dependent or zero denominators, oversized/deep input) and never pass learner text to `sympify`, `parse_expr`, `eval`/`exec` or a model.
-- [ ] Track syntactic dependence on `x`, evaluate with exact `Integer`/`Rational` arithmetic and enforce the agreed input/token/nesting/literal/intermediate bounds during traversal.
-- [ ] Generate exercises at `basic`, `standard` and `challenge` difficulty from small integer coefficients and a known integer root; only tests may specify a seed, and clients cannot submit a custom equation.
-- [ ] Validate whether a submitted equality is equivalent to the original exercise; accept alternative valid paths, reject incorrect, invalid and unchanged (`no_progress`) steps with the agreed feedback codes, and compare exact roots rather than trusting simplification.
-- [ ] Complete the exercise only for a verified isolated `x` (either side) with a signed integer literal; reject bare numbers and non-final forms such as `x=12/2`, and preserve the current accepted equality on rejected submissions.
-- [ ] Add independent unit tests for normal, fractional, negative and invalid inputs, parser safety, bounded execution and no answer leakage, covering MT01–07.
+- [x] Add SymPy through the existing `pyproject.toml`/`uv.lock` workflow.
+- [x] Implement a bounded AST tokenizer/parser for single-variable linear equalities over `x`: integer literals, unary `+`/`-`, binary `+`/`-`/`*`/`/`, parentheses, implicit multiplication only for a number before `x` or a parenthesis, and constant denominators such as `x/3`, `x/3 + 2 = 7` or `(x + b)/k = c`; normalize explicitly permitted Unicode minus/multiplication and Cyrillic `х`. Reject unsupported or unsafe input (decimals, exponents, functions, assignments, extra variables, multiplication of x-dependent operands, x-dependent or zero denominators, oversized/deep input) and never pass learner text to `sympify`, `parse_expr`, `eval`/`exec` or a model.
+- [x] Track syntactic dependence on `x`, evaluate with exact `Integer`/`Rational` arithmetic and enforce the agreed input/token/nesting/literal/intermediate bounds during traversal.
+- [x] Generate exercises at `basic`, `standard` and `challenge` difficulty from small integer coefficients and a known integer root; only tests may specify a seed, and clients cannot submit a custom equation.
+- [x] Validate whether a submitted equality is equivalent to the original exercise; accept alternative valid paths, reject incorrect, invalid and unchanged (`no_progress`) steps with the agreed feedback codes, and compare exact roots rather than trusting simplification.
+- [x] Complete the exercise only for a verified isolated `x` (either side) with a signed integer literal; reject bare numbers and non-final forms such as `x=12/2`, and preserve the current accepted equality on rejected submissions.
+- [x] Add independent unit tests for normal, fractional, negative and invalid inputs, parser safety, bounded execution and no answer leakage, covering MT01–07.
 
 Example test fixture:
 
@@ -113,4 +113,4 @@ Follow the existing single-active-change OpenSpec workflow: `feature-028` covers
 
 Essential security, limits and privacy apply from the first implementation; extended telemetry follows functional verification. `ops-022`/`ops-025` follow-ups and TUI-006 deferred QA do not block backend start but must be resolved before the hosted product release.
 
-All checkboxes are deliberately unchecked until implementation evidence is available.
+Checkboxes are marked only after implementation evidence is available.
