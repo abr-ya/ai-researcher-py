@@ -70,6 +70,7 @@ class Settings(BaseSettings):
     tmdb_timeout_seconds: float = DEFAULT_TMDB_TIMEOUT_SECONDS
 
     math_tutor_enabled: bool = False
+    math_tutor_demo_allowed_origin: str = ""
 
     demo_session_secret: SecretStr = SecretStr("")
     demo_model_smoke_enabled: bool = False
@@ -180,6 +181,45 @@ class Settings(BaseSettings):
         if isinstance(value, str) and not value.strip():
             return DEFAULT_TMDB_TIMEOUT_SECONDS
         return value
+
+    @field_validator("math_tutor_demo_allowed_origin", mode="before")
+    @classmethod
+    def _trim_math_demo_origin(cls, value: object) -> object:
+        return value.strip() if isinstance(value, str) else value
+
+    @model_validator(mode="after")
+    def _validate_math_demo_origin(self) -> "Settings":
+        origin = self.math_tutor_demo_allowed_origin
+        if not origin:
+            return self
+        try:
+            parsed = urlsplit(origin)
+            port = parsed.port
+        except ValueError as exc:
+            raise ValueError("MATH_TUTOR_DEMO_ALLOWED_ORIGIN is invalid") from exc
+        exact_origin = bool(
+            parsed.scheme
+            and parsed.hostname
+            and parsed.netloc
+            and port != 0
+            and not parsed.username
+            and not parsed.password
+            and not parsed.path
+            and not parsed.query
+            and not parsed.fragment
+            and origin == f"{parsed.scheme}://{parsed.netloc}"
+        )
+        loopback_development = (
+            self.app_env == "development"
+            and parsed.scheme == "http"
+            and parsed.hostname in {"localhost", "127.0.0.1", "::1"}
+        )
+        if not exact_origin or not (parsed.scheme == "https" or loopback_development):
+            raise ValueError(
+                "MATH_TUTOR_DEMO_ALLOWED_ORIGIN must be an exact HTTPS origin "
+                "or development loopback origin"
+            )
+        return self
 
     @field_validator("demo_model_smoke_enabled", mode="before")
     @classmethod

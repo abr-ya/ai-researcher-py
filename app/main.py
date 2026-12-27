@@ -6,6 +6,7 @@ from importlib.metadata import PackageNotFoundError, version
 
 from fastapi import Depends, FastAPI
 
+from app.api.demo.math_tutor import router as demo_math_router
 from app.api.demo.model_smoke import router as model_smoke_router
 from app.api.demo.session import router as demo_router
 from app.api.errors import register_error_handlers
@@ -47,12 +48,18 @@ def create_app() -> FastAPI:
         model_smoke_router,
         dependencies=[Depends(require_api_key)],
     )
+    application.include_router(
+        demo_math_router,
+        dependencies=[Depends(require_api_key)],
+    )
 
     @application.middleware("http")
     async def disable_private_response_caching(request, call_next):
         response = await call_next(request)
-        if request.url.path == "/api/demo/v1/model-smoke" or request.url.path.startswith(
-            f"{settings.api_v1_prefix}/math-tutor/sessions"
+        if (
+            request.url.path == "/api/demo/v1/model-smoke"
+            or request.url.path.startswith("/api/demo/v1/math-tutor/sessions")
+            or request.url.path.startswith(f"{settings.api_v1_prefix}/math-tutor/sessions")
         ):
             response.headers["Cache-Control"] = "no-store"
         return response

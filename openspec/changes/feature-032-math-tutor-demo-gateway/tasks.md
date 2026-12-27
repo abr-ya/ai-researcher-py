@@ -8,10 +8,12 @@
 
 ## 2. Protected demo operations
 
-- [ ] 2.1 Add thin create, read, and message routes using the shared Math schemas and tester ID/audience binding; verify one signed-cookie TestClient flow through create → read → step → hint → question fallback, with the creation-only token and revision changes.
-- [ ] 2.2 Add the exact allowed-Origin setting and enforce it on demo mutations; verify the configured-origin happy path and one missing-Origin refusal that leaves state unchanged.
-- [ ] 2.3 Preserve the published key/cookie checks, 200 suspension notice, 404 owner isolation, 429 tester quota, and no-store responses; verify one focused case each for suspended create, foreign-owner read, quota refusal, and no-store on success/error. Defer the expanded negative matrix to `ops-026`.
-- [ ] 2.4 Document the demo routes, quota, Origin configuration, and local smoke request in the Math API guide, `.env.example`, and deployment guidance; verify agreement with the spec and absence of real secrets.
+- [x] 2.1 Add thin create, read, and message routes using the shared Math schemas and tester ID/audience binding; verify one signed-cookie TestClient flow through create → read → step → hint → question fallback, with the creation-only token and revision changes.
+- [x] 2.2 Add the exact allowed-Origin setting and enforce it on demo mutations; verify the configured-origin happy path and one missing-Origin refusal that leaves state unchanged.
+- [x] 2.3 Preserve the published key/cookie checks, 200 suspension notice, 404 owner isolation, 429 tester quota, and no-store responses; verify one focused case each for suspended create, foreign-owner read, quota refusal, and no-store on success/error. Defer the expanded negative matrix to `ops-026`.
+- [x] 2.4 Document the demo routes, quota, Origin configuration, and local smoke request in the Math API guide, `.env.example`, and deployment guidance; verify agreement with the spec and absence of real secrets.
+
+**Stage 2 verification (2026-12-27):** `uv run python -m unittest discover -s tests -p test_math_tutor_demo_api.py -q` — 4 passed; `uv run python -m unittest discover -s tests -p test_math_tutor_sessions.py -q` — 8 passed; targeted `uv run ruff check` — passed; `openspec validate feature-032-math-tutor-demo-gateway --strict` and `git diff --check` — passed. The `.env.example`, both Compose files, Math API guide, and deployment runbook all name the new Origin setting. No database, provider, browser, Neon, or VPS access.
 
 ## 3. Local completion gate
 
