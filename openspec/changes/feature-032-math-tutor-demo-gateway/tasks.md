@@ -2,7 +2,9 @@
 
 ## 1. Bounded demo admission
 
-- [ ] 1.1 Add the three-session per-tester cap inside the existing store admission guard while preserving direct and global limits; verify one focused unit test for three successes, fourth refusal, and a distinct global-cap outcome.
+- [x] 1.1 Add the three-session per-tester cap inside the existing store admission guard while preserving direct and global limits; verify one focused unit test for three successes, fourth refusal, and a distinct global-cap outcome.
+
+**Stage 1 verification (2026-12-27):** `uv run python -m unittest discover -s tests -p test_math_tutor_sessions.py -k demo_tester_cap_and_global_capacity_are_distinct` — 1 passed; `uv run ruff check app/services/math_tutor_sessions.py tests/test_math_tutor_sessions.py` — passed. No database or VPS access.
 
 ## 2. Protected demo operations
 

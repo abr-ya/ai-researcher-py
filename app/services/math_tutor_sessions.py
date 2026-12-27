@@ -14,6 +14,7 @@ from uuid import UUID, uuid4
 from app.services.math_tutor_engine import GeneratedExercise, check_step, generate_exercise
 
 MAX_SESSIONS = 100
+MAX_DEMO_SESSIONS_PER_TESTER = 3
 MAX_MESSAGES = 40
 IDLE_SECONDS = 60 * 60
 ABSOLUTE_SECONDS = 2 * 60 * 60
@@ -33,6 +34,10 @@ class SessionLimit(Exception):
 
 class SessionCapacity(Exception):
     """The process-local store is full."""
+
+
+class DemoSessionLimit(Exception):
+    """The tester already owns the maximum retained demo sessions."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -98,6 +103,11 @@ class MathTutorSessions:
         with self._guard:
             now = self._clock()
             self._purge_expired(now)
+            if audience == "demo" and sum(
+                record.audience == "demo" and record.owner == owner
+                for record in self._records.values()
+            ) >= MAX_DEMO_SESSIONS_PER_TESTER:
+                raise DemoSessionLimit()
             if len(self._records) >= MAX_SESSIONS:
                 raise SessionCapacity()
             record = _Record(
