@@ -1,8 +1,8 @@
 # Math Tutor v0.1 — Product Backlog
 
-**Status:** Proposed · **Track:** Product · **Prefix:** `MATH`. Product task labels are distinct from OpenSpec change IDs. The [vision](product-vision.md) defines learner value, [MVP scope](mvp-0.1.md) defines behavior and MT01–20 acceptance, [draft API](api-contract.md) defines proposed wire contracts, and the [development todo](mvp-0.1-todo.md) records verified progress.
+**Status:** In progress; MATH-001–003 complete and `feature-029` planning active · **Track:** Product · **Prefix:** `MATH`. Product task labels are distinct from OpenSpec change IDs. The [vision](product-vision.md) defines learner value, [MVP scope](mvp-0.1.md) defines behavior and MT01–20 acceptance, [draft API](api-contract.md) defines proposed wire contracts, and the [development todo](mvp-0.1-todo.md) records verified progress.
 
-The [technical UI sprint](technical-ui-sprint.md) supplies the existing React shell, invited-tester access and protected hosting. TUI-004–005 are implemented and verified offline in archived `feature-036-math-demo-model-record`; TUI-006 core acceptance is complete in archived `ops-023-math-demo-live-acceptance`, with deferred rollback/log QA in proposed `ops-025-math-demo-post-release-qa`. It proves infrastructure, not Math Tutor product acceptance. `ops-022` selective release live acceptance is pending; neither `ops-022` nor the `ops-025` follow-up blocks read-only MATH-001 or offline engine work, but both must be resolved before the hosted product release.
+The [technical UI sprint](technical-ui-sprint.md) supplies the existing React shell, invited-tester access and protected hosting. TUI-004–005 are implemented and verified offline in archived `feature-036-math-demo-model-record`; TUI-006 core acceptance is complete in archived `ops-023-math-demo-live-acceptance`, with deferred rollback/log QA in proposed `ops-025-math-demo-post-release-qa`. It proves infrastructure, not Math Tutor product acceptance. `ops-022` selective release live acceptance is pending; neither `ops-022` nor the `ops-025` follow-up blocks local API/browser implementation or the supervised local pilot, but both must be resolved before the hosted product release.
 
 ## Product decisions
 
@@ -14,7 +14,7 @@ The [technical UI sprint](technical-ui-sprint.md) supplies the existing React sh
 
 These decisions amend the earlier Fraction/text-intent plan. Record their normative details in the MVP/API documents and the relevant OpenSpec delta before implementation. A CAP identifier can be assigned separately; it does not block MATH-001.
 
-The detailed backend implementation checklist for MATH-001–007 is [backend-todo-0.1.md](backend-todo-0.1.md); it is an implementation annex only, while this backlog, [mvp-0.1.md](mvp-0.1.md) and the [OpenSpec backlog](../../../openspec/backlog.md) remain authoritative for scope, status and estimates.
+Use the [development todo](mvp-0.1-todo.md) for product progress and the active OpenSpec `tasks.md` for detailed implementation steps. This backlog, [mvp-0.1.md](mvp-0.1.md) and the [OpenSpec backlog](../../../openspec/backlog.md) remain authoritative for scope, acceptance and change status.
 
 ## Development tasks
 
@@ -27,9 +27,9 @@ Estimates are rough focused engineering hours from planning, excluding approvals
 | MATH-003 | Exercise generator, equivalent-step and completion verdicts | 002 | `feature-028` | MT01–07; seeded cases, alternate paths, no answer leakage | 1–2 |
 | MATH-004 | Bounded sessions, owner/audience, revision and hint policy | 003 | `feature-029` | MT08, MT12–13, MT19; token, expiry, concurrency and fallback | 2–3 |
 | MATH-005 | Three public API operations, DTOs and errors | 004 | `feature-029` | Offline create → incorrect/accepted step → hint → solved; OpenAPI | 1–2 |
-| MATH-006 | Three typed tools, bounded question intent and provider/fake integration | 005 | `feature-030` | MT09–11, MT18; direct tool tests, fake and authorized real tool smoke | 2–4 |
-| MATH-007 | Rate/concurrency bounds, safe usage and cost observations | 005–006 | `feature-030` | MT14, MT17; actual values or null, no private text | 1–2 |
-| MATH-008 | Authenticated demo adapters and React exercise screen | 005–007, technical UI sprint | `feature-031` client; `feature-032` gateway | MT16, MT19; two-tester isolation, browser recovery, no key/root exposure | 2–4 |
+| MATH-006 | Replace the fixed question fallback with three typed tools, bounded question intents and provider/fake integration | 005, browser pilot | `feature-030` | MT09–11, MT18; direct tool tests, fake and authorized real tool smoke | 2–4 |
+| MATH-007 | Model rate/concurrency bounds, safe usage and cost observations; essential session limits begin in 029 | 005–006 | `feature-030` | MT14, MT17; actual values or null, no private text | 1–2 |
+| MATH-008 | Authenticated demo adapters and React exercise screen for steps, hints and labelled question fallback | 005, technical UI sprint | `feature-032` gateway; `feature-031` client | MT16, MT19; two-tester isolation, per-tester creation limit, browser recovery, no key/root exposure | 2–4 |
 | MATH-009 | Integration guide, regression and product acceptance | 007–008 | `feature-033` | MT01–20 recorded PASS/FAIL/NOT_RUN with redacted evidence | 2–3 |
 | MATH-010 | Release readiness, controlled rollout and closure | 009, TUI-006 (archived `ops-023`), `ops-022`, `ops-025` QA | `feature-033` | Approved release, API digest/UI SHA, HTTPS smoke, rollback and archive | 1–2 |
 
@@ -37,11 +37,11 @@ Estimates are rough focused engineering hours from planning, excluding approvals
 
 ## Delivery order and gates
 
-1. **Preflight:** MATH-001 can start now. Confirm current code and product contract before proposing `feature-028`.
-2. **Offline engine:** `feature-028` delivers MATH-002–003 and independent parser/engine tests. No API, model or live deployment is needed for this gate.
-3. **Usable API:** `feature-029` delivers MATH-004–005. A client can complete a generated exercise with the LLM disabled. Settle token, revision, owner and error mappings in its proposal.
-4. **Pedagogical tools:** `feature-030` delivers MATH-006–007. Verify deterministic tool results first, then fake tool calling and one budgeted real model-selected question tool call before expanding telemetry.
-5. **Protected browser:** `feature-031` and `feature-032` deliver MATH-008 against the existing hosted shell and gateway. Product routes require the tester session and independent Math token.
+1. **Preflight:** MATH-001 is complete in archived `feature-028`, with current contracts and topology recorded.
+2. **Offline engine:** Archived `feature-028` delivered MATH-002–003 and independent parser/engine tests. No API, model or live deployment was needed for this gate.
+3. **Usable API:** `feature-029` delivers MATH-004–005. A client can create an exercise, submit wrong/equivalent/final steps, request two hints, and receive a clearly labelled fixed fallback for a free question through curl/Swagger with the LLM disabled. The target is 4–5 focused hours for this backend slice only; security and verification gates are not waived.
+4. **Protected browser pilot:** `feature-032` adds tester-bound demo adapters first; `feature-031` then adds the exercise flow to the existing React page. A signed-in local/dev tester can create an exercise, check steps, request hints and see the honest question fallback. This pilot does not claim model tutoring or hosted release acceptance.
+5. **Pedagogical tools:** `feature-030` delivers MATH-006–007 after the browser pilot, replacing the question fallback with bounded model-assisted intents. Verify deterministic tool handlers, fake tool calling and one budgeted real model-selected question tool call.
 6. **Acceptance/release:** `feature-033` delivers MATH-009–010 after TUI-006 (archived `ops-023`), `ops-022` and the `ops-025` deferred QA evidence; TUI-004–005 are already implemented and verified offline. Verify API/demo compatibility, Research/Movie regression, bounded live question, controlled enablement and recovery.
 
 Promote one OpenSpec row at a time. Each change has its own proposal, design, spec delta, tasks, tests, verification and archive. The [OpenSpec backlog](../../../openspec/backlog.md) controls change status; this product backlog does not mark implementation complete.

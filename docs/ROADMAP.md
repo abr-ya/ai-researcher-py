@@ -68,20 +68,20 @@ remain gated on v0.1 acceptance and the reviewed gateway/security checks. This d
 a frontend to the API service or change the v0.1 definition of done.
 The [Movie Research vision](capabilities/movie-research/product-vision.md) summarizes its user value.
 
-The proposed [Math Tutor technical UI sprint](capabilities/math-tutor/technical-ui-sprint.md)
-comes before Math Tutor v0.1: an invited tester signs in, opens a hosted React page,
-receives one bounded model response, and has the interaction attributed in PostgreSQL.
-This verifies the delivery path, not the tutoring product. Math Tutor v0.1 is the next
-proposed product MVP to bring to a closed production demo quickly.
+The [Math Tutor technical UI sprint](capabilities/math-tutor/technical-ui-sprint.md)
+has established the React/Vite shell, invited-tester access, protected gateway, fixed
+model smoke and hosted acceptance. This verifies the delivery path, not the tutoring
+product. The deterministic Math Tutor engine is implemented and archived in
+`feature-028`; `feature-029` is the active direct-session API planning change.
 Its [vision](capabilities/math-tutor/product-vision.md), [scope](capabilities/math-tutor/mvp-0.1.md),
 [draft API](capabilities/math-tutor/api-contract.md), [backlog](capabilities/math-tutor/backlog.md),
 and [development todo](capabilities/math-tutor/mvp-0.1-todo.md)
-are planning documents. The technical sprint has delivered the React/Vite shell, invited-
-tester access, protected gateway and hosted release; its fixed model call, attributed record
-and hosted acceptance remain proposed in `feature-036`. Movie can use the shell later.
-Math's deterministic engine and offline API are planned after the technical sprint under
-the current priority, while read-only preflight can start earlier. English Tutor remains
-planned after this short Math Tutor slice; this priority does not change CAP-001 v0.1 acceptance.
+record the product gates. The near-term order is API (`feature-029`), tester-bound
+demo gateway (`feature-032`), local/dev React exercise pilot (`feature-031`), model
+question intents (`feature-030`) and hosted release/acceptance (`feature-033`).
+The first API slice has a 4–5 focused-hour target; it does not include browser
+or hosted delivery. English Tutor remains planned after Math Tutor; this priority
+does not change CAP-001 v0.1 acceptance.
 The [Researcher vision](capabilities/researcher/product-vision.md) summarizes the general
 research product behind the platform stages.
 
@@ -118,7 +118,7 @@ MVP 0.1–0.5 scope and target architecture. The cross-product sequence is:
 | Platform | MVP 0.3–0.5 | Planned |
 | Product | CAP-001 Movie Research v0.1 | In progress; title search, Q&A, trace and usage are live; cost and M6 remain |
 | Product | CAP-001 Movie Research v0.2 UI | Proposed next stage; local client development can start, hosted demo and gateway release follow v0.1 acceptance |
-| Product | Math Tutor v0.1 | Proposed next fast product MVP; closed production demo depends on protected gateway and UI release |
+| Product | Math Tutor v0.1 | In progress; exact engine complete, session API planned; browser pilot and closed production release follow separate gates |
 | Product | English Tutor MVP 0.1 | Planned after Math Tutor; detailed scope not yet planned |
 
 Current planning inputs are [MVP_0.2_BACKLOG.md](MVP_0.2_BACKLOG.md) for
