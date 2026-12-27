@@ -18,9 +18,9 @@
 
 ## 4. Step and completion verdicts (MATH-003)
 
-- [ ] 4.1 Implement exact-root equivalence, normalized-current `no_progress`, and unchanged-current handling for invalid or incorrect proposals; verify offline MT02–06 cases include alternate valid paths, wrong roots, identities, contradictions, and unsafe submissions.
-- [ ] 4.2 Implement completion only for an equivalent isolated `x` and signed integer literal; verify offline MT07 cases cover both sides, bare numbers, unevaluated expressions, wrong isolated answers, and no root in learner-facing verdicts.
-- [ ] 4.3 Run `uv run python -m unittest discover -s tests -p 'test_math_tutor_engine.py'` and `uv run ruff check app/services tests/test_math_tutor_engine.py`; record the exact commands and results in this change's verification note, with no PostgreSQL or provider call.
+- [x] 4.1 Implement exact-root equivalence, normalized-current `no_progress`, and unchanged-current handling for invalid or incorrect proposals; verify offline MT02–06 cases include alternate valid paths, wrong roots, identities, contradictions, and unsafe submissions.
+- [x] 4.2 Implement completion only for an equivalent isolated `x` and signed integer literal; verify offline MT07 cases cover both sides, bare numbers, unevaluated expressions, wrong isolated answers, and no root in learner-facing verdicts.
+- [x] 4.3 Run `uv run python -m unittest discover -s tests -p 'test_math_tutor_engine.py'` and `uv run ruff check app/services tests/test_math_tutor_engine.py`; record the exact commands and results in this change's verification note, with no PostgreSQL or provider call.
 
 ## Verification notes
 
@@ -46,6 +46,12 @@
 - Added `basic`, `standard`, and `challenge` templates driven by a private integer root. Each output is parsed again and checked for the selected unique root before return; the public `generate_exercise(level)` has no seed parameter.
 - `ExerciseView` contains only `level` and the starting `equation`; private parsed state is excluded from `GeneratedExercise`'s `repr`. The test-only RNG seam is private.
 - `uv run python -m unittest discover -s tests -p 'test_math_tutor_engine.py' -v`: 9 tests passed, including 100 fixed seeds per level, both forms per level, exact integer root, bounded valid grammar, reproducibility, and safe view shape. Targeted Ruff passed. No database or provider call.
+
+### Stage 4 step and completion verdicts (2026-12-27)
+
+- Added a pure `check_step` function that compares unique exact roots with the original exercise, treats normalized-current repetitions as `no_progress`, and returns no accepted equality for unsupported or incorrect input. Accepted alternate and longer paths return only the submitted equality.
+- `solved` requires an equivalent top-level isolated `x` and a signed integer literal on either side. Bare numbers, unevaluated expressions, grouped literals, wrong roots, identities, contradictions, nonlinear expressions, and oversized literals cannot complete the exercise. The learner-facing verdict contains only `code`, `accepted_equation`, and `completed`; it has no private root or computed next equality.
+- `uv run python -m unittest discover -s tests -p 'test_math_tutor_engine.py'`: 14 tests passed. `uv run ruff check app/services tests/test_math_tutor_engine.py`: passed. No PostgreSQL, provider, API, or VPS call.
 
 ## Workflow follow-up
 

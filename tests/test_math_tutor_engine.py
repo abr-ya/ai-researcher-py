@@ -12,8 +12,11 @@ from app.services.math_tutor_engine import (
     LEVELS,
     MAX_INPUT_LENGTH,
     MAX_TOKENS,
+    ExerciseView,
+    GeneratedExercise,
     UnsupportedEquation,
     _generate_exercise_with_rng,
+    check_step,
     generate_exercise,
     parse_equation,
 )
@@ -147,6 +150,81 @@ class MathTutorGenerationTests(unittest.TestCase):
             return "fraction"
         self.assertRegex(equation, r"^[2-5]x [+-] [1-9] = -?[1-3]x [+-] \d+$")
         return "both_sides"
+
+
+class MathTutorVerdictTests(unittest.TestCase):
+    def setUp(self) -> None:
+        equation = "2x + 4 = 16"
+        self.exercise = GeneratedExercise(
+            view=ExerciseView(level="standard", equation=equation),
+            _parsed=parse_equation(equation),
+        )
+
+    def test_equivalent_steps_include_alternative_and_longer_paths(self) -> None:
+        for proposed in ("2x = 12", "4x = 24", "x + 0 = 6", "x = 12/2"):
+            with self.subTest(proposed=proposed):
+                verdict = check_step(self.exercise, self.exercise.view.equation, proposed)
+                self.assertEqual(verdict.code, "accepted")
+                self.assertEqual(verdict.accepted_equation, proposed)
+                self.assertFalse(verdict.completed)
+
+    def test_wrong_degenerate_and_unsafe_steps_leave_current_unchanged(self) -> None:
+        current = "2x = 12"
+        cases = {
+            "2x = 20": "incorrect",
+            "x = 7": "incorrect",
+            "0 = 0": "unsupported",
+            "0 = 1": "unsupported",
+            "x*x = 4": "unsupported",
+            "x = 1000001": "unsupported",
+            "6": "unsupported",
+        }
+        for proposed, expected in cases.items():
+            with self.subTest(proposed=proposed):
+                verdict = check_step(self.exercise, current, proposed)
+                self.assertEqual(verdict.code, expected)
+                self.assertIsNone(verdict.accepted_equation)
+                self.assertFalse(verdict.completed)
+                self.assertEqual(current, "2x = 12")
+
+    def test_normalized_repetition_is_no_progress(self) -> None:
+        current = "2x = 12"
+        verdict = check_step(self.exercise, current, " 2х  =  12 ")
+        self.assertEqual(verdict.code, "no_progress")
+        self.assertIsNone(verdict.accepted_equation)
+        self.assertFalse(verdict.completed)
+        self.assertEqual(current, "2x = 12")
+
+    def test_only_equivalent_isolated_integer_literal_solves(self) -> None:
+        for proposed in ("x = 6", "6 = x", "x = +6"):
+            with self.subTest(proposed=proposed):
+                verdict = check_step(self.exercise, self.exercise.view.equation, proposed)
+                self.assertEqual(verdict.code, "solved")
+                self.assertEqual(verdict.accepted_equation, proposed)
+                self.assertTrue(verdict.completed)
+        for proposed in ("x = 12/2", "x = (6)", "x + 0 = 6"):
+            with self.subTest(proposed=proposed):
+                verdict = check_step(self.exercise, self.exercise.view.equation, proposed)
+                self.assertEqual(verdict.code, "accepted")
+                self.assertFalse(verdict.completed)
+        self.assertEqual(check_step(self.exercise, "2x = 12", "x = 7").code, "incorrect")
+        self.assertEqual(check_step(self.exercise, "2x = 12", "6").code, "unsupported")
+
+    def test_negative_signed_result_on_both_sides_and_safe_verdict_shape(self) -> None:
+        equation = "2x + 4 = -2"
+        exercise = GeneratedExercise(
+            view=ExerciseView(level="standard", equation=equation),
+            _parsed=parse_equation(equation),
+        )
+        for proposed in ("x = -3", "-3 = x"):
+            with self.subTest(proposed=proposed):
+                verdict = check_step(exercise, equation, proposed)
+                self.assertEqual(verdict.code, "solved")
+                self.assertTrue(verdict.completed)
+        verdict = check_step(exercise, equation, "2x = -6")
+        self.assertEqual(set(asdict(verdict)), {"code", "accepted_equation", "completed"})
+        self.assertEqual(verdict.accepted_equation, "2x = -6")
+        self.assertNotIn("-3", repr(verdict))
 
 
 if __name__ == "__main__":

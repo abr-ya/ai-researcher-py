@@ -19,9 +19,9 @@ Goal: deterministic mathematical core independent of the LLM.
 - [x] Implement a bounded AST tokenizer/parser for single-variable linear equalities over `x`: integer literals, unary `+`/`-`, binary `+`/`-`/`*`/`/`, parentheses, implicit multiplication only for a number before `x` or a parenthesis, and constant denominators such as `x/3`, `x/3 + 2 = 7` or `(x + b)/k = c`; normalize explicitly permitted Unicode minus/multiplication and Cyrillic `х`. Reject unsupported or unsafe input (decimals, exponents, functions, assignments, extra variables, multiplication of x-dependent operands, x-dependent or zero denominators, oversized/deep input) and never pass learner text to `sympify`, `parse_expr`, `eval`/`exec` or a model.
 - [x] Track syntactic dependence on `x`, evaluate with exact `Integer`/`Rational` arithmetic and enforce the agreed input/token/nesting/literal/intermediate bounds during traversal.
 - [x] Generate exercises at `basic`, `standard` and `challenge` difficulty from small integer coefficients and a known integer root; only tests may specify a seed, and clients cannot submit a custom equation.
-- [ ] Validate whether a submitted equality is equivalent to the original exercise; accept alternative valid paths, reject incorrect, invalid and unchanged (`no_progress`) steps with the agreed feedback codes, and compare exact roots rather than trusting simplification.
-- [ ] Complete the exercise only for a verified isolated `x` (either side) with a signed integer literal; reject bare numbers and non-final forms such as `x=12/2`, and preserve the current accepted equality on rejected submissions.
-- [ ] Add independent unit tests for normal, fractional, negative and invalid inputs, parser safety, bounded execution and no answer leakage, covering MT01–07.
+- [x] Validate whether a submitted equality is equivalent to the original exercise; accept alternative valid paths, reject incorrect, invalid and unchanged (`no_progress`) steps with the agreed feedback codes, and compare exact roots rather than trusting simplification.
+- [x] Complete the exercise only for a verified isolated `x` (either side) with a signed integer literal; reject bare numbers and non-final forms such as `x=12/2`, and preserve the current accepted equality on rejected submissions.
+- [x] Add independent unit tests for normal, fractional, negative and invalid inputs, parser safety, bounded execution and no answer leakage, covering MT01–07.
 
 Example test fixture:
 
@@ -113,4 +113,4 @@ Follow the existing single-active-change OpenSpec workflow: `feature-028` covers
 
 Essential security, limits and privacy apply from the first implementation; extended telemetry follows functional verification. `ops-022`/`ops-025` follow-ups and TUI-006 deferred QA do not block backend start but must be resolved before the hosted product release.
 
-All checkboxes are deliberately unchecked until implementation evidence is available.
+Checkboxes are marked only after implementation evidence is available.

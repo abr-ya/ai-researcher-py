@@ -301,6 +301,41 @@ class GeneratedExercise:
     _parsed: ParsedEquation = field(repr=False)
 
 
+@dataclass(frozen=True, slots=True)
+class StepVerdict:
+    """Learner-safe result; a missing accepted equation keeps current state intact."""
+
+    code: str
+    accepted_equation: str | None = None
+    completed: bool = False
+
+
+def check_step(
+    exercise: GeneratedExercise, current_equation: str, proposed_equation: str
+) -> StepVerdict:
+    """Judge a learner equality against the exercise's private exact solution."""
+    try:
+        proposed = parse_equation(proposed_equation)
+    except UnsupportedEquation:
+        return StepVerdict("unsupported")
+    if proposed.root != exercise._parsed.root:
+        return StepVerdict("incorrect")
+    current = parse_equation(current_equation)
+    if proposed.normalized_tokens == current.normalized_tokens:
+        return StepVerdict("no_progress")
+    if _is_final_form(proposed):
+        return StepVerdict("solved", proposed_equation, True)
+    return StepVerdict("accepted", proposed_equation)
+
+
+def _is_final_form(equation: ParsedEquation) -> bool:
+    return (
+        isinstance(equation.left, _Variable) and _is_signed_literal(equation.right)
+    ) or (
+        isinstance(equation.right, _Variable) and _is_signed_literal(equation.left)
+    )
+
+
 def generate_exercise(level: str = "standard") -> GeneratedExercise:
     """Create a fresh server-owned exercise without caller-controlled randomness."""
     return _generate_exercise_with_rng(level, SystemRandom())
