@@ -1,10 +1,10 @@
 # Math Tutor MVP 0.1 — Backend Implementation Todo
 
-**Scope:** Linear Equations backend slice (MATH-001–007) · **Status:** Proposed implementation annex · **Estimate:** 10–18 focused engineering hours
+**Scope:** Linear Equations backend slice (MATH-001–007) · **Status:** In progress; MATH-001–003 complete · **Estimate:** 10–18 focused engineering hours
 
 This is the detailed implementation annex to the canonical [Math Tutor v0.1 development todo](mvp-0.1-todo.md) and [product backlog](backlog.md). It expands the backend stages delivered by `feature-028`–`feature-030`; the [MVP scope and acceptance](mvp-0.1.md) defines behavior and MT01–20, the [draft API](api-contract.md) defines proposed wire behavior, and the repository [OpenSpec backlog](../../../openspec/backlog.md) controls change status. If this checklist and those documents disagree, the canonical docs and OpenSpec win.
 
-The technical UI sprint is complete (TUI-001–006 in archived `feature-034`–`feature-036` and `ops-023`), and `ops-022`/`ops-025` follow-ups do not block offline engine work. `feature-028` is the active OpenSpec product change for MATH-001–003; its plan fixes the grammar and engine bounds before implementation. Error mappings (for example 403/409/410), rates, global limits and session-store details belong to the relevant later OpenSpec proposals. Estimates are focused engineering hours excluding preparation, approvals, CI waiting, provider access, extended observability, UI and release; re-estimate after MATH-001.
+The technical UI sprint is complete (TUI-001–006 in archived `feature-034`–`feature-036` and `ops-023`), and `ops-022`/`ops-025` follow-ups do not block offline engine work. `feature-028` is archived with MATH-001–003 verified offline; its plan and evidence record the grammar and engine bounds. Error mappings (for example 403/409/410), rates, global limits and session-store details belong to the relevant later OpenSpec proposals. Estimates are focused engineering hours excluding preparation, approvals, CI waiting, provider access, extended observability, UI and release; re-estimate after MATH-001.
 
 ## 0. Preflight prerequisite — MATH-001 (1–2 h, first implementation task of `feature-028`)
 
