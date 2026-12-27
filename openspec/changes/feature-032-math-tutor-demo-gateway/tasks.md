@@ -17,8 +17,11 @@
 
 ## 3. Local completion gate
 
-- [ ] 3.1 Run only the focused store/demo API tests against the disposable test database, Ruff, and strict OpenSpec validation; record commands/results here. No provider, browser, Neon, or VPS check belongs to this gate.
-- [ ] 3.2 Record dated gateway evidence in `mvp-0.1-todo.md`; leave MATH-008 open until `feature-031` supplies the React screen, and verify `ops-026` remains queued for expanded QA before hosted release.
+- [x] 3.1 Run only the focused store/demo API tests against the disposable test database, Ruff, and strict OpenSpec validation; record commands/results here. No provider, browser, Neon, or VPS check belongs to this gate.
+
+**Stage 3 local gate (2026-12-27):** The existing healthy `docker/compose.test.yml` PostgreSQL container was reused without restart. `TEST_DATABASE_URL='postgresql+psycopg://research:research@127.0.0.1:5433/research_test' uv run pytest tests/test_math_tutor_demo_api.py tests/test_math_tutor_sessions.py -q` — 13 passed, including a real migrated tester row, sign-in cookie, create and read through the demo route. `uv run ruff check app/api/demo/math_tutor.py app/api/math_tutor_common.py app/api/v1/math_tutor.py app/core/config.py app/main.py app/schemas/demo.py app/services/math_tutor_sessions.py tests/test_math_tutor_demo_api.py tests/test_math_tutor_sessions.py tests/test_config.py tests/conftest.py` — passed. `openspec validate feature-032-math-tutor-demo-gateway --strict` — passed. No provider, browser, Neon, or VPS access. The existing test container was left running.
+
+- [x] 3.2 Record dated gateway evidence in `mvp-0.1-todo.md`; leave MATH-008 open until `feature-031` supplies the React screen, and verify `ops-026` remains queued for expanded QA before hosted release.
 
 ## Workflow follow-up
 

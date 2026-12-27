@@ -1,14 +1,17 @@
 """Focused offline checks for the protected Math Tutor demo adapter."""
 
 import unittest
+from collections.abc import Iterator
 from datetime import UTC, datetime, timedelta
 from unittest.mock import patch
 from uuid import uuid4
 
 from fastapi.testclient import TestClient
+from sqlalchemy.orm import Session, sessionmaker
 
 from app.api.demo.session import get_demo_tester_service
 from app.core.config import Settings, get_settings
+from app.core.database import get_session
 from app.main import create_app
 from app.models.demo_tester import DemoTester
 from app.services.demo_testers import create_session_token
@@ -152,6 +155,55 @@ class MathTutorDemoApiTests(unittest.TestCase):
         self.assertEqual(limited.status_code, 429)
         self.assertEqual(limited.headers["cache-control"], "no-store")
         self.assertEqual(len(self.client.app.state.math_tutor_sessions._records), 3)
+
+
+def test_real_tester_row_can_create_and_read_demo_math_session(test_engine) -> None:
+    """Use the migrated disposable database for the actual cookie-to-tester path."""
+    factory = sessionmaker(bind=test_engine, autoflush=False, expire_on_commit=False)
+    with factory() as session:
+        session.add(
+            DemoTester(
+                username="math-gateway",
+                secret="tester-key",
+                expires_at=datetime.now(UTC) + timedelta(days=1),
+            )
+        )
+        session.commit()
+
+    app = create_app()
+    app.dependency_overrides[get_settings] = lambda: Settings(
+        api_key=KEY,
+        demo_session_secret=SECRET,
+        math_tutor_enabled=True,
+        math_tutor_demo_allowed_origin=ORIGIN,
+    )
+
+    def test_session() -> Iterator[Session]:
+        with factory() as session:
+            yield session
+
+    app.dependency_overrides[get_session] = test_session
+    with TestClient(app, base_url=ORIGIN, raise_server_exceptions=False) as client:
+        signed_in = client.post(
+            "/api/demo/v1/session",
+            json={"username": "math-gateway", "secret": "tester-key"},
+            headers={"X-API-Key": KEY},
+        )
+        assert signed_in.status_code == 200, signed_in.text
+        created = client.post(
+            PATH, json={"level": "standard"}, headers={"X-API-Key": KEY, "Origin": ORIGIN}
+        )
+        assert created.status_code == 201, created.text
+        assert created.headers["cache-control"] == "no-store"
+        session_id = created.json()["session"]["id"]
+        token = created.json()["session_token"]
+        read = client.get(
+            f"{PATH}/{session_id}",
+            headers={"X-API-Key": KEY, "X-Math-Session-Token": token},
+        )
+        assert read.status_code == 200, read.text
+        assert read.json()["session"]["id"] == session_id
+        assert "session_token" not in read.json()
 
 
 if __name__ == "__main__":
