@@ -1,23 +1,22 @@
 # Tasks
 
-## 1. Atomic demo session admission
+## 1. Bounded demo admission
 
-- [ ] 1.1 Add a three-session per-tester cap to the existing session store, preserving the direct and global limits; verify unit cases for two owners, expiry freeing a slot, and concurrent creation admitting at most three.
-- [ ] 1.2 Give per-tester quota exhaustion a dedicated store outcome distinct from global capacity; verify focused unit assertions for both outcomes without relying on a router.
+- [ ] 1.1 Add the three-session per-tester cap inside the existing store admission guard while preserving direct and global limits; verify one focused unit test for three successes, fourth refusal, and a distinct global-cap outcome.
 
 ## 2. Protected demo operations
 
-- [ ] 2.1 Add a thin demo router for create, read, and message with shared Math schemas, active tester ID/audience binding, the existing API-key dependency, and exact 200 suspended notices; map tester quota to the published 429 envelope and verify a focused create → read → step → hint → question fallback flow, suspension, and quota case.
-- [ ] 2.2 Add the exact allowed-Origin setting and enforce it on both demo mutations, failing closed when unset; verify accepted configured localhost/HTTPS origin and missing/foreign origin with no state change.
-- [ ] 2.3 Extend private-response handling to every demo Math success and error; verify no-store and safe bodies for token/owner/audience failures, missing key/cookie, revocation, invalid input, quota and disabled flag.
-- [ ] 2.4 Document the demo routes, quota, Origin configuration, and local smoke request in the Math API guide, `.env.example`, and deployment guidance; verify those files agree with the spec and contain no real secret.
+- [ ] 2.1 Add thin create, read, and message routes using the shared Math schemas and tester ID/audience binding; verify one signed-cookie TestClient flow through create → read → step → hint → question fallback, with the creation-only token and revision changes.
+- [ ] 2.2 Add the exact allowed-Origin setting and enforce it on demo mutations; verify the configured-origin happy path and one missing-Origin refusal that leaves state unchanged.
+- [ ] 2.3 Preserve the published key/cookie checks, 200 suspension notice, 404 owner isolation, 429 tester quota, and no-store responses; verify one focused case each for suspended create, foreign-owner read, quota refusal, and no-store on success/error. Defer the expanded negative matrix to `ops-026`.
+- [ ] 2.4 Document the demo routes, quota, Origin configuration, and local smoke request in the Math API guide, `.env.example`, and deployment guidance; verify agreement with the spec and absence of real secrets.
 
-## 3. Focused integration gate
+## 3. Local completion gate
 
-- [ ] 3.1 Run targeted store and demo API tests against the disposable test database, Ruff, and strict OpenSpec validation; record commands/results here. Do not run a provider, browser, Neon, or VPS check for this gateway-only gate.
-- [ ] 3.2 Add a dated evidence/result entry for the gateway portion of MATH-008 to `mvp-0.1-todo.md`; leave its product checkbox open until `feature-031` supplies the React screen. Verify the backlog and todo agree on remaining work.
+- [ ] 3.1 Run only the focused store/demo API tests against the disposable test database, Ruff, and strict OpenSpec validation; record commands/results here. No provider, browser, Neon, or VPS check belongs to this gate.
+- [ ] 3.2 Record dated gateway evidence in `mvp-0.1-todo.md`; leave MATH-008 open until `feature-031` supplies the React screen, and verify `ops-026` remains queued for expanded QA before hosted release.
 
 ## Workflow follow-up
 
 - Seek the project's separate approval before each commit stage.
-- Sync and archive after implementation and verification, then mark the OpenSpec backlog row Done.
+- Sync and archive after implementation and the local completion gate, then mark the OpenSpec backlog row Done.

@@ -9,7 +9,7 @@ The direct Math Tutor API is usable, but invited testers cannot yet exercise it 
 - Add three `/api/demo/v1/math-tutor/sessions` operations for create, read, and message, reusing the direct API's strict schemas, session service, and safe responses.
 - Require the existing gateway-supplied API key and a freshly verified demo tester cookie; bind every demo session to the tester's stable ID and the demo audience, in addition to its independent token.
 - Limit each tester to three retained demo sessions and keep the existing global/session limits. Reject untrusted or missing `Origin` on mutations, and mark all demo Math responses non-cacheable.
-- Verify two-tester isolation, bypass attempts, suspension/revocation, limits, and concurrent creation/revision behavior with focused offline tests.
+- Verify one authenticated create → read → message flow and a small set of essential access/limit guards. Defer the expanded negative, expiry, and concurrency matrix to proposed medium-priority `ops-026-math-tutor-demo-gateway-qa` before hosted product release.
 
 ## Capabilities
 

@@ -4,7 +4,7 @@
 
 This checklist tracks the [canonical product backlog](backlog.md) across the existing `feature-028`–`033` OpenSpec slices. The [MVP scope and MT01–20 acceptance matrix](mvp-0.1.md) define the product gate; the [draft API](api-contract.md) holds proposed wire behavior. `feature-028` and `feature-029` are archived with MATH-001–005 evidence; `feature-032` is the active planning change; its MATH-008 product checkbox remains open until the React screen in `feature-031` is verified. Mark a product box only after verified evidence, not from a proposal. TUI-006 core acceptance is complete in archived `ops-023-math-demo-live-acceptance`, with deferred post-release QA in proposed `ops-025-math-demo-post-release-qa`.
 
-The [technical UI sprint](technical-ui-sprint.md) has TUI-001–006 complete: TUI-004–005 were implemented and verified offline in archived `feature-036-math-demo-model-record`, and TUI-006 hosted acceptance was completed in archived `ops-023-math-demo-live-acceptance` (deferred rollback/log QA in proposed `ops-025`). Its fixed model smoke and attributed record do not complete any MATH task. The engine and direct session API have passed their offline checks; the hosted product release waits for `ops-022`, the `ops-025` follow-up and the product work below.
+The [technical UI sprint](technical-ui-sprint.md) has TUI-001–006 complete: TUI-004–005 were implemented and verified offline in archived `feature-036-math-demo-model-record`, and TUI-006 hosted acceptance was completed in archived `ops-023-math-demo-live-acceptance` (deferred rollback/log QA in proposed `ops-025`). Its fixed model smoke and attributed record do not complete any MATH task. The engine and direct session API have passed their offline checks; the hosted product release waits for `ops-022`, the `ops-025` and `ops-026` QA follow-ups, and the product work below.
 
 This is the single product progress checklist. Detailed implementation steps and their verification live in each active OpenSpec `tasks.md`; the [archived engine change](../../../openspec/changes/archive/2026-12-27-feature-028-math-tutor-engine/tasks.md) records completed MATH-001–003 work.
 
@@ -17,7 +17,7 @@ This is the single product progress checklist. Detailed implementation steps and
 | **Next: protected demo API** | `feature-032` | Signed-in tester calls the same session flow through the demo gateway; ownership and creation limits are enforced. |
 | **Next: local/dev browser pilot** | `feature-031` | Tester uses the existing React page for exercise → steps → hints → fixed question fallback, including recovery from expiry/revision conflict. This is the first testable end-to-end browser flow. |
 | Later: model questions | `feature-030` | Bounded model-assisted answers replace the fixed fallback; tool, failure and usage limits are verified. |
-| Later: hosted release | `feature-033` | Full acceptance and controlled production rollout after `ops-022` readiness and `ops-025` QA. |
+| Later: hosted release | `feature-033` | Full acceptance and controlled production rollout after `ops-022` readiness and `ops-025`/`ops-026` QA. |
 
 **Near-term milestone:** `feature-029` is complete; next complete `feature-032` → `feature-031` in that order. The browser pilot works locally/in development without model answers or a product production release. The 4–5-hour target applies to `feature-029` alone; the gateway and client require their own work and verification. Keep one OpenSpec change active at a time.
 
@@ -42,7 +42,7 @@ This is the single product progress checklist. Detailed implementation steps and
 
 - [ ] **MATH-008 — Demo adapters and React screen.** First add tester-bound demo adapters in `feature-032`, then extend the protected `demo/` SPA in `feature-031` with exercise creation, steps, hints, labelled question fallback and recovery. Evidence: MT16, MT19, two-tester isolation, per-tester creation limits and offline client checks. The first local/dev browser pilot follows both changes.
 
-**Dependency:** reuse the completed TUI-001–006 shell/access/hosting; model tutoring and hosted release acceptance remain later gates.
+**Dependency:** reuse the completed TUI-001–006 shell/access/hosting. `feature-032` runs a minimal local gate; medium-priority `ops-026-math-tutor-demo-gateway-qa` holds the expanded gateway matrix before hosted product release. The browser pilot can proceed after `feature-032` and `feature-031`; model tutoring and hosted release acceptance remain later gates.
 
 ## Later MVP work: model answers and hosted release
 
@@ -54,7 +54,7 @@ This is the single product progress checklist. Detailed implementation steps and
 ### 4. Acceptance and release — `feature-033`
 
 - [ ] **MATH-009 — End-to-end acceptance.** Record PASS/FAIL/NOT_RUN with SHA, environment and evidence for MT01–20. Run Ruff, disposable-database pytest, API and browser checks, Research/Movie regression, bounded live LLM tool smoke and closed HTTPS demo. Mandatory NOT_RUN gates block release.
-- [ ] **MATH-010 — Release and closure.** Review feature flag, gateway, quotas, budget, worker topology, API/UI version pair and rollback. Complete an approved production release and remote smoke after TUI-006 (archived `ops-023`), `ops-022` readiness and the `ops-025` deferred QA, then archive the completed change and update product status.
+- [ ] **MATH-010 — Release and closure.** Review feature flag, gateway, quotas, budget, worker topology, API/UI version pair and rollback. Complete an approved production release and remote smoke after TUI-006 (archived `ops-023`), `ops-022` readiness, the `ops-025` deferred QA and `ops-026` gateway QA, then archive the completed change and update product status.
 
 ## Progress record
 

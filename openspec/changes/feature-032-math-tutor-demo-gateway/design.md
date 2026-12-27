@@ -22,8 +22,8 @@ The direct Math routes in `app/api/v1/math_tutor.py` already use strict DTOs and
 
 - [Missing hosted Origin configuration] → The demo POST endpoints fail closed; document the exact environment value and have the operator set it before a later hosted pilot.
 - [In-process quota resets on restart] → The admitted sessions reset too; keep the one-worker/one-replica constraint and treat shared persistence as a separate change if topology expands.
-- [Cookie bypass or cross-tester leakage] → Reuse the current-row authentication dependency, pass stable tester ID into every store call, and cover two-tester, direct/demo, revoked, suspended, missing-key and invalid-Origin cases with focused tests.
-- [Response status mismatch for suspension] → Exercise all three operations while suspended and assert 200 plus the exact safe notice, including the create route.
+- [Cookie bypass or cross-tester leakage] → Reuse the current-row authentication dependency and pass stable tester ID into every store call. Keep one foreign-owner and one missing-Origin rejection in the local gate; defer the wider bypass/revocation matrix to `ops-026` before hosted release.
+- [Response status mismatch for suspension] → Assert 200 plus the exact safe notice for suspended creation locally; `ops-026` covers the remaining operations and reactivation.
 
 ## Migration Plan
 
