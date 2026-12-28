@@ -2,8 +2,8 @@
 
 ## 1. Math demo client contract
 
-- [ ] 1.1 Add a typed client for create, read, and message on the relative demo Math routes, with bounded response parsing and safe status classification; verify targeted offline client tests cover successful snapshots, malformed bodies, 401/suspended, 404, 409, 429, and 503.
-- [ ] 1.2 Verify request tests assert same-origin credentials, exact `X-Math-Session-Token` use after creation, current `expected_revision`, and absence of browser `X-API-Key`, token URLs, and persistence calls.
+- [x] 1.1 Add a typed client for create, read, and message on the relative demo Math routes, with bounded response parsing and safe status classification; verify targeted offline client tests cover successful snapshots, malformed bodies, 401/suspended, 404, 409, 429, and 503.
+- [x] 1.2 Verify request tests assert same-origin credentials, exact `X-Math-Session-Token` use after creation, current `expected_revision`, and absence of browser `X-API-Key`, token URLs, and persistence calls.
 
 ## 2. Exercise screen
 
