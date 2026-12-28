@@ -885,5 +885,104 @@ class QuestionAdmissionTests(unittest.TestCase):
         self.assertEqual(provider_calls, 3)
 
 
+class QuestionObservationTests(unittest.TestCase):
+    def test_completed_and_failed_questions_log_only_safe_fields(self) -> None:
+        successful = _RecordingFactory([_final("equality")])
+        questions = MathTutorQuestions(successful, clock=_Clock())
+        with self.assertLogs("app.services.math_tutor_questions", level="DEBUG") as logs:
+            answer = questions.answer(
+                CONCEPT_QUESTION,
+                _context(),
+                settings=_settings(),
+                audience="direct",
+                principal_id="private-session-id",
+            )
+        self.assertEqual(answer.code, "explanation")
+        records = [
+            json.loads("{" + line.split("{", 1)[1])
+            for line in logs.output
+            if "math_tutor_question " in line or "math_tutor_question_request " in line
+        ]
+        completed = next(
+            payload
+            for payload in records
+            if payload.get("event") == "math_tutor_question"
+        )
+        self.assertEqual(
+            completed,
+            {
+                "event": "math_tutor_question",
+                "outcome": "explanation",
+                "degraded": False,
+                "model_requests": 1,
+                "tool_calls": 0,
+                "duration_ms": completed["duration_ms"],
+                "input_tokens": 10,
+                "output_tokens": 5,
+                "cost": None,
+            },
+        )
+        request_events = [
+            payload
+            for payload in records
+            if payload.get("event") == "math_tutor_question_request"
+        ]
+        self.assertEqual(len(request_events), 1)
+        self.assertEqual(
+            (request_events[0]["request"], request_events[0]["outcome"]),
+            (1, "completed"),
+        )
+
+        failed = _RecordingFactory([LLMErrorCategory.TIMEOUT])
+        questions = MathTutorQuestions(failed, clock=_Clock())
+        with self.assertLogs("app.services.math_tutor_questions", level="DEBUG") as logs:
+            answer = questions.answer(
+                CONCEPT_QUESTION,
+                _context(),
+                settings=_settings(),
+                audience="demo",
+                principal_id="private-tester-id",
+            )
+        self.assertEqual((answer.code, answer.degraded), ("fallback", True))
+        self.assertIsNone(answer.input_tokens)
+        self.assertIsNone(answer.output_tokens)
+        payloads = [
+            json.loads("{" + line.split("{", 1)[1])
+            for line in logs.output
+            if "math_tutor_question " in line or "math_tutor_question_request " in line
+        ]
+        fallback = next(
+            payload
+            for payload in payloads
+            if payload.get("event") == "math_tutor_question"
+        )
+        self.assertEqual(
+            (fallback["outcome"], fallback["degraded"], fallback["input_tokens"]),
+            ("fallback", True, None),
+        )
+        self.assertEqual(
+            (fallback["output_tokens"], fallback["cost"], fallback["model_requests"]),
+            (None, None, 1),
+        )
+        self.assertTrue(
+            any(
+                payload.get("event") == "math_tutor_question_request"
+                and payload.get("outcome") == "failed"
+                for payload in payloads
+            )
+        )
+        combined = "\n".join(logs.output)
+        for private in (
+            CONCEPT_QUESTION,
+            EQUATION,
+            "private-session-id",
+            "private-tester-id",
+            "fake-llm-key",
+            "cookie",
+            "secret",
+        ):
+            self.assertNotIn(private, combined)
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -17,6 +17,7 @@ is held; this module knows nothing about session storage.
 from __future__ import annotations
 
 import json
+import logging
 from collections import OrderedDict, deque
 from collections.abc import Callable
 from dataclasses import dataclass
@@ -175,6 +176,8 @@ ANSWER_REQUEST_PHRASES: Final = (
 
 ProviderFactory = Callable[[Settings], LLMProvider]
 
+_LOGGER = logging.getLogger(__name__)
+
 
 class QuestionRateLimit(Exception):
     """The service's own per-tester or global question-rate bound is exhausted."""
@@ -267,7 +270,7 @@ class MathTutorQuestions:
         started = self._monotonic()
         cleaned = _clean_question(question)
         if is_answer_request(cleaned):
-            return QuestionAnswer(
+            answer = QuestionAnswer(
                 code="refuse_answer",
                 message=REFUSE_ANSWER_TEMPLATE,
                 degraded=False,
@@ -277,21 +280,32 @@ class MathTutorQuestions:
                 input_tokens=None,
                 output_tokens=None,
             )
+            self._observe(answer)
+            return answer
         if not settings.llm_enabled:
-            return self._fallback(started, requests=0, tool_calls=0)
-        self._admit_rate(audience, principal_id)
+            answer = self._fallback(started, requests=0, tool_calls=0)
+            self._observe(answer)
+            return answer
+        try:
+            self._admit_rate(audience, principal_id)
+        except QuestionRateLimit:
+            self._observe_rate_limit(started)
+            raise
         remaining = started + APPLICATION_DEADLINE_SECONDS - self._monotonic()
         if remaining <= 0 or not self._semaphore.acquire(timeout=remaining):
-            return self._fallback(started, requests=0, tool_calls=0)
-        try:
-            return self._run_provider(
-                cleaned,
-                context,
-                settings=settings,
-                started=started,
-            )
-        finally:
-            self._semaphore.release()
+            answer = self._fallback(started, requests=0, tool_calls=0)
+        else:
+            try:
+                answer = self._run_provider(
+                    cleaned,
+                    context,
+                    settings=settings,
+                    started=started,
+                )
+            finally:
+                self._semaphore.release()
+        self._observe(answer)
+        return answer
 
     def _run_provider(
         self,
@@ -333,12 +347,15 @@ class MathTutorQuestions:
                 continuation=continuation,
             )
             requests += 1
+            request_started = self._monotonic()
             try:
                 response = self._call_provider(settings, provider_remaining, request)
             except Exception:
+                self._observe_request(requests, "failed", request_started)
                 return self._fallback(
                     started, requests, tool_calls, None, None
                 )
+            self._observe_request(requests, "completed", request_started)
             input_tokens = _merge_reported_total(
                 input_tokens, _reported_usage_count(response, "input_tokens")
             )
@@ -517,8 +534,60 @@ class MathTutorQuestions:
             if not window:
                 del self._rate_windows[key]
 
+    def _observe(self, answer: QuestionAnswer) -> None:
+        _log_event(
+            {
+                "event": "math_tutor_question",
+                "outcome": answer.code,
+                "degraded": answer.degraded,
+                "model_requests": answer.model_requests,
+                "tool_calls": answer.tool_calls,
+                "duration_ms": answer.duration_ms,
+                "input_tokens": answer.input_tokens,
+                "output_tokens": answer.output_tokens,
+                "cost": None,
+            },
+            level=logging.INFO,
+        )
+
+    def _observe_rate_limit(self, started: float) -> None:
+        _log_event(
+            {
+                "event": "math_tutor_question",
+                "outcome": "rate_limited",
+                "degraded": False,
+                "model_requests": 0,
+                "tool_calls": 0,
+                "duration_ms": self._elapsed_ms(started),
+                "input_tokens": None,
+                "output_tokens": None,
+                "cost": None,
+            },
+            level=logging.INFO,
+        )
+
+    def _observe_request(self, index: int, outcome: str, started: float) -> None:
+        _log_event(
+            {
+                "event": "math_tutor_question_request",
+                "request": index,
+                "outcome": outcome,
+                "duration_ms": self._elapsed_ms(started),
+            },
+            level=logging.DEBUG,
+        )
+
     def _elapsed_ms(self, started: float) -> int:
         return max(0, int((self._monotonic() - started) * 1000))
+
+
+def _log_event(payload: dict[str, object], *, level: int) -> None:
+    _LOGGER.log(
+        level,
+        "%s %s",
+        payload["event"],
+        json.dumps(payload, separators=(",", ":")),
+    )
 
 
 def _clean_question(question: object) -> str:

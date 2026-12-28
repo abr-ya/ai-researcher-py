@@ -67,6 +67,19 @@ class CreatedSession:
     session: SessionSnapshot
 
 
+@dataclass(frozen=True, slots=True)
+class QuestionReservation:
+    """Server-owned context of one admitted question turn; never stored on the wire."""
+
+    session_id: UUID
+    revision: int
+    level: str
+    hint_level: int
+    exercise: GeneratedExercise = field(repr=False)
+    current_equation: str
+    remaining_messages: int
+
+
 @dataclass(slots=True)
 class _Record:
     id: UUID
@@ -82,6 +95,8 @@ class _Record:
     idle_expires_at: float
     absolute_expires_at: float
     last_feedback: Feedback | None = None
+    question_reserved: bool = False
+    reserved_revision: int | None = None
     lock: RLock = field(default_factory=RLock, repr=False)
 
 
@@ -157,7 +172,11 @@ class MathTutorSessions:
             now = self._clock()
             if self._expired(record, now):
                 raise SessionNotFound()
-            if record.revision != expected_revision or record.status == "solved":
+            if (
+                record.question_reserved
+                or record.revision != expected_revision
+                or record.status == "solved"
+            ):
                 raise SessionConflict()
             if record.remaining_messages == 0:
                 raise SessionLimit()
@@ -176,20 +195,100 @@ class MathTutorSessions:
                     record.current_equation, record.hint_level
                 )
                 feedback = Feedback("hint", message)
-            elif kind == "question":
-                # Question text is deliberately neither read nor retained in this slice.
-                feedback = Feedback(
-                    "fallback",
-                    "Свободные вопросы пока недоступны. "
-                    "Отправьте свой шаг или запросите подсказку.",
-                    degraded=True,
-                )
             else:
                 raise ValueError("unsupported message kind")
             record.last_feedback = feedback
             record.revision += 1
             record.remaining_messages -= 1
             record.idle_expires_at = min(now + IDLE_SECONDS, record.absolute_expires_at)
+            return self._snapshot(record)
+
+    def begin_question(
+        self,
+        session_id: UUID,
+        token: str | None,
+        *,
+        audience: str = "direct",
+        owner: UUID | None = None,
+        expected_revision: int,
+    ) -> QuestionReservation:
+        """Reserve one active session for provider work outside every lock."""
+        record = self._authorized(session_id, token, audience, owner)
+        with record.lock:
+            now = self._clock()
+            if self._expired(record, now):
+                raise SessionNotFound()
+            if (
+                record.question_reserved
+                or record.revision != expected_revision
+                or record.status == "solved"
+            ):
+                raise SessionConflict()
+            if record.remaining_messages == 0:
+                raise SessionLimit()
+            record.question_reserved = True
+            record.reserved_revision = expected_revision
+            return QuestionReservation(
+                session_id=record.id,
+                revision=record.revision,
+                level=record.exercise.view.level,
+                hint_level=record.hint_level,
+                exercise=record.exercise,
+                current_equation=record.current_equation,
+                remaining_messages=record.remaining_messages,
+            )
+
+    def cancel_question(
+        self,
+        session_id: UUID,
+        token: str | None,
+        *,
+        audience: str = "direct",
+        owner: UUID | None = None,
+        expected_revision: int,
+    ) -> None:
+        """Release a reserved question without consuming a turn or changing revision."""
+        record = self._authorized(session_id, token, audience, owner)
+        with record.lock:
+            if record.question_reserved and record.reserved_revision == expected_revision:
+                record.question_reserved = False
+                record.reserved_revision = None
+
+    def complete_question(
+        self,
+        session_id: UUID,
+        token: str | None,
+        *,
+        audience: str = "direct",
+        owner: UUID | None = None,
+        expected_revision: int,
+        feedback: Feedback,
+        hint_level: int | None = None,
+    ) -> SessionSnapshot:
+        """Apply one admitted question's bounded feedback and clear its reservation."""
+        record = self._authorized(session_id, token, audience, owner)
+        with record.lock:
+            now = self._clock()
+            if self._expired(record, now):
+                raise SessionNotFound()
+            if (
+                not record.question_reserved
+                or record.reserved_revision != expected_revision
+                or record.status == "solved"
+            ):
+                raise SessionConflict()
+            if record.remaining_messages == 0:
+                record.question_reserved = False
+                record.reserved_revision = None
+                raise SessionLimit()
+            if hint_level is not None:
+                record.hint_level = min(max(hint_level, 0), 2)
+            record.last_feedback = feedback
+            record.revision += 1
+            record.remaining_messages -= 1
+            record.idle_expires_at = min(now + IDLE_SECONDS, record.absolute_expires_at)
+            record.question_reserved = False
+            record.reserved_revision = None
             return self._snapshot(record)
 
     def _authorized(

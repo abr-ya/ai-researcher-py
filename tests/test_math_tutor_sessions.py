@@ -18,6 +18,7 @@ from app.services.math_tutor_sessions import (
     MAX_MESSAGES,
     MAX_SESSIONS,
     DemoSessionLimit,
+    Feedback,
     MathTutorSessions,
     SessionCapacity,
     SessionConflict,
@@ -121,7 +122,7 @@ class MathTutorStoreTests(unittest.TestCase):
         self.assertEqual(self.store.read(sid, token).revision, 1)
         for revision in range(1, MAX_MESSAGES):
             self.store.message(
-                sid, token, kind="question", expected_revision=revision, text="private"
+                sid, token, kind="hint", expected_revision=revision
             )
         self.assertEqual(self.store.read(sid, token).remaining_messages, 0)
         with self.assertRaises(SessionLimit):
@@ -157,19 +158,68 @@ class MathTutorStoreTests(unittest.TestCase):
         self.assertEqual([hint.hint_level for hint in hints], [1, 2, 2])
         self.assertNotEqual(hints[0].last_feedback.message, hints[1].last_feedback.message)
         self.assertNotEqual(hints[1].last_feedback.message, hints[2].last_feedback.message)
-        private = "secret question content"
-        question = self.store.message(
-            sid, token, kind="question", text=private, expected_revision=7
+        reservation = self.store.begin_question(sid, token, expected_revision=7)
+        self.assertEqual(
+            (reservation.revision, reservation.level, reservation.hint_level),
+            (7, "standard", 2),
+        )
+        with self.assertRaises(SessionConflict):
+            self.store.message(sid, token, kind="hint", expected_revision=7)
+        with self.assertRaises(SessionConflict):
+            self.store.begin_question(sid, token, expected_revision=7)
+        question = self.store.complete_question(
+            sid,
+            token,
+            expected_revision=7,
+            feedback=Feedback("explanation", "Равенство сохраняется.", False),
         )
         self.assertEqual(
-            (question.last_feedback.code, question.last_feedback.degraded), ("fallback", True)
+            (
+                question.last_feedback.code,
+                question.last_feedback.degraded,
+                question.revision,
+                question.remaining_messages,
+            ),
+            ("explanation", False, 8, MAX_MESSAGES - 8),
         )
-        self.assertNotIn(private, repr(self.store._records[sid]))
         self.assertNotIn("= 6", question.last_feedback.message)
         solved = self.store.message(sid, token, kind="step", text="x = 6", expected_revision=8)
         self.assertEqual((solved.status, solved.current_equation), ("solved", "x = 6"))
         with self.assertRaises(SessionConflict):
             self.store.message(sid, token, kind="hint", expected_revision=9)
+
+    def test_question_reservation_cancel_cap_and_unstuck_session(self) -> None:
+        created = self.store.create()
+        sid, token = created.session.id, created.token
+        reservation = self.store.begin_question(sid, token, expected_revision=0)
+        self.assertEqual(
+            (reservation.revision, reservation.level, reservation.hint_level), (0, "standard", 0)
+        )
+        self.store.cancel_question(sid, token, expected_revision=0)
+        snapshot = self.store.read(sid, token)
+        self.assertEqual(
+            (snapshot.revision, snapshot.remaining_messages, snapshot.last_feedback),
+            (0, MAX_MESSAGES, None),
+        )
+        hint = self.store.message(sid, token, kind="hint", expected_revision=0)
+        self.assertEqual((hint.revision, hint.hint_level), (1, 1))
+        self.store.begin_question(sid, token, expected_revision=1)
+        completed = self.store.complete_question(
+            sid,
+            token,
+            expected_revision=1,
+            feedback=Feedback("hint", "Подсказка"),
+            hint_level=2,
+        )
+        self.assertEqual(
+            (completed.hint_level, completed.revision, completed.remaining_messages),
+            (2, 2, MAX_MESSAGES - 2),
+        )
+        with self.assertRaises(SessionConflict):
+            self.store.complete_question(
+                sid, token, expected_revision=2, feedback=Feedback("hint", "Подсказка")
+            )
+        self.store.message(sid, token, kind="hint", expected_revision=2)
 
 
 class MathTutorApiTests(unittest.TestCase):
