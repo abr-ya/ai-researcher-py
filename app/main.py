@@ -15,6 +15,7 @@ from app.api.v1.router import router as v1_router
 from app.core.config import get_settings
 from app.core.security import require_api_key
 from app.services.demo_testers import SignInThrottle
+from app.services.math_tutor_questions import MathTutorQuestions
 from app.services.math_tutor_sessions import MathTutorSessions
 
 try:
@@ -66,6 +67,7 @@ def create_app() -> FastAPI:
     # One throttle per application process, so isolated test apps do not share it.
     application.state.demo_sign_in_throttle = SignInThrottle()
     application.state.math_tutor_sessions = MathTutorSessions()
+    application.state.math_tutor_questions = MathTutorQuestions()
     return application
 
 

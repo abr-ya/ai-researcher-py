@@ -102,13 +102,37 @@ describe("MathExercise", () => {
     await screen.findByText("Обратная связь: Подсказка 2");
     fireEvent.change(screen.getByLabelText("Свободный вопрос"), { target: { value: "Почему?" } });
     fireEvent.click(screen.getByRole("button", { name: "Задать вопрос" }));
-    await screen.findByText("Временный фиксированный ответ, не ответ модели:");
+    await screen.findByText("Временный ограниченный ответ, не ответ модели:");
     expect(screen.getByText("Обратная связь: Свободные вопросы пока недоступны")).toBeTruthy();
     expect(screen.getByText(/подсказок: 2; сообщений осталось: 37/)).toBeTruthy();
   });
 
+  it("renders a model explanation normally and labels any degraded feedback", async () => {
+    let turn = 0;
+    mockFetch((url) => {
+      if (url === MATH_SESSIONS_PATH) return response(201, { session_token: TOKEN, session: snapshot() });
+      turn += 1;
+      return response(200, { session: snapshot({
+        revision: turn, remaining_messages: 40 - turn,
+        last_feedback: turn === 1
+          ? { code: "explanation", message: "Равенство сохраняется.", degraded: false }
+          : { code: "off_topic", message: "Ограниченный ответ.", degraded: true },
+      }) });
+    });
+    render(<MathExercise onAccessChange={vi.fn()} />);
+    await startExercise();
+    fireEvent.change(screen.getByLabelText("Свободный вопрос"), { target: { value: "Почему?" } });
+    fireEvent.click(screen.getByRole("button", { name: "Задать вопрос" }));
+    await screen.findByText("Обратная связь: Равенство сохраняется.");
+    expect(screen.queryByText("Временный ограниченный ответ, не ответ модели:")).toBeNull();
+    fireEvent.change(screen.getByLabelText("Свободный вопрос"), { target: { value: "Ещё вопрос" } });
+    fireEvent.click(screen.getByRole("button", { name: "Задать вопрос" }));
+    await screen.findByText("Временный ограниченный ответ, не ответ модели:");
+    expect(screen.getByText("Обратная связь: Ограниченный ответ.")).toBeTruthy();
+  });
+
   it.each([
-    [404, "выключен"], [429, "Лимит"], [503, "временно недоступен"],
+    [404, "выключен"], [429, "Слишком много запросов или лимит исчерпан"], [503, "временно недоступен"],
   ])("shows a safe creation error for %i", async (status, phrase) => {
     mockFetch(() => response(status, { error: { code: "safe" } }));
     render(<MathExercise onAccessChange={vi.fn()} />);
