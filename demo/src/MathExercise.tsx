@@ -16,7 +16,7 @@ const LEVEL_LABELS: Record<MathLevel, string> = {
 function failureMessage(kind: MathResult<unknown>["kind"]): string {
   switch (kind) {
     case "disabled": return "Математический тренажёр сейчас выключен.";
-    case "limit": return "Лимит упражнений или сообщений исчерпан. Повторите позже.";
+    case "limit": return "Слишком много запросов или лимит исчерпан. Подождите минуту или повторите позже.";
     case "unavailable": return "Тренажёр временно недоступен. Повторите позже.";
     default: return "Не удалось получить ответ тренажёра. Попробуйте ещё раз.";
   }
@@ -149,7 +149,7 @@ export function MathExercise({ onAccessChange }: Props) {
   return (
     <section aria-label="Упражнение Math Tutor">
       <h2>Математический тренажёр</h2>
-      <p>Шаги и подсказки проверяет сервер. Ответ на свободный вопрос пока фиксированный.</p>
+      <p>Шаги и подсказки проверяет сервер. Свободный вопрос обрабатывается по правилам тренажёра.</p>
       {!snapshot && (
         <div>
           <label htmlFor="math-level">Уровень</label>
@@ -172,8 +172,8 @@ export function MathExercise({ onAccessChange }: Props) {
           <p>Ревизия: {snapshot.revision}; подсказок: {snapshot.hint_level}; сообщений осталось: {snapshot.remaining_messages}</p>
           {snapshot.last_feedback && (
             <div aria-live="polite">
-              {snapshot.last_feedback.code === "fallback" && snapshot.last_feedback.degraded && (
-                <p>Временный фиксированный ответ, не ответ модели:</p>
+              {snapshot.last_feedback.degraded && (
+                <p>Временный ограниченный ответ, не ответ модели:</p>
               )}
               <p>Обратная связь: {snapshot.last_feedback.message}</p>
             </div>
