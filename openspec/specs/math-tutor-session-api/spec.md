@@ -88,12 +88,34 @@ A hint SHALL return one reviewed Russian principle or operation suggestion based
 - **WHEN** a learner asks again at hint level two
 - **THEN** the service returns a bounded reminder and keeps hint level two
 
-### Requirement: Free questions have an honest temporary fallback
-Until model tutoring is added, a valid `question` SHALL return fixed Russian `fallback` feedback with `degraded=true`, explaining that free questions are unavailable and pointing to steps or hints. It SHALL make no provider call, echo no question, and store no question text.
+### Requirement: Free questions return bounded model-assisted intents
 
-#### Scenario: Question before model integration
-- **WHEN** a learner asks a free question in an active session
-- **THEN** the service returns only the fixed fallback, increments the revision, and consumes one turn
+A valid `question` SHALL return reviewed `explanation`, `refuse_answer` or `off_topic` feedback (`degraded=false`), deterministic `hint` feedback (`degraded=false`) for a validated `ask_hint` intent within its cap, or the safe degraded `fallback` (`degraded=true`) when the model path is disabled, unavailable, over its provider-path budget or unusable. The question SHALL NOT be echoed or stored; turn, revision, privacy and non-cacheability rules SHALL hold.
+
+#### Scenario: The question rate limit is exceeded
+
+- **WHEN** a tester or direct-API session exceeds the service's own per-minute question-rate limit
+- **THEN** the question answers 429 with the existing `http_error` code and a question-rate message without consuming a turn, changing the revision, making a provider call, or leaving the session reserved
+
+#### Scenario: A concept question with a working provider
+
+- **WHEN** a learner asks a concept question in an active session with the model enabled
+- **THEN** the response carries a reviewed `explanation` with `degraded=false`, consumes one turn, increments the revision once, and echoes no question text
+
+#### Scenario: An ask_hint intent follows the deterministic hint cap
+
+- **WHEN** the validated model intent is `ask_hint` for an active session
+- **THEN** the feedback is the existing deterministic `hint` with `degraded=false`, the hint level rises up to its cap of two, one turn is consumed, the revision increments once, and no model-generated text appears
+
+#### Scenario: A safe refusal
+
+- **WHEN** a learner asks for the answer, or the provider path validates a `refuse_answer` or `off_topic` intent
+- **THEN** the feedback is the reviewed refusal or redirection with `degraded=false` and no root, evaluated next equality or raw model text appears
+
+#### Scenario: The model path is unavailable
+
+- **WHEN** a question is asked while the model is disabled, the provider fails or rate-limits, the path exceeds its deadline, or output is unusable
+- **THEN** the response is the safe degraded `fallback` with `degraded=true`, deterministic steps and hints remain usable, and the turn and revision accounting still holds
 
 ### Requirement: Product responses are private and non-cacheable
 All Math Tutor session responses, including errors, SHALL carry `Cache-Control: no-store`. They SHALL never expose a private root, computed next equality, token hash, raw question, secret, or internal exception detail; reviewed feedback SHALL be short Russian text.
