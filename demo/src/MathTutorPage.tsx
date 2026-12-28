@@ -14,6 +14,7 @@ import {
   type ModelInteraction,
   type ModelUsage,
 } from "./modelSmoke";
+import { MathExercise } from "./MathExercise";
 
 const SESSION_PATH = "/api/demo/v1/session";
 const LOGIN_PATH = "/demo/login/";
@@ -341,6 +342,10 @@ export function MathTutorPage() {
 
       {session.kind === "active" && (
         <>
+          <MathExercise onAccessChange={(access) => {
+            changeSession(access);
+            if (access.kind === "signed-out") goToLoginIfNeeded();
+          }} />
           <section aria-label="Реальная проверка модели">
             <h2>Фиксированный вопрос модели</h2>
             {history && <p>{history.fixed_question.text}</p>}

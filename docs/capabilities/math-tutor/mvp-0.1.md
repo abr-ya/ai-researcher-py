@@ -1,6 +1,6 @@
 # Math Tutor v0.1 — Scope and Acceptance
 
-**Status:** MVP in progress; MATH-001–005 complete in archived `feature-028` and `feature-029` · **Track:** Product. The [vision](product-vision.md) defines learner value, the [draft API](api-contract.md) defines wire behavior, and the [product backlog](backlog.md) maps MATH tasks to OpenSpec changes. TUI-006 core acceptance is complete in archived `ops-023-math-demo-live-acceptance`, with deferred post-release QA in proposed `ops-025-math-demo-post-release-qa`. Product progress is tracked in the single [development todo](mvp-0.1-todo.md); implementation steps live in each OpenSpec change. Each product slice requires its own additive OpenSpec delta before implementation.
+**Status:** MVP in progress; MATH-001–005 complete in archived `feature-028` and `feature-029`, and the MATH-008 local browser gate verified in archived `feature-031` · **Track:** Product. The [vision](product-vision.md) defines learner value, the [draft API](api-contract.md) defines wire behavior, and the [product backlog](backlog.md) maps MATH tasks to OpenSpec changes. TUI-006 core acceptance is complete in archived `ops-023-math-demo-live-acceptance`, with deferred post-release QA in proposed `ops-025-math-demo-post-release-qa`. Product progress is tracked in the single [development todo](mvp-0.1-todo.md); implementation steps live in each OpenSpec change. Each product slice requires its own additive OpenSpec delta before implementation.
 
 ## Release outcome and exercise scope
 

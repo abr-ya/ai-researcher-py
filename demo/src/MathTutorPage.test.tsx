@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { MathTutorPage } from "./MathTutorPage";
 import { MODEL_SMOKE_PATH } from "./modelSmoke";
+import { MATH_SESSIONS_PATH } from "./mathTutorClient";
 import {
   FIXED_QUESTION,
   TECH_LABEL,
@@ -533,5 +534,107 @@ describe("MathTutorPage", () => {
         fetchMock.mock.calls.some(([, init]) => init?.method === "DELETE"),
       ).toBe(true);
     });
+  });
+
+  it("clears the Math exercise on sign-out and ignores its late response", async () => {
+    let finishMath: (response: Response) => void = () => {};
+    const pendingMath = new Promise<Response>((resolve) => { finishMath = resolve; });
+    const mathSession = {
+      id: "a4190bdb-7de8-45e9-9880-300b8b2df930",
+      capability: "math-tutor", capability_version: "0.1", level: "standard",
+      initial_equation: "private equation", current_equation: "private equation",
+      status: "active", revision: 0, hint_level: 0, remaining_messages: 40,
+      expires_at: "2026-12-28T14:00:00Z", last_feedback: null,
+    };
+    mockFetch((url, init) => {
+      const method = init?.method ?? "GET";
+      if (url === SESSION_PATH && method === "GET") return activeSession(url, init);
+      if (url === SESSION_PATH && method === "DELETE") return jsonResponse(204);
+      if (url === SESSION_PATH && method === "POST") return jsonResponse(200, { username: "bob", status: "active" });
+      if (url === MODEL_SMOKE_PATH) return jsonResponse(200, emptyHistory());
+      if (url === MATH_SESSIONS_PATH && method === "POST") return pendingMath;
+      return jsonResponse(500, {});
+    });
+    render(<MathTutorPage />);
+    await screen.findByText(/Вы вошли как alice/);
+    fireEvent.click(screen.getByRole("button", { name: "Начать упражнение" }));
+    fireEvent.click(screen.getByRole("button", { name: "Выйти" }));
+    await screen.findByLabelText("Логин");
+    finishMath(jsonResponse(201, { session_token: "private-token", session: mathSession }));
+    await waitFor(() => expect(screen.queryByText("private equation")).toBeNull());
+    expect(screen.queryByLabelText("Упражнение Math Tutor")).toBeNull();
+    fireEvent.change(screen.getByLabelText("Логин"), { target: { value: "bob" } });
+    fireEvent.change(screen.getByLabelText("Секрет"), { target: { value: "bob-key" } });
+    fireEvent.click(screen.getByRole("button", { name: "Войти" }));
+    await screen.findByText(/Вы вошли как bob/);
+    expect(screen.queryByText("private equation")).toBeNull();
+    expect(screen.getByRole("button", { name: "Начать упражнение" })).toBeTruthy();
+  });
+
+  it("drops the Math view when the gateway suspends or revokes the tester", async () => {
+    let mathCalls = 0;
+    const mathSession = {
+      id: "a4190bdb-7de8-45e9-9880-300b8b2df930",
+      capability: "math-tutor", capability_version: "0.1", level: "standard",
+      initial_equation: "private equation", current_equation: "private equation",
+      status: "active", revision: 0, hint_level: 0, remaining_messages: 40,
+      expires_at: "2026-12-28T14:00:00Z", last_feedback: null,
+    };
+    mockFetch((url, init) => {
+      if (url === SESSION_PATH) return activeSession(url, init);
+      if (url === MODEL_SMOKE_PATH) return jsonResponse(200, emptyHistory());
+      if (url === MATH_SESSIONS_PATH) return jsonResponse(201, {
+        session_token: "private-token", session: mathSession,
+      });
+      if (url.endsWith("/messages")) {
+        mathCalls += 1;
+        return mathCalls === 1
+          ? jsonResponse(200, { username: "alice", status: "suspended", notice: "Demo access is suspended" })
+          : jsonResponse(401, {});
+      }
+      return jsonResponse(500, {});
+    });
+    const view = render(<MathTutorPage />);
+    await screen.findByText(/Вы вошли как alice/);
+    fireEvent.click(screen.getByRole("button", { name: "Начать упражнение" }));
+    await screen.findByText("Текущее уравнение: private equation");
+    fireEvent.click(screen.getByRole("button", { name: "Подсказка" }));
+    await screen.findByText("Demo access is suspended");
+    expect(screen.queryByText("private equation")).toBeNull();
+    view.unmount();
+
+    // A new page instance restores access; a revoked Math request then signs it out.
+    render(<MathTutorPage />);
+    await screen.findByText(/Вы вошли как alice/);
+    fireEvent.click(screen.getByRole("button", { name: "Начать упражнение" }));
+    await screen.findByText("Текущее уравнение: private equation");
+    fireEvent.click(screen.getByRole("button", { name: "Подсказка" }));
+    await screen.findByLabelText("Логин");
+    expect(screen.queryByText("private equation")).toBeNull();
+  });
+
+  it("does not restore a Math token or exercise after a page reload", async () => {
+    const fetchMock = mockFetch((url, init) => {
+      if (url === SESSION_PATH) return activeSession(url, init);
+      if (url === MODEL_SMOKE_PATH) return jsonResponse(200, emptyHistory());
+      if (url === MATH_SESSIONS_PATH) return jsonResponse(201, { session_token: "private-token", session: {
+        id: "a4190bdb-7de8-45e9-9880-300b8b2df930",
+        capability: "math-tutor", capability_version: "0.1", level: "standard",
+        initial_equation: "private equation", current_equation: "private equation",
+        status: "active", revision: 0, hint_level: 0, remaining_messages: 40,
+        expires_at: "2026-12-28T14:00:00Z", last_feedback: null,
+      } });
+      return jsonResponse(500, {});
+    });
+    const first = render(<MathTutorPage />);
+    await screen.findByText(/Вы вошли как alice/);
+    fireEvent.click(screen.getByRole("button", { name: "Начать упражнение" }));
+    await screen.findByText("Текущее уравнение: private equation");
+    first.unmount();
+    render(<MathTutorPage />);
+    await screen.findByText(/Вы вошли как alice/);
+    expect(screen.queryByText("private equation")).toBeNull();
+    expect(screen.getByRole("button", { name: "Начать упражнение" })).toBeTruthy();
+    expect(fetchMock.mock.calls.filter(([url]) => String(url).startsWith(MATH_SESSIONS_PATH))).toHaveLength(1);
   });
 });

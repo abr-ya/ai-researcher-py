@@ -1,8 +1,8 @@
 # Math Tutor v0.1 — Development Todo
 
-**Status:** In progress · **Progress:** 5/10 product tasks · **Last reviewed:** 2026-12-27
+**Status:** In progress · **Progress:** 6/10 product tasks · **Last reviewed:** 2026-12-28
 
-This checklist tracks the [canonical product backlog](backlog.md) across the existing `feature-028`–`033` OpenSpec slices. The [MVP scope and MT01–20 acceptance matrix](mvp-0.1.md) define the product gate; the [draft API](api-contract.md) holds proposed wire behavior. `feature-028`, `feature-029`, and `feature-032` are archived with engine, direct API, and demo gateway evidence; the MATH-008 product checkbox remains open until the React screen in `feature-031` is verified. Mark a product box only after verified evidence, not from a proposal. TUI-006 core acceptance is complete in archived `ops-023-math-demo-live-acceptance`, with deferred post-release QA in proposed `ops-025-math-demo-post-release-qa`.
+This checklist tracks the [canonical product backlog](backlog.md) across the existing `feature-028`–`033` OpenSpec slices. The [MVP scope and MT01–20 acceptance matrix](mvp-0.1.md) define the product gate; the [draft API](api-contract.md) holds proposed wire behavior. `feature-028`, `feature-029`, `feature-032`, and `feature-031` are archived with engine, direct API, demo gateway, and browser pilot evidence. Mark a product box only after verified evidence, not from a proposal. TUI-006 core acceptance is complete in archived `ops-023-math-demo-live-acceptance`, with deferred post-release QA in proposed `ops-025-math-demo-post-release-qa`.
 
 The [technical UI sprint](technical-ui-sprint.md) has TUI-001–006 complete: TUI-004–005 were implemented and verified offline in archived `feature-036-math-demo-model-record`, and TUI-006 hosted acceptance was completed in archived `ops-023-math-demo-live-acceptance` (deferred rollback/log QA in proposed `ops-025`). Its fixed model smoke and attributed record do not complete any MATH task. The engine and direct session API have passed their offline checks; the hosted product release waits for `ops-022`, the `ops-025` and `ops-026` QA follow-ups, and the product work below.
 
@@ -15,11 +15,11 @@ This is the single product progress checklist. Detailed implementation steps and
 | Complete foundation | `feature-028` | Exact offline engine: generated equations, equivalent-step checks and completion verdicts. |
 | Complete direct API | `feature-029` | Through curl/Swagger: create an exercise, submit steps, request up to two hints and finish; free questions receive a clearly labelled fixed fallback. Target: 4–5 focused engineering hours for this backend slice only. |
 | Complete protected demo API | `feature-032` | Signed-in tester calls the same session flow through the demo gateway; ownership and creation limits passed the local gate. |
-| **Next: local/dev browser pilot** | `feature-031` | Tester uses the existing React page for exercise → steps → hints → fixed question fallback, including recovery from expiry/revision conflict. This is the first testable end-to-end browser flow. |
+| Complete local/dev browser pilot | `feature-031` | Tester uses the existing React page for exercise → steps → hints → fixed question fallback, including recovery from expiry/revision conflict. This is the first testable end-to-end browser flow. |
 | Later: model questions | `feature-030` | Bounded model-assisted answers replace the fixed fallback; tool, failure and usage limits are verified. |
 | Later: hosted release | `feature-033` | Full acceptance and controlled production rollout after `ops-022` readiness and `ops-025`/`ops-026` QA. |
 
-**Near-term milestone:** `feature-029` and `feature-032` are complete; `feature-031` supplies the React browser flow. The browser pilot works locally/in development without model answers or a product production release. The 4–5-hour target applies to `feature-029` alone; the gateway and client require their own work and verification. Keep one OpenSpec change active at a time.
+**Near-term milestone:** `feature-029` and `feature-032` are complete; `feature-031` supplies the verified React browser flow. The browser pilot works locally/in development without model answers or a product production release. The 4–5-hour target applies to `feature-029` alone; the gateway and client require their own work and verification. Keep one OpenSpec change active at a time.
 
 ### Completed foundation — `feature-028`
 
@@ -40,9 +40,9 @@ This is the single product progress checklist. Detailed implementation steps and
 
 ### 2. Protected demo gateway — `feature-032`; React pilot — `feature-031`
 
-- [ ] **MATH-008 — Demo adapters and React screen.** First add tester-bound demo adapters in `feature-032`, then extend the protected `demo/` SPA in `feature-031` with exercise creation, steps, hints, labelled question fallback and recovery. Evidence: MT16, MT19, two-tester isolation, per-tester creation limits and offline client checks. The first local/dev browser pilot follows both changes.
+- [x] **MATH-008 — Demo adapters and React screen.** First add tester-bound demo adapters in `feature-032`, then extend the protected `demo/` SPA in `feature-031` with exercise creation, steps, hints, labelled question fallback and recovery. Evidence: MT16, MT19, two-tester isolation, per-tester creation limits and offline client checks. The first local/dev browser pilot passed after both changes.
 
-**Dependency:** reuse the completed TUI-001–006 shell/access/hosting. `feature-032` passed its minimal local gate; medium-priority `ops-026-math-tutor-demo-gateway-qa` holds the expanded gateway matrix before hosted product release. The browser pilot can proceed after `feature-032` and `feature-031`; model tutoring and hosted release acceptance remain later gates.
+**Dependency:** reuse the completed TUI-001–006 shell/access/hosting. `feature-032` passed its minimal local gate; medium-priority `ops-026-math-tutor-demo-gateway-qa` holds the expanded gateway matrix before hosted product release. The local browser pilot passed in `feature-031`; model tutoring and hosted release acceptance remain later gates.
 
 ## Later MVP work: model answers and hosted release
 
@@ -66,5 +66,7 @@ This is the single product progress checklist. Detailed implementation steps and
 | 2026-12-27 | MATH-003 verdicts | `feature-028`, stage 4 | Exact-root alternatives, wrong/unsafe/unchanged proposals, isolated signed integer completion and safe verdict shape passed 14 offline `unittest` cases; targeted Ruff passed. See change `tasks.md` for exact commands. | Passed |
 | 2026-12-27 | MATH-004–005 | `feature-029`, `34de277` | Seven offline Math session/API `unittest` cases passed: token/audience/owner and lifetime bounds, concurrent revisions, 40 turns, hints/fallback, 100-session capacity, full TestClient exercise flow, 401/404/409/422/429/503, no-store and OpenAPI. Engine 14/14, Ruff and strict OpenSpec validation passed; see archived `feature-029` `tasks.md` for exact commands. No PostgreSQL, provider, browser or VPS check. | Passed for direct API gate |
 | 2026-12-27 | MATH-008 gateway slice | `feature-032`, `120194f` + `c744514` + `43850fe`; archived change `tasks.md` | Tester-bound demo create/read/message routes, exact Origin, three-session cap, no-store and core access guards. Local disposable-PostgreSQL pytest: 13/13 focused tests, including a real tester row and sign-in cookie; targeted Ruff and strict OpenSpec validation passed. MATH-008 remains open for the `feature-031` React screen; medium-priority `ops-026` is still Proposed before hosted `feature-033`. No provider, browser, Neon or VPS check. | Passed for gateway local gate; product task open |
+
+| 2026-12-28 | MATH-008 client/browser slice | `feature-031`, `57e4d8e`; archived change `tasks.md` | 53/53 Vitest checks, production TypeScript/Vite build, strict OpenSpec validation and 5/5 focused demo gateway pytest checks passed. Headless Chromium with local Vite, FastAPI and disposable PostgreSQL completed sign-in, create, wrong/equivalent step, hint, labelled fixed question fallback, solved/new exercise; API restart produced missing-session recovery. Credential markers and browser persistence were absent from the built assets. No model, Neon or VPS mutation. | Passed for local product browser gate; hosted QA/release remain open |
 
 Add a row when a task passes; keep failed or deferred results visible. The [OpenSpec backlog](../../../openspec/backlog.md) controls change status.
