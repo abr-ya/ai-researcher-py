@@ -1,6 +1,6 @@
 # Math Tutor v0.1 — Draft REST API
 
-**Status:** Direct API implemented in archived `feature-029`; the demo adapter is archived in `feature-032`; the local browser exercise pilot is verified in active `feature-031`; model answers and hosted release remain later changes. This is additive under `/api/v1`; Research and Movie contracts do not change. JSON is UTF-8. Examples are illustrative, not fixtures. Product progress is tracked in the [development todo](mvp-0.1-todo.md); each OpenSpec change `tasks.md` holds implementation steps.
+**Status:** Direct API implemented in archived `feature-029`; the demo adapter is archived in `feature-032`; the local browser exercise pilot is verified in archived `feature-031`; model answers and hosted release remain later changes. This is additive under `/api/v1`; Research and Movie contracts do not change. JSON is UTF-8. Examples are illustrative, not fixtures. Product progress is tracked in the [development todo](mvp-0.1-todo.md); each OpenSpec change `tasks.md` holds implementation steps.
 
 ## Operations and authentication
 
