@@ -10,7 +10,10 @@ through bounded, reviewed intents (MATH-006–007 in
 to pass first is complete (`feature-031`). This change replaces the fallback
 with the bounded model question path and the three typed Math tools, keeping
 the engine the sole mathematical authority and the learner safe from raw model
-output.
+output. Scope in evidence terms: offline MT09–11, MT14, MT17–18 plus one
+budgeted live model-selected `analyze_equation` smoke; the hosted release,
+`ops-026` gateway QA and the full MT01–20 acceptance matrix remain
+`feature-033`.
 
 ## What Changes
 
@@ -23,16 +26,24 @@ output.
   local classification of obvious answer requests, one bounded provider prompt
   (question text and safe exercise category only) with only `analyze_equation`
   declared, at most two model requests and one tool call per question, and a
-  validated intent mapped to a reviewed Russian template.
+  validated intent mapped to a reviewed Russian template or the existing
+  deterministic hint for `ask_hint`.
 - New feedback codes `explanation`, `refuse_answer` and `off_topic` join the
-  published set; provider failure, invalid output, quota exhaustion or a
-  disabled model keeps the deterministic path usable and returns a safe
-  `degraded` response instead of an error.
-- Enforce model operating bounds (question length, output tokens, provider and
-  application deadlines, question rate, concurrent model calls) and record only
+  published set with `degraded=false`, `ask_hint` reuses the deterministic
+  `hint` code, and provider-side failure, invalid output, provider rate
+  limit/quota exhaustion, deadline exhaustion or a disabled model keeps the
+  deterministic path usable and returns the safe `fallback` with
+  `degraded=true` instead of an error. The service's own per-minute question
+  rate limit is a separate 429 `http_error` refusal without consuming a turn
+  or calling the provider.
+- Enforce model operating bounds (question length 512 characters, at most 128
+  output tokens per request, at most two requests and one tool call, 8-second
+  total provider budget, 12-second application deadline, 10 questions/minute
+  per tester, 30/minute global, two concurrent model calls) and record only
   privacy-safe observations: fixed event vocabulary, counts, durations,
-  provider-reported usage and defensible cost or `null` — never question text,
-  prompts, completions, the root or any secret.
+  provider-reported usage with unknown counts kept `null`, and defensible cost
+  or `null` — never question text, prompts, completions, the root, identifiers
+  or any secret.
 - Adjust the demo React client minimally so a question renders the real
   explanation instead of asserting questions are unavailable; no new UI
   features, routes or browser API-key paths.
@@ -79,7 +90,8 @@ output.
   new `app/services/` module(s) for tool handlers and the question path,
   `app/schemas/math_tutor.py` (feedback codes), `app/api/v1/math_tutor.py` and
   `app/api/demo/math_tutor.py` only if wiring requires it, `demo/src/MathExercise.tsx`
-  and its tests for the label adjustment.
+  (degraded-aware label and generic 429 message), `demo/src/mathTutorClient.ts`
+  (keeps its existing generic 429-to-`limit` mapping) and their tests.
 - **Dependencies:** reuses the existing provider-neutral LLM contract
   (`app/core/llm*`, `openspec/specs/llm-provider/spec.md`) and its offline fake;
   no new runtime dependency and no provider change beyond the existing
