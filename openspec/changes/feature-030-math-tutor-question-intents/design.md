@@ -28,7 +28,8 @@ public operations and the error envelope do not change.
   path, operating bounds and privacy-safe observations, plus the minimal
   client label adjustment.
 - All new behavior verifiable offline through the existing fake provider and
-  `unittest`/pytest; exactly one budgeted live smoke as a separate manual gate.
+  `unittest`/pytest plus one small happy-path check; the budgeted live smoke
+  and manual QA are a separate gate in `feature-037-math-tutor-question-qa`.
 
 **Non-Goals (design-level):**
 
@@ -220,7 +221,8 @@ a 429 limit response.
   constraint as the session store (single worker, single replica); a topology
   change requires the separate shared-store change.
 - [Global rate of 30/min may be wrong in practice] → It is a single constant
-  with no migration cost; the live smoke records actual behavior.
+  with no migration cost; the live smoke in `feature-037` records actual
+  behavior.
 - [Provider JSON discipline varies] → The fake scripts both happy and
   malformed shapes offline; the strict parser makes any deviation the safe
   fallback rather than an error.
@@ -235,6 +237,6 @@ reverting the commit; no data is persisted by this path.
 
 ## Open Questions
 
-None — the remaining unknowns (real provider JSON discipline, actual latency
-against the 8 s deadline) are exactly what the budgeted live smoke records,
-without changing the specs, approach or tasks.
+None - the remaining unknowns (real provider JSON discipline, actual latency
+against the 8 s deadline) are recorded by the budgeted live smoke tracked in
+`feature-037-math-tutor-question-qa`, without changing the specs or approach.

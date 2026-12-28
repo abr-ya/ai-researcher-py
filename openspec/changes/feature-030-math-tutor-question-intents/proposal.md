@@ -10,10 +10,11 @@ through bounded, reviewed intents (MATH-006–007 in
 to pass first is complete (`feature-031`). This change replaces the fallback
 with the bounded model question path and the three typed Math tools, keeping
 the engine the sole mathematical authority and the learner safe from raw model
-output. Scope in evidence terms: offline MT09–11, MT14, MT17–18 plus one
-budgeted live model-selected `analyze_equation` smoke; the hosted release,
-`ops-026` gateway QA and the full MT01–20 acceptance matrix remain
-`feature-033`.
+output. Scope in evidence terms: offline MT09-11, MT14, MT17-18 and one small
+happy-path check; the budgeted live model-selected `analyze_equation` smoke and
+other manual QA checks are tracked separately in
+`feature-037-math-tutor-question-qa`, while the hosted release, `ops-026`
+gateway QA and the full MT01-20 acceptance matrix remain `feature-033`.
 
 ## What Changes
 
@@ -59,7 +60,8 @@ budgeted live model-selected `analyze_equation` smoke; the hosted release,
   turns; they are deterministic handlers tested directly and do not replace the
   pre-commit verdict.
 - Live production activation of model questions; the budgeted real
-  model-selected `analyze_equation` smoke runs against a development key only.
+  model-selected `analyze_equation` smoke and other manual QA checks run in
+  `feature-037-math-tutor-question-qa` against a development key only.
 - Research, Movie and platform CI/deploy behavior.
 
 ## Capabilities
