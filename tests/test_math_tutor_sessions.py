@@ -17,6 +17,7 @@ from app.services.math_tutor_sessions import (
     IDLE_SECONDS,
     MAX_MESSAGES,
     MAX_SESSIONS,
+    DemoSessionLimit,
     MathTutorSessions,
     SessionCapacity,
     SessionConflict,
@@ -39,6 +40,20 @@ class MathTutorStoreTests(unittest.TestCase):
         )
         self.generator.start()
         self.addCleanup(self.generator.stop)
+
+    def test_demo_tester_cap_and_global_capacity_are_distinct(self) -> None:
+        owner = uuid4()
+        other_owner = uuid4()
+        with patch("app.services.math_tutor_sessions.MAX_SESSIONS", 5):
+            for _ in range(3):
+                self.store.create(audience="demo", owner=owner)
+            with self.assertRaises(DemoSessionLimit):
+                self.store.create(audience="demo", owner=owner)
+            self.store.create(audience="demo", owner=other_owner)
+            self.store.create()
+            with self.assertRaises(SessionCapacity):
+                self.store.create(audience="demo", owner=other_owner)
+        self.assertEqual(len(self.store._records), 5)
 
     def test_token_owner_expiry_restart_and_capacity(self) -> None:
         owner = uuid4()

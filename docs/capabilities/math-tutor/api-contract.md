@@ -1,6 +1,6 @@
 # Math Tutor v0.1 — Draft REST API
 
-**Status:** Direct API implemented in archived `feature-029`; demo and model sections remain draft for full v0.1. Demo ownership and model answers remain later changes. This is additive under `/api/v1`; Research and Movie contracts do not change. JSON is UTF-8. Examples are illustrative, not fixtures. Product progress is tracked in the [development todo](mvp-0.1-todo.md); each OpenSpec change `tasks.md` holds implementation steps.
+**Status:** Direct API implemented in archived `feature-029`; the demo adapter is implemented in active `feature-032`; model answers and browser UI remain later changes. This is additive under `/api/v1`; Research and Movie contracts do not change. JSON is UTF-8. Examples are illustrative, not fixtures. Product progress is tracked in the [development todo](mvp-0.1-todo.md); each OpenSpec change `tasks.md` holds implementation steps.
 
 ## Operations and authentication
 
@@ -10,11 +10,28 @@
 | `GET` 200 | `/api/v1/math-tutor/sessions/{id}` | Read a safe session snapshot. |
 | `POST` 200 | `/api/v1/math-tutor/sessions/{id}/messages` | Process one step, hint or question. |
 
-The browser later uses the same three logical operations through `/api/demo/v1/math-tutor/sessions`, `/api/demo/v1/math-tutor/sessions/{id}` and `/api/demo/v1/math-tutor/sessions/{id}/messages`. `feature-032` adds thin adapters over the same application service and schemas, not a second math implementation. The existing `/api/demo/v1/session` login contract remains unchanged.
+The browser uses the same three logical operations through `/api/demo/v1/math-tutor/sessions`, `/api/demo/v1/math-tutor/sessions/{id}` and `/api/demo/v1/math-tutor/sessions/{id}/messages`. `feature-032` adds thin adapters over the same application service and schemas, not a second math implementation. The existing `/api/demo/v1/session` login contract remains unchanged. A signed-in tester can retain three unexpired demo sessions; a fourth create returns 429. A suspended tester receives the fixed 200 notice without a Math action.
 
 All public routes require `X-API-Key`. Creation returns a separate cryptographically random `session_token` with at least 128 bits entropy. Subsequent reads and writes require `X-Math-Session-Token`; only its hash is stored and comparisons are constant-time. The shared API key is not a learner principal. A session is bound to the direct-API audience or the demo audience; tokens cannot cross audiences. The demo adapter requires an active verified tester session cookie, rechecks its database row on each action and binds sessions to that tester's stable ID, never a browser-supplied username. The Nginx gateway supplies `X-API-Key` server-side; the browser never receives or sends it.
 
 Use `Cache-Control: no-store` on all product/session responses, including errors. Reject unknown schema fields. Cookie-authenticated mutations reject missing or untrusted `Origin` except an explicitly configured local development origin; do not enable wildcard CORS. Keep tokens out of URLs, logs and browser persistence.
+
+For demo POST requests, configure `MATH_TUTOR_DEMO_ALLOWED_ORIGIN` to the exact HTTPS
+origin of the demo gateway. Local development may explicitly use an HTTP loopback origin.
+An empty, missing or different `Origin` returns 400 without creating or changing a session;
+GET does not require `Origin`. The demo adapter requires both the gateway-supplied API key
+and the signed tester cookie on every request. To smoke-test a protected HTTPS gateway
+with a cookie jar already populated by `/api/demo/v1/session`:
+
+```bash
+curl -i "$BASE/api/demo/v1/math-tutor/sessions" \
+  -H 'Content-Type: application/json' -H "Origin: $BASE" \
+  -b "$COOKIE_JAR" -d '{"level":"standard"}'
+```
+
+The gateway inserts `X-API-Key`; a direct local API call needs the local test key in that
+header. Keep the returned Math token private and send it as `X-Math-Session-Token` for
+read/message requests. A browser needs HTTPS for the Secure demo cookie.
 
 ## Create and snapshot
 
@@ -66,11 +83,12 @@ Use the platform envelope `{"error":{"code":"...","message":"..."}}`, with optio
 
 | Status | Proposed condition |
 |---|---|
+| 400 | Demo mutation has no configured, missing or untrusted `Origin`. |
 | 401 | Existing API key or demo tester authentication fails. |
 | 404 | Feature disabled, unknown/evicted session, missing/wrong token, foreign tester or wrong audience; do not disclose state. |
 | 409 | Stale revision, concurrent in-flight mutation or mutation of a solved session; client GETs to reconcile. |
 | 422 | Invalid schema or oversized input. A well-formed step outside the supported math grammar returns 200 `unsupported`. |
-| 429 | Exhausted per-session message budget in `feature-029`; later demo/model limits add other cases. |
+| 429 | Exhausted per-session message budget or three retained demo sessions for one tester; later model limits add other cases. |
 | 503 | Session store unavailable/capacity; a model outage returns safe degraded 200 when the service can still respond. |
 
 `feature-029` uses the existing `http_error` envelope code for 409 and 429, 404 for expired sessions, 503 for retained-session capacity and 429 for exhausted message budget. It does not introduce 403 or 410 or change the current demo smoke 429 contract. Demo-specific checks are settled in `feature-032`. No unbounded tombstone store. Unexpected failures use the generic safe handler without stack traces, SQL, provider text or secrets.

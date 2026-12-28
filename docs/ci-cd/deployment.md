@@ -231,6 +231,17 @@ The API exposes the demo session routes under `/api/demo/v1/...`; every `/api/de
 requires the existing service `X-API-Key` in addition to the tester session where applicable.
 The browser never receives that key: Nginx injects it from a host-only root-owned snippet.
 
+The Math Tutor demo adapter uses the existing `/api/demo/` gateway. It is gated by
+`MATH_TUTOR_ENABLED=false` by default, shares the direct Math session implementation and
+requires `MATH_TUTOR_DEMO_ALLOWED_ORIGIN` for its POST requests. Both Compose variants
+pass these settings through; an empty Origin setting leaves demo mutations closed with
+400 while direct Math requests remain independent. For a later approved hosted Math
+pilot, configure the exact `https://31.187.73.201.sslip.io` origin in the mode-600 host
+`.env` using the locked configuration-only recreate procedure in §8. Do not add a path
+or trailing slash. The browser sends the signed tester cookie and Math session token;
+Nginx supplies the upstream API key. The local adapter is checked by focused offline tests; expanded bypass/concurrency
+QA is queued as `ops-026` before the hosted product release.
+
 ### Demo session secret
 
 `DEMO_SESSION_SECRET` signs the `demo_session` cookie. While it is empty, the application

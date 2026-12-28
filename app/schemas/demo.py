@@ -51,3 +51,10 @@ class DemoSessionState(BaseModel):
     username: str
     status: DemoTesterState
     notice: str | None = None
+
+
+class DemoSuspendedNotice(BaseModel):
+    """Fixed notice from a protected demo product route."""
+
+    status: Literal["suspended"] = "suspended"
+    notice: Literal["Demo access is suspended"] = "Demo access is suspended"
