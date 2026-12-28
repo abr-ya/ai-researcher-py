@@ -109,11 +109,16 @@ class MathToolRejected(Exception):
 
 def analyze_equation(context: MathToolContext) -> dict[str, object]:
     """Return only the safe category of the current accepted equality."""
+    return {"category": equation_category(context.current_equation)}
+
+
+def equation_category(equation: str) -> str:
+    """Return only the fixed vocabulary category for one equation."""
     try:
-        tokens = parse_equation(context.current_equation).normalized_tokens
+        tokens = parse_equation(equation).normalized_tokens
     except UnsupportedEquation:
-        return {"category": "other_linear"}
-    return {"category": _safe_category(tokens)}
+        return "other_linear"
+    return _safe_category(tokens)
 
 
 def validate_step(context: MathToolContext, proposed_equation: str) -> dict[str, object]:

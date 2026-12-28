@@ -172,12 +172,8 @@ class MathTutorSessions:
                 if verdict.completed:
                     record.status = "solved"
             elif kind == "hint":
-                previous_hint_level = record.hint_level
-                record.hint_level = min(record.hint_level + 1, 2)
-                message = (
-                    "Подсказки для этого шага закончились. Попробуйте проверить свой шаг."
-                    if previous_hint_level == 2
-                    else _hint(record.current_equation, record.hint_level)
+                record.hint_level, message = hint_feedback_text(
+                    record.current_equation, record.hint_level
                 )
                 feedback = Feedback("hint", message)
             elif kind == "question":
@@ -248,6 +244,17 @@ _STEP_MESSAGES = {
     "no_progress": "Это то же равенство. Попробуйте следующее преобразование.",
     "solved": "Верно, уравнение решено.",
 }
+
+
+def hint_feedback_text(current_equation: str, previous_hint_level: int) -> tuple[int, str]:
+    """Return the capped next hint level and its deterministic message."""
+    hint_level = min(previous_hint_level + 1, 2)
+    message = (
+        "Подсказки для этого шага закончились. Попробуйте проверить свой шаг."
+        if previous_hint_level == 2
+        else _hint(current_equation, hint_level)
+    )
+    return hint_level, message
 
 
 def _hint(equation: str, level: int) -> str:
