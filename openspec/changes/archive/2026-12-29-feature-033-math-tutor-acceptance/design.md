@@ -6,7 +6,7 @@
 
 ## Goals / Non-Goals
 
-**Goals:** Produce one authoritative, redacted MT01-20 acceptance record for Math Tutor v0.1; prove the existing local/CI regression gates and closed HTTPS demo path; verify the live model-selected tool and degraded path within an approved budget; document integration guidance and v0.1 limitations.
+**Goals:** Produce one authoritative, redacted MT01–19 acceptance record and explicit MT20 handoff for Math Tutor v0.1; prove the existing local/CI regression gates and closed HTTPS demo path; verify the live model-selected tool and degraded path within an approved budget; document integration guidance and v0.1 limitations.
 
 **Non-Goals:** Production release or continued enablement, production rollback/restore drills, select-release live acceptance (`ops-022`), deferred post-release log/aggregate QA (`ops-025`), new behavior/routes/settings/migrations, shared session storage, or changes to Research/Movie contracts.
 
@@ -14,7 +14,7 @@
 
 ### D1. Acceptance ledger as the single source of truth
 
-Create a redacted MT01-20 ledger under this change's `tasks.md` Verification section (and keep product progress references concise). Every row records PASS/FAIL/NOT_RUN, base SHA, environment, command/manual step, expected and actual result, and redacted evidence. Existing archived evidence can be cited only when the underlying command/result and SHA are still applicable; new runs are required for the closed HTTPS/live-hosted checks and current regression baseline. Mandatory NOT_RUN or FAIL blocks `MATH-009` completion.
+Create a redacted MT01-20 ledger under this change's `tasks.md` Verification section (and keep product progress references concise). Every row records PASS/FAIL/NOT_RUN, base SHA, environment, command/manual step, expected and actual result, and redacted evidence. Existing archived evidence can be cited only when the underlying command/result and SHA are still applicable; new runs are required for the closed HTTPS/live-hosted checks and current regression baseline. `feature-033` owns MT01-19 and records MT20 as `NOT_RUN` with no PASS claim; by owner decision on 2026-12-29, MT20 live selective-release/rollback evidence is explicitly transferred to `ops-022` and remains a hard gate for `feature-038`/`MATH-010`. No mandatory FAIL or hidden NOT_RUN may remain in `feature-033` scope.
 
 ### D2. Regression gates use disposable infrastructure
 
@@ -34,7 +34,7 @@ Run one real question on the accepted path that demonstrates a model-selected `a
 
 ### D6. Release prerequisites stay separate
 
-`ops-022` selective-release live acceptance and `ops-025` deferred rollback/log QA are not absorbed into this change. MT20 may be marked PASS only when `ops-022` evidence exists; otherwise it remains NOT_RUN and blocks release. `feature-038-math-tutor-demo-release` owns production rollout, API digest/demo SHA pair, rollback evidence, final remote smoke and archive/closure after `MATH-009`, `ops-022` and `ops-025`.
+`ops-022` selective-release live acceptance and `ops-025` deferred rollback/log QA are not absorbed into this change. By owner decision on 2026-12-29, the MT20 live selective-release/rollback/restore evidence is transferred to `ops-022`; `feature-033` records MT20 as `NOT_RUN` and never claims PASS. `feature-038-math-tutor-demo-release` owns production rollout, API digest/demo SHA pair, rollback evidence, final remote smoke and archive/closure only after `MATH-009` acceptance, `ops-022` (including MT20 evidence) and `ops-025`.
 
 ### D7. Defect handling
 
@@ -47,8 +47,8 @@ A failing acceptance check is documented, not weakened. A behavior/contract chan
 - **Model output varies between runs** -> Record actual redacted counts/outcome for the approved run; a failed live gate blocks completion instead of being replaced with fabricated evidence.
 - **Provider billing may be approximate** -> Enforce the agreed ceiling and record reported usage and `null` cost when a verified tariff is unavailable.
 - **Stale evidence after later commits** -> Include the exact SHA and rerun affected checks when code, configuration or the deployed pair changes before release.
-- **External prerequisites can block closure** -> Keep `ops-022`/`ops-025` visible as blockers; do not mark MT20 or the release ready from local QA alone.
+- **External prerequisites stay separate** -> Record MT20 as `NOT_RUN` and transfer its live evidence to `ops-022`; keep `ops-022`/`ops-025` visible as release blockers and do not mark MT20 or the release ready from local QA alone.
 
 ## Migration Plan
 
-No database or application migration is planned. Add/update planning artifacts, acceptance evidence and Math Tutor documentation; perform only the authorized temporary VPS pilot configuration with a recorded backup and restore path. `feature-038` remains Proposed until this change completes and the remaining release prerequisites are satisfied.
+No database or application migration is planned. Add/update planning artifacts, acceptance evidence and Math Tutor documentation; perform only the authorized temporary VPS pilot configuration with a recorded backup and restore path. `feature-033` closes with MT20 explicitly transferred to `ops-022`; `feature-038` remains Proposed until `ops-022` (including MT20 evidence) and the remaining release prerequisites are satisfied.
