@@ -73,6 +73,13 @@ def test_the_temperature_is_optional():
     assert request.temperature is None
 
 
+def test_json_object_response_format_is_optional_and_validated():
+    assert _request().response_format is None
+    assert _request(response_format="json_object").response_format == "json_object"
+    with pytest.raises(ValueError, match="response_format"):
+        _request(response_format="json_schema")
+
+
 @pytest.mark.parametrize(
     "limit",
     [

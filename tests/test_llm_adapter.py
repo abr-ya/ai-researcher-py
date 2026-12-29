@@ -137,6 +137,7 @@ def test_the_request_keeps_the_callers_model_and_messages():
     ]
     assert body["max_tokens"] == 64
     assert body["temperature"] == 0.2
+    assert "response_format" not in body
 
 
 def test_temperature_is_omitted_when_the_request_does_not_set_it():
@@ -150,6 +151,18 @@ def test_temperature_is_omitted_when_the_request_does_not_set_it():
 
     body = json.loads(calls[0].content)
     assert "temperature" not in body
+
+
+def test_json_object_format_is_sent_only_when_requested_on_a_continuation():
+    provider, calls, _ = _provider(lambda request: _json_response(_success_body()))
+
+    provider.generate(_tool_request(response_format="json_object"))
+    provider.close()
+
+    body = json.loads(calls[0].content)
+    assert body["response_format"] == {"type": "json_object"}
+    assert body["messages"][2]["role"] == "assistant"
+    assert body["messages"][3]["role"] == "tool"
 
 
 def test_missing_metadata_stays_unknown():

@@ -216,7 +216,8 @@ class QuestionLocalClassifierTests(unittest.TestCase):
         request = factory.provider.requests[0]
         self.assertEqual(request.system_prompt, SYSTEM_INSTRUCTION)
         self.assertEqual(request.tools, QUESTION_TURN_TOOLS)
-        self.assertEqual((request.max_output_tokens, request.temperature), (128, 0.2))
+        self.assertIsNone(request.response_format)
+        self.assertEqual((request.max_output_tokens, request.temperature), (512, 0.2))
         prompt = request.user_prompt
         self.assertIn(CONCEPT_QUESTION, prompt)
         self.assertIn("standard", prompt)
@@ -486,6 +487,8 @@ class QuestionToolLoopTests(unittest.TestCase):
             self.assertNotIn("= 6", request.user_prompt)
             self.assertNotIn("private-session-id", request.user_prompt)
         continuation = factory.provider.requests[1].continuation
+        self.assertIsNone(factory.provider.requests[0].response_format)
+        self.assertEqual(factory.provider.requests[1].response_format, "json_object")
         self.assertEqual(len(continuation), 2)
         assistant, result = continuation
         self.assertIsInstance(assistant, LLMAssistantToolCalls)
@@ -687,7 +690,7 @@ class QuestionAdmissionTests(unittest.TestCase):
     def test_bounds_are_defined_as_constants(self) -> None:
         self.assertEqual(MAX_MODEL_REQUESTS, 2)
         self.assertEqual(MAX_TOOL_CALLS_PER_QUESTION, 1)
-        self.assertEqual(MAX_OUTPUT_TOKENS, 128)
+        self.assertEqual(MAX_OUTPUT_TOKENS, 512)
         self.assertEqual(PROVIDER_PATH_DEADLINE_SECONDS, 8.0)
         self.assertEqual(APPLICATION_DEADLINE_SECONDS, 12.0)
         self.assertEqual(QUESTIONS_PER_MINUTE_PER_TESTER, 10)

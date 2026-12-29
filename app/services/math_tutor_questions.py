@@ -46,7 +46,7 @@ from app.services.math_tutor_tools import (
 MAX_QUESTION_LENGTH = 512
 MAX_MODEL_REQUESTS = 2
 MAX_TOOL_CALLS_PER_QUESTION = 1
-MAX_OUTPUT_TOKENS = 128
+MAX_OUTPUT_TOKENS = 512
 PROVIDER_PATH_DEADLINE_SECONDS = 8.0
 APPLICATION_DEADLINE_SECONDS = 12.0
 QUESTIONS_PER_MINUTE_PER_TESTER = 10
@@ -345,6 +345,7 @@ class MathTutorQuestions:
                 temperature=settings.llm_temperature,
                 tools=QUESTION_TURN_TOOLS,
                 continuation=continuation,
+                response_format="json_object" if continuation else None,
             )
             requests += 1
             request_started = self._monotonic()
