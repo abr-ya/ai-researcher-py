@@ -64,7 +64,7 @@ def test_the_pipeline_lints():
     assert "uv run ruff check ." in _run_commands()
 
 
-def test_the_suite_runs_against_the_service_database():
+def test_the_suite_runs_against_the_disposable_database():
     test_steps = [step for step in STEPS if step.get("run") == "uv run pytest"]
 
     assert len(test_steps) == 1
@@ -73,14 +73,24 @@ def test_the_suite_runs_against_the_service_database():
     assert "127.0.0.1:5433" in url
 
 
-def test_the_service_is_the_same_postgres_variant_as_the_local_suite():
-    service = JOB["services"]["postgres"]
+def test_the_database_starts_in_a_step_with_fallback_and_cleanup():
+    assert "services" not in JOB  # GitHub must not pull the image before our steps.
+    start = next(step for step in STEPS if step["name"] == "Start disposable PostgreSQL")
+    cleanup = next(step for step in STEPS if step["name"] == "Remove disposable PostgreSQL")
+    test = next(step for step in STEPS if step["name"] == "Test")
 
-    assert service["image"] == "public.ecr.aws/docker/library/postgres:17-alpine"
+    assert start["run"] == "bash ops/ci-postgres.sh"
+    assert STEPS.index(start) < STEPS.index(test) < STEPS.index(cleanup)
+    assert cleanup["if"] == "always()"
+    assert cleanup["run"] == "docker rm -f ci-postgres >/dev/null 2>&1 || true"
+
+    startup = (ROOT / "ops" / "ci-postgres.sh").read_text(encoding="utf-8")
+    assert "public.ecr.aws/docker/library/postgres:17-alpine" in startup
+    assert "fallback_image=postgres:17-alpine" in startup
+    assert "--publish 127.0.0.1:5433:5432" in startup
+    assert "pg_isready -U research -d research_test" in startup
     compose = yaml.safe_load((ROOT / "docker" / "compose.test.yml").read_text())
     assert compose["services"]["postgres"]["image"] == "postgres:17-alpine"
-    assert "5433:5432" in service["ports"]
-    assert "pg_isready" in service["options"]
 
 
 def _environment_names() -> set[str]:

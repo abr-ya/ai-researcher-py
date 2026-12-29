@@ -28,26 +28,13 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 15
 
-    services:
-      # The same upstream image as the local suite, served by ECR Public to avoid
-      # Docker Hub throttling on GitHub's shared runner IPs.
-      postgres:
-        image: public.ecr.aws/docker/library/postgres:17-alpine
-        env:
-          POSTGRES_USER: research
-          POSTGRES_PASSWORD: research
-          POSTGRES_DB: research_test
-        ports:
-          - "5433:5432"
-        options: >-
-          --health-cmd "pg_isready -U research -d research_test"
-          --health-interval 2s
-          --health-timeout 3s
-          --health-retries 30
-
     steps:
       - name: Check out
         uses: actions/checkout@v7.0.1
+
+      # A job service is pulled before steps, where we cannot handle registry throttling.
+      - name: Start disposable PostgreSQL
+        run: bash ops/ci-postgres.sh
 
       - name: Install uv and Python
         uses: astral-sh/setup-uv@v10.4.2
@@ -67,9 +54,13 @@ jobs:
       - name: Test
         run: uv run pytest
         env:
-          # The disposable service above; the suite refuses to start without it and never
+          # The disposable container above; the suite refuses to start without it and never
           # falls back to DATABASE_URL.
           TEST_DATABASE_URL: postgresql+psycopg://research:research@127.0.0.1:5433/research_test
+
+      - name: Remove disposable PostgreSQL
+        if: always()
+        run: docker rm -f ci-postgres >/dev/null 2>&1 || true
 
   demo-client:
     name: Demo client
