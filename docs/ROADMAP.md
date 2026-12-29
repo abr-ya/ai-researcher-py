@@ -76,9 +76,12 @@ product. The deterministic Math Tutor engine is implemented and archived in
 Its [vision](capabilities/math-tutor/product-vision.md), [scope](capabilities/math-tutor/mvp-0.1.md),
 [draft API](capabilities/math-tutor/api-contract.md), [backlog](capabilities/math-tutor/backlog.md),
 and [development todo](capabilities/math-tutor/mvp-0.1-todo.md)
-record the product gates. The next product order is tester-bound demo gateway (`feature-032`),
-local/dev React exercise pilot (`feature-031`), model
-question intents (`feature-030`) and hosted release/acceptance (`feature-033`).
+record the product gates. The tester-bound demo gateway (`feature-032`), local/dev React
+exercise pilot (`feature-031`) and model question intents with live/degraded smoke
+(`feature-030`, `feature-037`) are archived. `feature-033` is archived with closed
+HTTPS acceptance evidence and integration guidance (MT01–19 PASS); MT20 remains
+`NOT_RUN` and is explicitly transferred to `ops-022` as a release gate. Controlled
+hosted release/closure (`feature-038`) remains Proposed.
 The first API slice has a 4–5 focused-hour target; it does not include browser
 or hosted delivery. English Tutor remains planned after Math Tutor; this priority
 does not change CAP-001 v0.1 acceptance.
