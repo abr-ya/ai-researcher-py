@@ -2,7 +2,10 @@
 
 from __future__ import annotations
 
+import logging
+import threading
 from collections.abc import Iterator
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from uuid import UUID, uuid4
@@ -13,14 +16,26 @@ from fastapi.testclient import TestClient
 from sqlalchemy.orm import Session, sessionmaker
 
 from app.api.demo.session import get_demo_tester_service
+from app.api.math_tutor_common import answer_question
 from app.core.config import Settings, get_settings
 from app.core.database import get_session
+from app.core.llm import LLMRequest, LLMResult, LLMUsage
 from app.main import create_app
 from app.models.demo_tester import DemoTester
 from app.services.demo_testers import create_session_token
 from app.services.math_tutor_engine import ExerciseView, GeneratedExercise, parse_equation
-from app.services.math_tutor_questions import MathTutorQuestions
-from app.services.math_tutor_sessions import MathTutorSessions
+from app.services.math_tutor_questions import (
+    QUESTIONS_PER_MINUTE_PER_TESTER,
+    MathTutorQuestions,
+)
+from app.services.math_tutor_sessions import (
+    IDLE_SECONDS,
+    MAX_MESSAGES,
+    DemoSessionLimit,
+    MathTutorSessions,
+    SessionCapacity,
+    SessionConflict,
+)
 
 PATH = "/api/demo/v1/math-tutor/sessions"
 SESSION_PATH = "/api/demo/v1/session"
@@ -69,6 +84,7 @@ def _settings(
     enabled: bool = True,
     origin: str = ORIGIN,
     app_env: str = "production",
+    llm_enabled: bool = False,
 ) -> Settings:
     return Settings(
         _env_file=None,
@@ -77,8 +93,69 @@ def _settings(
         demo_session_secret=SECRET,
         math_tutor_enabled=enabled,
         math_tutor_demo_allowed_origin=origin,
-        llm_enabled=False,
+        llm_enabled=llm_enabled,
+        **(
+            {
+                "llm_api_key": "fake-llm-key",
+                "llm_model": "fake-model",
+                "llm_timeout_seconds": 30.0,
+                "llm_max_output_tokens": 2000,
+                "llm_temperature": 0.2,
+            }
+            if llm_enabled
+            else {}
+        ),
     )
+
+
+class _FakeProvider:
+    def __init__(self, content: str = '{"intent":"equality"}') -> None:
+        self.content = content
+        self.requests: list[LLMRequest] = []
+
+    def generate(self, request: LLMRequest) -> LLMResult:
+        self.requests.append(request)
+        return LLMResult(
+            content=self.content,
+            provider="fake",
+            duration_ms=1,
+            usage=LLMUsage(input_tokens=1, output_tokens=1),
+        )
+
+    def close(self) -> None:
+        pass
+
+
+class _FakeFactory:
+    def __init__(self, content: str = '{"intent":"equality"}') -> None:
+        self.provider = _FakeProvider(content)
+
+    def __call__(self, settings: Settings) -> _FakeProvider:
+        return self.provider
+
+
+class _BlockingFactory:
+    def __init__(self) -> None:
+        self.entered = threading.Event()
+        self.release = threading.Event()
+        self.calls = 0
+
+    def __call__(self, settings: Settings) -> _BlockingFactory:
+        return self
+
+    def generate(self, request: LLMRequest) -> LLMResult:
+        self.calls += 1
+        self.entered.set()
+        self.release.wait(timeout=3)
+        return LLMResult(
+            content='{"intent":"equality"}',
+            provider="fake",
+            duration_ms=1,
+            usage=LLMUsage(input_tokens=1, output_tokens=1),
+        )
+
+    def close(self) -> None:
+        pass
 
 
 @dataclass
@@ -823,3 +900,309 @@ def test_strict_bodies_errors_quota_and_capacity(
     }
     assert full.headers["cache-control"] == "no-store"
     assert len(store._records) == 3
+
+
+def test_demo_limits_expiry_slot_recovery_and_direct_path_unchanged(qa: QaHarness) -> None:
+    session_ids = []
+    for _ in range(3):
+        session_id, _, _ = _create_demo_session(qa)
+        session_ids.append(session_id)
+    limited = qa.client.post(PATH, json={}, headers=qa.headers("alice"))
+    assert limited.status_code == 429, limited.text
+    assert limited.json() == {
+        "error": {"code": "http_error", "message": "Demo session limit reached"}
+    }
+    assert limited.headers["cache-control"] == "no-store"
+
+    direct_ids = []
+    for _ in range(4):
+        direct = qa.client.post(
+            "/api/v1/math-tutor/sessions",
+            json={},
+            headers={"X-API-Key": KEY},
+        )
+        assert direct.status_code == 201, direct.text
+        direct_ids.append(direct.json()["session"]["id"])
+    assert len(set(direct_ids)) == 4
+    assert len(qa.app.state.math_tutor_sessions._records) == 7
+
+    # The direct path does not alter the demo-tester cap; expiry frees the slots.
+    assert len(session_ids) == 3
+    qa.clock.advance(IDLE_SECONDS)
+    recovered_id, recovered_token, _ = _create_demo_session(qa)
+    assert recovered_id not in session_ids
+    store = qa.app.state.math_tutor_sessions
+    assert len(store._records) == 1
+    old_read = qa.client.get(
+        f"{PATH}/{session_ids[0]}",
+        headers=qa.headers("alice", token="stale-token"),
+    )
+    assert old_read.status_code == 404, old_read.text
+
+    headers = qa.headers("alice", token=recovered_token)
+    for revision in range(MAX_MESSAGES):
+        response = qa.client.post(
+            f"{PATH}/{recovered_id}/messages",
+            json={"type": "hint", "expected_revision": revision},
+            headers=headers,
+        )
+        assert response.status_code == 200, (revision, response.text)
+    exhausted = qa.client.post(
+        f"{PATH}/{recovered_id}/messages",
+        json={"type": "hint", "expected_revision": MAX_MESSAGES},
+        headers=headers,
+    )
+    assert exhausted.status_code == 429, exhausted.text
+    assert exhausted.json() == {
+        "error": {"code": "http_error", "message": "Session message limit reached"}
+    }
+    assert exhausted.headers["cache-control"] == "no-store"
+
+
+def test_concurrent_demo_and_global_creation_are_atomic(monkeypatch) -> None:
+    owner = uuid4()
+    store = MathTutorSessions(clock=lambda: 1000.0)
+    barrier = threading.Barrier(12)
+
+    def create_demo(_: int) -> str:
+        barrier.wait(timeout=2)
+        try:
+            store.create(audience="demo", owner=owner)
+            return "ok"
+        except DemoSessionLimit:
+            return "limit"
+
+    with ThreadPoolExecutor(max_workers=12) as pool:
+        outcomes = list(pool.map(create_demo, range(12)))
+    assert outcomes.count("ok") == 3
+    assert outcomes.count("limit") == 9
+    assert len(store._records) == 3
+
+    monkeypatch.setattr("app.services.math_tutor_sessions.MAX_SESSIONS", 5)
+    global_store = MathTutorSessions(clock=lambda: 1000.0)
+    global_barrier = threading.Barrier(12)
+
+    def create_global(_: int) -> str:
+        global_barrier.wait(timeout=2)
+        try:
+            global_store.create()
+            return "ok"
+        except SessionCapacity:
+            return "capacity"
+
+    with ThreadPoolExecutor(max_workers=12) as pool:
+        global_outcomes = list(pool.map(create_global, range(12)))
+    assert global_outcomes.count("ok") == 5
+    assert global_outcomes.count("capacity") == 7
+    assert len(global_store._records) == 5
+
+
+def test_question_rate_limits_do_not_consume_turn_or_call_provider(
+    qa: QaHarness, monkeypatch
+) -> None:
+    question = "Почему нужно делить обе части равенства?"
+    llm_settings = _settings(llm_enabled=True)
+    factory = _FakeFactory()
+    qa.app.dependency_overrides[get_settings] = lambda: llm_settings
+    qa.app.state.math_tutor_questions = MathTutorQuestions(factory, clock=qa.clock)
+    session_id, token, _ = _create_demo_session(qa)
+    headers = qa.headers("alice", token=token)
+    for revision in range(QUESTIONS_PER_MINUTE_PER_TESTER):
+        response = qa.client.post(
+            f"{PATH}/{session_id}/messages",
+            json={"type": "question", "text": question, "expected_revision": revision},
+            headers=headers,
+        )
+        assert response.status_code == 200, (revision, response.text)
+        assert response.json()["session"]["revision"] == revision + 1
+    assert len(factory.provider.requests) == QUESTIONS_PER_MINUTE_PER_TESTER
+    blocked = qa.client.post(
+        f"{PATH}/{session_id}/messages",
+        json={
+            "type": "question",
+            "text": question,
+            "expected_revision": QUESTIONS_PER_MINUTE_PER_TESTER,
+        },
+        headers=headers,
+    )
+    assert blocked.status_code == 429, blocked.text
+    assert blocked.json() == {
+        "error": {"code": "http_error", "message": "Question rate limit reached"}
+    }
+    assert blocked.headers["cache-control"] == "no-store"
+    assert len(factory.provider.requests) == QUESTIONS_PER_MINUTE_PER_TESTER
+    read = qa.client.get(f"{PATH}/{session_id}", headers=headers)
+    assert read.status_code == 200, read.text
+    assert read.json()["session"]["revision"] == QUESTIONS_PER_MINUTE_PER_TESTER
+    assert read.json()["session"]["remaining_messages"] == 30
+    hint = qa.client.post(
+        f"{PATH}/{session_id}/messages",
+        json={
+            "type": "hint",
+            "expected_revision": QUESTIONS_PER_MINUTE_PER_TESTER,
+        },
+        headers=headers,
+    )
+    assert hint.status_code == 200, hint.text
+    assert hint.json()["session"]["last_feedback"]["code"] == "hint"
+    qa.clock.advance(60.0)
+    after_window = qa.client.post(
+        f"{PATH}/{session_id}/messages",
+        json={
+            "type": "question",
+            "text": question,
+            "expected_revision": QUESTIONS_PER_MINUTE_PER_TESTER + 1,
+        },
+        headers=headers,
+    )
+    assert after_window.status_code == 200, after_window.text
+    assert len(factory.provider.requests) == QUESTIONS_PER_MINUTE_PER_TESTER + 1
+
+    monkeypatch.setattr(
+        "app.services.math_tutor_questions.GLOBAL_QUESTIONS_PER_MINUTE", 1
+    )
+    global_factory = _FakeFactory()
+    qa.app.state.math_tutor_questions = MathTutorQuestions(
+        global_factory, clock=qa.clock
+    )
+    second_id, second_token, _ = _create_demo_session(qa, "bob")
+    first_question = qa.client.post(
+        f"{PATH}/{session_id}/messages",
+        json={
+            "type": "question",
+            "text": question,
+            "expected_revision": QUESTIONS_PER_MINUTE_PER_TESTER + 2,
+        },
+        headers=headers,
+    )
+    assert first_question.status_code == 200, first_question.text
+    second_headers = qa.headers("bob", token=second_token)
+    second_blocked = qa.client.post(
+        f"{PATH}/{second_id}/messages",
+        json={"type": "question", "text": question, "expected_revision": 0},
+        headers=second_headers,
+    )
+    assert second_blocked.status_code == 429, second_blocked.text
+    assert second_blocked.json() == {
+        "error": {"code": "http_error", "message": "Question rate limit reached"}
+    }
+    assert second_blocked.headers["cache-control"] == "no-store"
+    assert len(global_factory.provider.requests) == 1
+
+
+def test_disabled_llm_question_fallback_never_calls_provider(qa: QaHarness) -> None:
+    factory = _FakeFactory()
+    qa.app.state.math_tutor_questions = MathTutorQuestions(factory, clock=qa.clock)
+    session_id, token, _ = _create_demo_session(qa)
+    response = qa.client.post(
+        f"{PATH}/{session_id}/messages",
+        json={
+            "type": "question",
+            "text": "Почему?",
+            "expected_revision": 0,
+        },
+        headers=qa.headers("alice", token=token),
+    )
+    assert response.status_code == 200, response.text
+    assert response.headers["cache-control"] == "no-store"
+    feedback = response.json()["session"]["last_feedback"]
+    assert (feedback["code"], feedback["degraded"]) == ("fallback", True)
+    assert factory.provider.requests == []
+    assert response.json()["session"]["revision"] == 1
+
+
+def test_in_flight_demo_question_race_allows_one_transition() -> None:
+    factory = _BlockingFactory()
+    settings = _settings(llm_enabled=True)
+    store = MathTutorSessions(clock=lambda: 1000.0)
+    questions = MathTutorQuestions(factory, clock=lambda: 1000.0)
+    owner = uuid4()
+    created = store.create(audience="demo", owner=owner)
+    with ThreadPoolExecutor(max_workers=1) as pool:
+        future = pool.submit(
+            answer_question,
+            store,
+            questions,
+            created.session.id,
+            created.token,
+            audience="demo",
+            owner=owner,
+            principal_id=str(owner),
+            expected_revision=0,
+            text="Почему нужно делить обе части?",
+            settings=settings,
+        )
+        assert factory.entered.wait(timeout=2)
+        with pytest.raises(SessionConflict):
+            store.message(
+                created.session.id,
+                created.token,
+                audience="demo",
+                owner=owner,
+                kind="hint",
+                expected_revision=0,
+            )
+        with pytest.raises(SessionConflict):
+            store.begin_question(
+                created.session.id,
+                created.token,
+                audience="demo",
+                owner=owner,
+                expected_revision=0,
+            )
+        assert store.read(
+            created.session.id,
+            created.token,
+            audience="demo",
+            owner=owner,
+        ).revision == 0
+        factory.release.set()
+        snapshot = future.result(timeout=3)
+    assert snapshot.revision == 1
+    assert snapshot.last_feedback.code == "explanation"
+    assert factory.calls == 1
+
+
+def test_privacy_no_store_and_redacted_logs(qa: QaHarness, caplog) -> None:
+    llm_settings = _settings(llm_enabled=True)
+    factory = _FakeFactory("provider-secret-output")
+    qa.app.dependency_overrides[get_settings] = lambda: llm_settings
+    qa.app.state.math_tutor_questions = MathTutorQuestions(factory, clock=qa.clock)
+    marker = "private-question-marker-98765"
+    with caplog.at_level(logging.INFO):
+        created = qa.client.post(PATH, json={}, headers=qa.headers("alice"))
+        assert created.status_code == 201, created.text
+        body = created.json()
+        session_id = body["session"]["id"]
+        token = body["session_token"]
+        read = qa.client.get(
+            f"{PATH}/{session_id}",
+            headers=qa.headers("alice", token=token),
+        )
+        assert read.status_code == 200, read.text
+        assert read.headers["cache-control"] == "no-store"
+        response = qa.client.post(
+            f"{PATH}/{session_id}/messages",
+            json={
+                "type": "question",
+                "text": marker,
+                "expected_revision": 0,
+            },
+            headers=qa.headers("alice", token=token),
+        )
+        assert response.status_code == 200, response.text
+        assert response.headers["cache-control"] == "no-store"
+        feedback = response.json()["session"]["last_feedback"]
+        assert (feedback["code"], feedback["degraded"]) == ("fallback", True)
+        for text in (read.text, response.text):
+            for forbidden in (marker, token, KEY, SECRET, "provider-secret-output", '"root"'):
+                assert forbidden not in text
+        app_messages = [
+            record.getMessage()
+            for record in caplog.records
+            if record.name.startswith("app.")
+        ]
+        joined = "\n".join(app_messages)
+        for forbidden in (marker, token, KEY, SECRET, "provider-secret-output"):
+            assert forbidden not in joined
+        assert len(factory.provider.requests) == 1

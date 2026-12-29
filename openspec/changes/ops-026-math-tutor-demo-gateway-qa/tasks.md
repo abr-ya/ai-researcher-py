@@ -13,9 +13,9 @@
 
 ## 3. Limits, privacy and concurrency
 
-- [ ] 3.1 Verify the per-tester three-session cap, 40-message limit, question-rate limit, global capacity and expiry slot recovery with a deterministic clock; confirm direct sessions retain their existing admission path and limits.
-- [ ] 3.2 Verify bounded concurrent same-tester creation never exceeds three sessions, concurrent global admissions respect capacity, and same-revision/in-flight question races allow at most one mutation/revision transition without double updates; confirm question fallback with LLM disabled makes no provider call.
-- [ ] 3.3 Verify `Cache-Control: no-store` on every success, suspended notice and error, and that responses/logs do not expose the upstream key, Math session token after creation, token hash, private root, raw question/provider text, secrets or another tester's data.
+- [x] 3.1 Verify the per-tester three-session cap, 40-message limit, question-rate limit, global capacity and expiry slot recovery with a deterministic clock; confirm direct sessions retain their existing admission path and limits.
+- [x] 3.2 Verify bounded concurrent same-tester creation never exceeds three sessions, concurrent global admissions respect capacity, and same-revision/in-flight question races allow at most one mutation/revision transition without double updates; confirm question fallback with LLM disabled makes no provider call.
+- [x] 3.3 Verify `Cache-Control: no-store` on every success, suspended notice and error, and that responses/logs do not expose the upstream key, Math session token after creation, token hash, private root, raw question/provider text, secrets or another tester's data.
 
 ## 4. Verification and close-out
 
@@ -38,3 +38,10 @@
 - Added exact Origin matrix: missing/blank/foreign/trailing-slash/case-variant rejected `400` without mutation on create/message, GET works without Origin, explicit local-development loopback origin works only when configured. Added strict-body/malformed/oversized/unknown-field/invalid-revision cases and published `400/401/404/409/422/429/503` mappings, including quota `429` and capacity `503`; responses retain `Cache-Control: no-store`.
 - Added the user-account terminology/data-preservation note to `docs/capabilities/math-tutor/mvp-0.1.md` and `docs/ci-cd/deployment.md`: demo tester accounts are the platform's first user accounts and their IDs/records are retained for a future durable user model; only disposable local QA databases are discarded.
 - Focused QA module: `7 passed`; combined focused suite with existing demo/session/question checks: `29 passed`; Ruff passed. Local disposable PostgreSQL only; no provider, Neon or VPS access.
+
+2026-12-29, stage 3 (tasks 3.1–3.3):
+
+- Added deterministic-clock limit cases: per-tester three-session cap, direct sessions retaining their separate admission path, expiry slot recovery, 40-message limit with `429 Session message limit reached`, per-tester question rate `429 Question rate limit reached` without turn/provider call, global question-rate refusal, and bounded global capacity.
+- Added concurrency cases with 12-thread barriers: concurrent demo creation admits exactly 3 sessions for one tester, concurrent global admissions respect a patched capacity of 5, and an in-flight demo question reservation rejects concurrent hint/question attempts with `SessionConflict` and commits one revision/provider call. Disabled-LLM question fallback confirms zero provider calls.
+- Added privacy checks: success/read/question fallback and error/suspended notices carry `Cache-Control: no-store`; responses after creation omit token, API key, secret, private question marker, provider text and root key; application logs omit marker, token, key, secret and provider output.
+- Focused QA module: `13 passed`; combined focused suite: `35 passed`; Ruff passed. Only scripted fake providers were used; no real provider, Neon or VPS access.
