@@ -1,0 +1,30 @@
+# Tasks
+
+## 1. Baseline, acceptance ledger and owner gates
+
+- [ ] 1.1 Record the base SHA/branch, active OpenSpec slot and an inventory of reusable evidence from archived `feature-028`-`feature-032`, `feature-037`, `ops-023` and `ops-026`. Create the MT01-20 ledger template with columns for ID, check, expected result, base/release SHA, environment, command or manual step, actual result, status PASS/FAIL/NOT_RUN and redacted evidence. Verify all 20 IDs are present and the template forbids secrets, tokens, cookies, roots, raw learner text, prompts, completions and PII.
+- [ ] 1.2 Obtain explicit owner authorization for the planned VPS configuration action and the bounded provider spend ceiling, including the public HTTPS base URL and whether the Math flag may remain enabled after acceptance. Record the authorization decision separately from secrets; verify no VPS mutation or paid provider call starts before this approval.
+
+## 2. Automated regression and contract acceptance
+
+- [ ] 2.1 Run `uv run ruff check .`, the full pytest suite against disposable PostgreSQL (locally when Docker is available, otherwise the required green CI run), OpenAPI checks and `/health`/`/health/ready` checks. Verify Research and Movie contracts remain unchanged and record exact commands, versions, counts and SHA; update the affected ledger rows (including MT15).
+- [ ] 2.2 Run the deterministic Math engine, direct API and demo gateway checks covering MT01-08, MT12-13, MT17 and the local part of MT19: generated seeds, step equivalence/completion, parser safety, hints, sessions, revision conflicts, restart recovery, quotas, `429`/`503`, concurrency and bounded expiry. Record PASS/FAIL/NOT_RUN and evidence; confirm OpenAPI/contracts are unchanged.
+- [ ] 2.3 Verify privacy and security evidence for MT14 and MT19 in offline/local checks: responses, logs, metrics and browser assets contain no root, secret, prompt, raw question, PII, cookie or post-creation token; usage/cost follows actual-or-null rules; two testers and wrong audience/token/origin are isolated. Record redacted results.
+
+## 3. Authorized closed HTTPS demo and live model acceptance
+
+- [ ] 3.1 Record a read-only VPS baseline before changing configuration: running API digest/revision, `.deploy/release-state.json` current/previous state, served `/demo/manifest.json` SHA, `/health/ready`, demo login response, active tester statuses and configured-presence checks for Math/LLM/demo settings without printing `.env`, keys or cookies. Verify the serving topology is one worker and one replica and record any mismatch as a blocker.
+- [ ] 3.2 After authorization, use the documented locked configuration-only procedure with a mode-600 `.env` backup and recorded running image to set `MATH_TUTOR_ENABLED=true` and the exact public HTTPS `MATH_TUTOR_DEMO_ALLOWED_ORIGIN` (no path/trailing slash), confirm `LLM_ENABLED=true` with valid provider settings and credentials present, and recreate only `api`. Verify readiness, release smoke, settings read-back without secrets and at least two active temporary testers for the accepted flows.
+- [ ] 3.3 Perform closed HTTPS acceptance with the active tester(s): sign-in, create exercise, wrong/equivalent step, two hints, real question (using the single budgeted call from task 3.4 when applicable), solved/new-exercise recovery, exact-Origin rejection, ownership/audience isolation, suspended/revoked/expired refusal as applicable, no browser API key or persisted Math token, and a controlled quota/rate refusal. Verify Redacted logs/assets contain no private text or secrets; update MT12, MT14, MT16 and MT19 evidence.
+- [ ] 3.4 Run one real model-selected `analyze_equation` question smoke within the approved spend ceiling and one degraded case (timeout, malformed output or disabled/unavailable provider). Verify the live case returns a reviewed intent/non-degraded explanation with an observed tool call and at most two requests, while the degraded case returns safe `fallback`/`degraded=true` and deterministic steps/hints remain usable. Record request/tool counts, duration, actual usage and cost (`null` when unknown) only; no question text, prompt, completion, root, token or identifier.
+- [ ] 3.5 Restore the Math Tutor flag to disabled through the locked configuration-only procedure unless the owner explicitly approved a continued pilot. Verify the protected demo route returns the fixed `404` when disabled (or record the separate approved local/config proof if the pilot remains on), and verify `/health/ready`, Research and Movie remain healthy. Record UTC time, final digest/SHA and redacted result.
+
+## 4. Acceptance closure, integration guidance and handoff
+
+- [ ] 4.1 Update the Math Tutor documentation with concise API integration guidance and v0.1 limitations: access/Origin/auth, direct and demo routes, one-worker/one-replica in-memory store, expiry/restart recovery, degraded question behavior, message/creation/rate limits, provider budget and rollback caveats. Verify links and consistency with the existing specs and MVP/API documents.
+- [ ] 4.2 Finalize every MT01-20 ledger row with current SHA/environment/evidence and status PASS/FAIL/NOT_RUN. Verify no mandatory FAIL remains and no mandatory NOT_RUN is hidden; mark MT20 PASS only when `ops-022` selective-release live evidence exists, otherwise keep it NOT_RUN and block `MATH-009` completion. Record any defect and its separate fix/decision without weakening the check.
+- [ ] 4.3 When every task and required evidence passes, update Math Tutor progress/backlog references, run `openspec validate feature-033-math-tutor-acceptance --strict`, verify `openspec status --change feature-033-math-tutor-acceptance` reports no remaining artifacts/tasks, and prepare this change for archive with owner approval. Leave `feature-038-math-tutor-demo-release` Proposed and keep `ops-022`/`ops-025` visible as release prerequisites.
+
+## Verification
+
+No acceptance checks have been executed under this planning change yet. Existing local/live evidence is recorded in the archived predecessor changes; add dated, redacted evidence here as tasks are completed.

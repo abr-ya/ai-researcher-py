@@ -78,7 +78,7 @@ Its [vision](capabilities/math-tutor/product-vision.md), [scope](capabilities/ma
 and [development todo](capabilities/math-tutor/mvp-0.1-todo.md)
 record the product gates. The next product order is tester-bound demo gateway (`feature-032`),
 local/dev React exercise pilot (`feature-031`), model
-question intents (`feature-030`) and hosted release/acceptance (`feature-033`).
+question intents (`feature-030`), hosted acceptance (`feature-033`) and controlled hosted release/closure (`feature-038`).
 The first API slice has a 4–5 focused-hour target; it does not include browser
 or hosted delivery. English Tutor remains planned after Math Tutor; this priority
 does not change CAP-001 v0.1 acceptance.
