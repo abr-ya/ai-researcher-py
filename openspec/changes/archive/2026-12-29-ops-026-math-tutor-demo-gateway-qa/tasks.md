@@ -19,8 +19,8 @@
 
 ## 4. Verification and close-out
 
-- [ ] 4.1 Run the focused QA module and existing demo/session/question checks against disposable local PostgreSQL, Ruff and strict OpenSpec validation; record commands, counts, dated redacted evidence and any defects. Fix defects separately without weakening assertions, then rerun the matrix; no provider, Neon or VPS access.
-- [ ] 4.2 Update Math Tutor progress/backlog references, confirm `feature-033` remains the next hosted-release change after `ops-022`/`ops-025` follow-ups, and archive `ops-026` with all tasks and evidence complete.
+- [x] 4.1 Run the focused QA module and existing demo/session/question checks against disposable local PostgreSQL, Ruff and strict OpenSpec validation; record commands, counts, dated redacted evidence and any defects. Fix defects separately without weakening assertions, then rerun the matrix; no provider, Neon or VPS access.
+- [x] 4.2 Update Math Tutor progress/backlog references, confirm `feature-033` remains the next hosted-release change after `ops-022`/`ops-025` follow-ups, and archive `ops-026` with all tasks and evidence complete.
 
 ## Verification
 
@@ -45,3 +45,9 @@
 - Added concurrency cases with 12-thread barriers: concurrent demo creation admits exactly 3 sessions for one tester, concurrent global admissions respect a patched capacity of 5, and an in-flight demo question reservation rejects concurrent hint/question attempts with `SessionConflict` and commits one revision/provider call. Disabled-LLM question fallback confirms zero provider calls.
 - Added privacy checks: success/read/question fallback and error/suspended notices carry `Cache-Control: no-store`; responses after creation omit token, API key, secret, private question marker, provider text and root key; application logs omit marker, token, key, secret and provider output.
 - Focused QA module: `13 passed`; combined focused suite: `35 passed`; Ruff passed. Only scripted fake providers were used; no real provider, Neon or VPS access.
+
+2026-12-29, stage 4 (tasks 4.1–4.2, completion gate and close-out):
+
+- Final broader focused command against disposable local PostgreSQL: `TEST_DATABASE_URL='postgresql+psycopg://research:research@127.0.0.1:5433/research_test' uv run --offline pytest tests/test_math_tutor_demo_gateway_qa.py tests/test_math_tutor_demo_api.py tests/test_math_tutor_sessions.py tests/test_math_tutor_question_api.py tests/test_math_tutor_questions.py tests/test_math_tutor_tools.py tests/test_math_tutor_engine.py tests/test_demo_session.py tests/test_demo_testers.py -q` — `183 passed, 457 subtests passed` in `8.36s`.
+- Full repository `uv run --offline ruff check .` — passed; `openspec validate ops-026-math-tutor-demo-gateway-qa --strict` — valid; planning artifacts done/skipped. No defects were found, so no separate fixes were needed; no provider, Neon or VPS access occurred.
+- Updated Math Tutor progress/backlog/runbook references to mark expanded gateway QA complete; `feature-033` remains the next hosted-release change after `ops-022` and `ops-025` follow-ups. Archived this change under `openspec/changes/archive/2026-12-29-ops-026-math-tutor-demo-gateway-qa/` and marked the backlog row Done. No secrets, tokens, keys, cookies, question text or provider payloads are recorded in this evidence.

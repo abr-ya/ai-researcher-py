@@ -239,8 +239,7 @@ pass these settings through; an empty Origin setting leaves demo mutations close
 pilot, configure the exact `https://31.187.73.201.sslip.io` origin in the mode-600 host
 `.env` using the locked configuration-only recreate procedure in §8. Do not add a path
 or trailing slash. The browser sends the signed tester cookie and Math session token;
-Nginx supplies the upstream API key. The local adapter is checked by focused offline tests; expanded bypass/concurrency
-QA is queued as `ops-026` before the hosted product release.
+Nginx supplies the upstream API key. The local adapter is checked by focused offline tests and expanded bypass/concurrency QA completed in archived `ops-026-math-tutor-demo-gateway-qa` before the hosted product release.
 
 ### Demo session secret
 
