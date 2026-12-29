@@ -7,9 +7,9 @@
 
 ## 2. Access, isolation and lifecycle matrix
 
-- [ ] 2.1 Verify two-tester read/write isolation across create/read/message; missing and wrong `X-Math-Session-Token`; direct/demo audience mismatch; missing/wrong API key and tester cookie. Assert the same safe 404 for unauthorized session access and no session or revision mutation.
-- [ ] 2.2 Verify active, suspended, revoked, expired and reactivated tester behavior across create/read/message using the real migrated tester row/cookie path where identity matters; suspension returns the fixed `200` notice with unchanged revision/budget, reactivation restores permitted access, and disabled `MATH_TUTOR_ENABLED` returns the fixed 404.
-- [ ] 2.3 Verify the exact Origin matrix on create/message (missing, blank, foreign, configured hosted/local development values) and that GET does not require Origin; verify strict bodies, unknown/extra fields, oversized or malformed step/question payloads, invalid type/revision combinations and the published 400/401/404/409/422/429/503 mappings.
+- [x] 2.1 Verify two-tester read/write isolation across create/read/message; missing and wrong `X-Math-Session-Token`; direct/demo audience mismatch; missing/wrong API key and tester cookie. Assert the same safe 404 for unauthorized session access and no session or revision mutation.
+- [x] 2.2 Verify active, suspended, revoked, expired and reactivated tester behavior across create/read/message using the real migrated tester row/cookie path where identity matters; suspension returns the fixed `200` notice with unchanged revision/budget, reactivation restores permitted access, and disabled `MATH_TUTOR_ENABLED` returns the fixed 404.
+- [x] 2.3 Verify the exact Origin matrix on create/message (missing, blank, foreign, configured hosted/local development values) and that GET does not require Origin; verify strict bodies, unknown/extra fields, oversized or malformed step/question payloads, invalid type/revision combinations and the published 400/401/404/409/422/429/503 mappings.
 
 ## 3. Limits, privacy and concurrency
 
@@ -30,3 +30,11 @@
 - Disposable local PostgreSQL was started from `docker/compose.test.yml` on `127.0.0.1:5433`; baseline command `TEST_DATABASE_URL='postgresql+psycopg://research:research@127.0.0.1:5433/research_test' uv run --offline pytest tests/test_math_tutor_demo_api.py tests/test_math_tutor_sessions.py tests/test_math_tutor_question_api.py -q` — `22 passed`; focused Ruff passed. No provider, Neon or VPS access.
 - Added `tests/test_math_tutor_demo_gateway_qa.py` with deterministic fake clock/testers, signed-cookie and exact-Origin helpers, isolated `MathTutorSessions` store and migrated PostgreSQL tester-row factory. Tests confirm the existing create/read/step/hint/question fallback path, no-store headers and two distinct tester identities remain unchanged; `llm_enabled=False` and `_env_file=None` keep the question fallback offline.
 - Combined focused command with the new module: `24 passed`; focused Ruff for the new module passed. No persistent session data or secrets are asserted in evidence.
+
+2026-12-29, stage 2 (tasks 2.1–2.3):
+
+- Added route-level isolation/authentication cases for two early platform user accounts (`alice`, `bob`): foreign-owner read/message, wrong/missing Math session token, direct/demo audience mismatch, missing/wrong API key across all three operations, missing/invalid cookie, same fixed 404 envelope and no revision/session change.
+- Added real-migrated-PostgreSQL account lifecycle cases: active create/read/message, suspension across all operations returns the fixed `200` notice without changing revision/message budget, reactivation restores access, revocation and expiry return `401 Invalid or missing demo session`, and disabled `MATH_TUTOR_ENABLED` returns fixed `404` for all three operations.
+- Added exact Origin matrix: missing/blank/foreign/trailing-slash/case-variant rejected `400` without mutation on create/message, GET works without Origin, explicit local-development loopback origin works only when configured. Added strict-body/malformed/oversized/unknown-field/invalid-revision cases and published `400/401/404/409/422/429/503` mappings, including quota `429` and capacity `503`; responses retain `Cache-Control: no-store`.
+- Added the user-account terminology/data-preservation note to `docs/capabilities/math-tutor/mvp-0.1.md` and `docs/ci-cd/deployment.md`: demo tester accounts are the platform's first user accounts and their IDs/records are retained for a future durable user model; only disposable local QA databases are discarded.
+- Focused QA module: `7 passed`; combined focused suite with existing demo/session/question checks: `29 passed`; Ruff passed. Local disposable PostgreSQL only; no provider, Neon or VPS access.

@@ -1052,7 +1052,12 @@ this stage, so the timer and the dry run are the guard.
 ### Demo testers
 
 The demo tester accounts live in the `demo_testers` table, added by the Alembic migration of
-the release that includes `feature-035`. Provision testers only after that release has applied
+the release that includes `feature-035`. They are the platform's first user accounts, not
+disposable test identities: `demo_tester` is only the current simple credential and React
+demo access implementation. Preserve their stable IDs, account rows and attributed
+interaction history across test periods and future migrations so they can be linked to a
+durable user model later. Do not delete or wipe production accounts/history as test cleanup;
+only local disposable QA databases are discarded. Provision testers only after that release has applied
 its migration. All commands run on the VPS from `/opt/ai-researcher` as `deploy`; the wrapper
 runs the CLI in a one-off container from the recorded release digest and refuses to run while
 a release is in progress or when the recorded release is not a digest. No secret is passed in
