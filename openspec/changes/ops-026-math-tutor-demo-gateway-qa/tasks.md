@@ -2,8 +2,8 @@
 
 ## 1. Baseline and focused harness
 
-- [ ] 1.1 Record the base SHA, active OpenSpec slot, existing demo gateway tests and `math-tutor-demo-access` requirements; confirm the focused suite and disposable local PostgreSQL baseline work without provider, Neon or VPS access.
-- [ ] 1.2 Add focused QA fixtures for two deterministic testers, signed cookies, exact configured Origin, isolated session store/clock and migrated-database tester rows; verify the existing happy-path create/read/step/hint/question fallback remains unchanged.
+- [x] 1.1 Record the base SHA, active OpenSpec slot, existing demo gateway tests and `math-tutor-demo-access` requirements; confirm the focused suite and disposable local PostgreSQL baseline work without provider, Neon or VPS access.
+- [x] 1.2 Add focused QA fixtures for two deterministic testers, signed cookies, exact configured Origin, isolated session store/clock and migrated-database tester rows; verify the existing happy-path create/read/step/hint/question fallback remains unchanged.
 
 ## 2. Access, isolation and lifecycle matrix
 
@@ -21,3 +21,12 @@
 
 - [ ] 4.1 Run the focused QA module and existing demo/session/question checks against disposable local PostgreSQL, Ruff and strict OpenSpec validation; record commands, counts, dated redacted evidence and any defects. Fix defects separately without weakening assertions, then rerun the matrix; no provider, Neon or VPS access.
 - [ ] 4.2 Update Math Tutor progress/backlog references, confirm `feature-033` remains the next hosted-release change after `ops-022`/`ops-025` follow-ups, and archive `ops-026` with all tasks and evidence complete.
+
+## Verification
+
+2026-12-29, stage 1 (tasks 1.1–1.2):
+
+- Base SHA `732943f` on branch `ops-026-math-tutor-demo-gateway-qa`; active OpenSpec slot is `ops-026` only after archived `ops-027`. Read `openspec/specs/math-tutor-demo-access/spec.md` and the focused `tests/test_math_tutor_demo_api.py`, `tests/test_math_tutor_sessions.py` and `tests/test_math_tutor_question_api.py` baseline.
+- Disposable local PostgreSQL was started from `docker/compose.test.yml` on `127.0.0.1:5433`; baseline command `TEST_DATABASE_URL='postgresql+psycopg://research:research@127.0.0.1:5433/research_test' uv run --offline pytest tests/test_math_tutor_demo_api.py tests/test_math_tutor_sessions.py tests/test_math_tutor_question_api.py -q` — `22 passed`; focused Ruff passed. No provider, Neon or VPS access.
+- Added `tests/test_math_tutor_demo_gateway_qa.py` with deterministic fake clock/testers, signed-cookie and exact-Origin helpers, isolated `MathTutorSessions` store and migrated PostgreSQL tester-row factory. Tests confirm the existing create/read/step/hint/question fallback path, no-store headers and two distinct tester identities remain unchanged; `llm_enabled=False` and `_env_file=None` keep the question fallback offline.
+- Combined focused command with the new module: `24 passed`; focused Ruff for the new module passed. No persistent session data or secrets are asserted in evidence.
