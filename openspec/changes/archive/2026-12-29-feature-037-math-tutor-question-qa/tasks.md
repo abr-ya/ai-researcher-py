@@ -8,7 +8,9 @@
 
 ## 2. Close-out
 
-- [ ] 2.1 Update the related manual-testing backlog row and `feature-030`/product references only after the checks above have verified evidence; archive this change with all tasks checked.
+- [x] 2.1 Update the related manual-testing backlog row and `feature-030`/product references after the checks above have verified evidence.
+
+Archive the change after all verified tasks are checked.
 
 ## 3. Token-cap correction requested after live diagnosis
 
