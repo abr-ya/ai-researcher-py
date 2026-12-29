@@ -135,7 +135,7 @@ Row template:
 
 | ID | Status | Scope | Design reference |
 |---|---|---|---|
-| _(empty — add bug rows as they are confirmed)_ | | | |
+| `bug-001-math-tutor-live-question-fallback` | Proposed | Diagnose and fix the first live Math Tutor concept question returning a safe fallback after one model request, with no selected `analyze_equation` call or usage, despite authenticated model-list and SDK transport checks passing. Preserve the bounded, privacy-safe contract; obtain a separate budget decision before any paid reproduction. | `openspec/changes/feature-037-math-tutor-question-qa/tasks.md` §Verification; `openspec/specs/math-tutor-tools/spec.md` |
 
 Row template:
 
