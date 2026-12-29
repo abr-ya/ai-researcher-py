@@ -239,8 +239,7 @@ pass these settings through; an empty Origin setting leaves demo mutations close
 pilot, configure the exact `https://31.187.73.201.sslip.io` origin in the mode-600 host
 `.env` using the locked configuration-only recreate procedure in §8. Do not add a path
 or trailing slash. The browser sends the signed tester cookie and Math session token;
-Nginx supplies the upstream API key. The local adapter is checked by focused offline tests; expanded bypass/concurrency
-QA is queued as `ops-026` before the hosted product release.
+Nginx supplies the upstream API key. The local adapter is checked by focused offline tests and expanded bypass/concurrency QA completed in archived `ops-026-math-tutor-demo-gateway-qa` before the hosted product release.
 
 ### Demo session secret
 
@@ -1052,7 +1051,12 @@ this stage, so the timer and the dry run are the guard.
 ### Demo testers
 
 The demo tester accounts live in the `demo_testers` table, added by the Alembic migration of
-the release that includes `feature-035`. Provision testers only after that release has applied
+the release that includes `feature-035`. They are the platform's first user accounts, not
+disposable test identities: `demo_tester` is only the current simple credential and React
+demo access implementation. Preserve their stable IDs, account rows and attributed
+interaction history across test periods and future migrations so they can be linked to a
+durable user model later. Do not delete or wipe production accounts/history as test cleanup;
+only local disposable QA databases are discarded. Provision testers only after that release has applied
 its migration. All commands run on the VPS from `/opt/ai-researcher` as `deploy`; the wrapper
 runs the CLI in a one-off container from the recorded release digest and refuses to run while
 a release is in progress or when the recorded release is not a digest. No secret is passed in
