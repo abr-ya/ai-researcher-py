@@ -121,7 +121,7 @@ was removed after its product-level content was integrated here and in the produ
 | `feature-031-math-tutor-demo-client` | Done | Protected React exercise flow, step and hint feedback, labelled fixed question fallback, recovery, offline client checks and first local browser pilot (MATH-008 client part). No free-form model answers. | `openspec/changes/archive/2026-12-28-feature-031-math-tutor-demo-client/`, `docs/capabilities/math-tutor/backlog.md` §Delivery order and gates |
 | `feature-032-math-tutor-demo-gateway` | Done | Protected Math session adapters through the existing demo gateway, with tester ownership, independent token, per-tester quota and focused Origin/access checks. Local API gate passed; expanded QA is queued in `ops-026` before hosted release. No browser or model. | `openspec/changes/archive/2026-12-27-feature-032-math-tutor-demo-gateway/`, `docs/capabilities/math-tutor/backlog.md` §Delivery order and gates |
 | `feature-033-math-tutor-demo-release` | Proposed | After `feature-030`, the browser pilot and medium-priority `ops-026` gateway QA, release the Math view through the existing versioned demo channel, with closed browser acceptance, real model-selected tool smoke, Research/Movie regression, selective-release readiness and rollback evidence (MATH-009–010). | `docs/capabilities/math-tutor/mvp-0.1.md` §Acceptance matrix |
-| `feature-037-math-tutor-question-qa` | In Progress | Run and record the deferred budgeted development-key model-selected `analyze_equation` smoke and degraded case with redacted evidence, without blocking the archived `feature-030` implementation slice (manual-013). | `docs/manual-testing-backlog.md` §manual-013, `openspec/changes/feature-037-math-tutor-question-qa/` |
+| `feature-037-math-tutor-question-qa` | In Progress | Run and record the deferred budgeted development-key model-selected `analyze_equation` smoke and degraded case with redacted evidence; correct the observed output-token and final JSON-format incompatibilities in this branch and verify the live gate (manual-013). | `docs/manual-testing-backlog.md` §manual-013, `openspec/changes/feature-037-math-tutor-question-qa/` |
 
 `feature-029`, `feature-030`, `feature-032`, and `feature-031` are complete. Remaining order: `feature-037` live question QA → `feature-033`. The first local/dev browser pilot passed in `feature-031`; the deferred live question smoke and hosted release remain the `feature-037`/`feature-033` gates.
 
@@ -135,7 +135,6 @@ Row template:
 
 | ID | Status | Scope | Design reference |
 |---|---|---|---|
-| `bug-001-math-tutor-live-question-fallback` | Proposed | Diagnose and fix the first live Math Tutor concept question returning a safe fallback after one model request, with no selected `analyze_equation` call or usage, despite authenticated model-list and SDK transport checks passing. Preserve the bounded, privacy-safe contract; obtain a separate budget decision before any paid reproduction. | `openspec/changes/feature-037-math-tutor-question-qa/tasks.md` §Verification; `openspec/specs/math-tutor-tools/spec.md` |
 
 Row template:
 

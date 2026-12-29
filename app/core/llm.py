@@ -134,11 +134,14 @@ class LLMRequest:
     temperature: float | None = None
     tools: tuple[LLMToolDefinition, ...] = ()
     continuation: tuple[LLMContinuationEntry, ...] = ()
+    response_format: str | None = None
 
     def __post_init__(self) -> None:
         """Reject a request that cannot be sent safely or consistently."""
         if self.max_output_tokens <= 0:
             raise ValueError("max_output_tokens must be a positive integer")
+        if self.response_format not in (None, "json_object"):
+            raise ValueError("response_format must be json_object or None")
         _validate_tools(self.tools)
         _validate_continuation(self.continuation)
 

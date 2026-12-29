@@ -89,6 +89,8 @@ class PolzaLLMProvider:
             arguments["temperature"] = request.temperature
         if request.tools:
             arguments["tools"] = _serialize_tools(request.tools)
+        if request.response_format == "json_object":
+            arguments["response_format"] = {"type": "json_object"}
 
         started = time.perf_counter()
         try:
