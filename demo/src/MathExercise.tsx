@@ -4,7 +4,9 @@ import {
   readMathSession,
   sendMathMessage,
   type MathCreation,
+  type MathFailureReason,
   type MathLevel,
+  type MathLimitReason,
   type MathMessage,
   type MathResult,
   type MathSnapshot,
@@ -22,11 +24,26 @@ type Props = { onAccessChange: (access: AccessChange) => void };
 type Exercise = MathCreation;
 type PendingKind = "create" | "step" | "hint" | "question" | "reconcile";
 
-function failureMessage(kind: MathResult<unknown>["kind"]): string {
-  switch (kind) {
+const LIMIT_MESSAGES: Record<MathLimitReason, string> = {
+  demo_session: "У вас уже три активных упражнения. Завершите одно или дождитесь окончания его срока, затем начните новое.",
+  message_limit: "В этом упражнении закончились сообщения (40). Начните новое упражнение.",
+  question_rate: "Слишком много вопросов за минуту. Подождите минуту и попробуйте снова.",
+  unknown: "Слишком много запросов или лимит исчерпан. Подождите минуту или повторите позже.",
+};
+
+const FAILURE_MESSAGES: Record<MathFailureReason, string> = {
+  network: "Не удалось связаться с тренажёром. Проверьте подключение к интернету и попробуйте снова.",
+  server: "Тренажёр временно не смог ответить. Попробуйте ещё раз через минуту.",
+  request: "Не удалось отправить запрос. Обновите страницу и попробуйте снова.",
+  invalid_response: "Тренажёр прислал неожиданный ответ. Обновите страницу и попробуйте снова.",
+};
+
+function failureMessage(result: MathResult<unknown>): string {
+  switch (result.kind) {
     case "disabled": return "Математический тренажёр сейчас выключен.";
-    case "limit": return "Слишком много запросов или лимит исчерпан. Подождите минуту или повторите позже.";
+    case "limit": return LIMIT_MESSAGES[result.reason];
     case "unavailable": return "Тренажёр временно недоступен. Повторите позже.";
+    case "failure": return FAILURE_MESSAGES[result.reason];
     default: return "Не удалось получить ответ тренажёра. Попробуйте ещё раз.";
   }
 }
@@ -129,7 +146,7 @@ export function MathExercise({ onAccessChange }: Props) {
         setMessage(null);
         setError(null);
       } else {
-        setError(failureMessage(result.kind));
+        setError(failureMessage(result));
       }
     });
   }
@@ -190,7 +207,7 @@ export function MathExercise({ onAccessChange }: Props) {
       } else if (result.kind === "missing" || result.kind === "disabled") {
         resetToHome("Сессия недоступна. Начните новое упражнение.");
       } else {
-        setError(failureMessage(result.kind));
+        setError(failureMessage(result));
       }
     });
   }

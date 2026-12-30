@@ -99,6 +99,34 @@ describe("MathExercise learner flow", () => {
     expect(screen.queryByText(/Исходное уравнение:/)).toBeNull();
   });
 
+  it("shows a clear connection error when the trainer cannot be reached", async () => {
+    mockFetch(() => { throw new TypeError("network down"); });
+    render(<MathExercise onAccessChange={vi.fn()} />);
+    fireEvent.click(screen.getByRole("button", { name: "Начать упражнение" }));
+    expect((await screen.findByRole("alert")).textContent).toContain(
+      "Не удалось связаться с тренажёром. Проверьте подключение к интернету и попробуйте снова.",
+    );
+  });
+
+  it("shows a clear server error when the trainer fails unexpectedly", async () => {
+    mockFetch(() => response(500, { error: { code: "internal_error", message: "Internal server error" } }));
+    render(<MathExercise onAccessChange={vi.fn()} />);
+    fireEvent.click(screen.getByRole("button", { name: "Начать упражнение" }));
+    expect((await screen.findByRole("alert")).textContent).toContain(
+      "Тренажёр временно не смог ответить. Попробуйте ещё раз через минуту.",
+    );
+  });
+
+  it("shows the dedicated three-session limit message when creation is refused", async () => {
+    mockFetch(() => response(429, {
+      error: { code: "http_error", message: "Demo session limit reached" },
+    }));
+    render(<MathExercise onAccessChange={vi.fn()} />);
+    fireEvent.click(screen.getByRole("button", { name: "Начать упражнение" }));
+    expect((await screen.findByRole("alert")).textContent).toContain("У вас уже три активных упражнения");
+    expect(screen.queryByText(/Исходное уравнение:/)).toBeNull();
+  });
+
   it("creates at the selected level, handles wrong and accepted steps, then solves", async () => {
     let turns = 0;
     const fetchMock = mockFetch((_url, init) => {
@@ -392,7 +420,7 @@ describe("MathExercise learner flow", () => {
     expect(screen.getByRole("button", { name: "Подсказка" }).hasAttribute("disabled")).toBe(false);
   });
 
-  it("shows a safe message limit error without losing the accepted equation", async () => {
+  it("shows the dedicated exhausted-message error without losing the accepted equation", async () => {
     let posted = 0;
     let finish: (value: Response) => void = () => {};
     const waiting = new Promise<Response>((resolve) => { finish = resolve; });
@@ -411,10 +439,31 @@ describe("MathExercise learner flow", () => {
     await screen.findByText("Верный шаг");
     fireEvent.click(screen.getByRole("button", { name: "Подсказка" }));
     expect(screen.getByRole("button", { name: "Подсказка" }).hasAttribute("disabled")).toBe(true);
-    finish(response(429, { error: { code: "http_error", message: "Question rate limit reached" } }));
-    expect((await screen.findByRole("alert")).textContent).toContain("Слишком много запросов");
+    finish(response(429, { error: { code: "http_error", message: "Session message limit reached" } }));
+    expect((await screen.findByRole("alert")).textContent).toContain("В этом упражнении закончились сообщения (40)");
     expect(screen.getByText("Текущее уравнение: 2x=12")).toBeTruthy();
     expect(screen.getByRole("button", { name: "Подсказка" }).hasAttribute("disabled")).toBe(false);
+  });
+
+  it("shows the dedicated question-rate error without losing the accepted equation", async () => {
+    let posted = 0;
+    mockFetch((url) => {
+      if (url === MATH_SESSIONS_PATH) return response(201, { session_token: TOKEN, session: snapshot() });
+      posted += 1;
+      return posted === 1
+        ? response(200, { session: snapshot({ revision: 1, remaining_messages: 39, current_equation: "2x=12",
+          last_feedback: { code: "accepted", message: "Верный шаг", degraded: false } }) })
+        : response(429, { error: { code: "http_error", message: "Question rate limit reached" } });
+    });
+    render(<MathExercise onAccessChange={vi.fn()} />);
+    await startExercise();
+    fireEvent.change(screen.getByLabelText("Следующее равенство"), { target: { value: "2x=12" } });
+    fireEvent.click(screen.getByRole("button", { name: "Проверить шаг" }));
+    await screen.findByText("Верный шаг");
+    fireEvent.change(screen.getByLabelText("Свободный вопрос"), { target: { value: "Почему?" } });
+    fireEvent.click(screen.getByRole("button", { name: "Задать вопрос" }));
+    expect((await screen.findByRole("alert")).textContent).toContain("Слишком много вопросов за минуту");
+    expect(screen.getByText("Текущее уравнение: 2x=12")).toBeTruthy();
   });
 
   it("clears the session after a missing message response", async () => {

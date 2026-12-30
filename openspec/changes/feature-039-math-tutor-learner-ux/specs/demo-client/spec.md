@@ -79,6 +79,14 @@ The demo client SHALL reconcile a revision conflict or ambiguous mutation result
 - **WHEN** creation returns 404, 429, or 503
 - **THEN** the page shows a safe unavailable or limit message without inventing an exercise or consuming a local turn
 
+#### Scenario: Limit refusal identifies the limit
+- **WHEN** creation or a message returns 429
+- **THEN** the page reads the fixed server reason and shows a distinct safe message for the three-session demo limit, the exhausted session message limit, or the question rate limit without inventing an exercise or consuming a local turn
+
+#### Scenario: Client failure explains the next step
+- **WHEN** the network request fails, the server returns an unexpected 4xx/5xx, or the response body is malformed
+- **THEN** the page shows a distinct safe Russian message for a connection problem, a temporary trainer failure or an unexpected response instead of one generic phrase, without inventing state
+
 #### Scenario: Restart discards active work
 - **WHEN** the tester starts a new exercise or restarts while an active session has progress
 - **THEN** the page asks for confirmation before discarding the active work and clears the previous timeline only after confirmation
