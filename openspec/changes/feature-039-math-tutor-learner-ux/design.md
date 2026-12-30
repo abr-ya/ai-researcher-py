@@ -40,7 +40,7 @@ Keep `mathTutorClient.ts` as the single browser API boundary. Do not duplicate f
 
 ### D3. Build the timeline from server-returned transitions, in memory
 
-Represent the chronological timeline as an in-memory list of display events derived from each successful server response: accepted/rejected/unsupported/no-progress step, hint, explanation/refusal/off-topic/fallback question, and degraded label where applicable. The timeline holds no token, raw model text or hidden root; it is cleared on sign-out, suspension, expiry or confirmed new exercise. Use a session epoch/request guard so late responses from a replaced session cannot update the current view. Do not persist the timeline or token in local/session storage, URLs or cookies.
+Represent the dialogue as an in-memory, newest-first list of chat exchanges derived from each successful server response: accepted/rejected/unsupported/no-progress step, hint, explanation/refusal/off-topic/fallback question, and degraded label where applicable. Each exchange pairs the learner request (step text, question text, or "Запрошена подсказка") with the tutor response and is rendered in a bounded chat-style panel above the inputs. The dialogue holds no token, raw model text or hidden root; it is cleared on sign-out, suspension, expiry or confirmed new exercise. Use a session epoch/request guard so late responses from a replaced session cannot update the current view. Do not persist the dialogue or token in local/session storage, URLs or cookies.
 
 ### D4. Preserve the technical smoke as a secondary view
 
@@ -56,11 +56,15 @@ Retain the existing 409/ambiguous-failure behavior: read the session through `ge
 
 ### D7. Responsive and accessible layout with plain CSS
 
-Add a small local stylesheet (no UI/component dependency). Use a mobile-first single-column learner flow: on small phones keep primary start/help controls before the growing timeline, allow equations/feedback to wrap without horizontal overflow, and keep controls keyboard operable with visible focus. Use semantic headings, labels, `role="status"`/`aria-live` for pending/feedback and `role="alert"` for errors; never rely on color alone. JSDOM covers roles/labels/order assertions; a local browser check covers viewport and visual layout at 320/390/768 px and desktop.
+Add a small local stylesheet (no UI/component dependency). Use a mobile-first single-column learner flow: keep the bounded newest-first chat dialogue above the inputs, with start and help controls reachable on phones, allow equations/chat messages to wrap without horizontal overflow, and keep controls keyboard operable with visible focus. Use semantic headings, labels, `role="status"`/`aria-live` for pending/feedback and `role="alert"` for errors; never rely on color alone. JSDOM covers roles/labels/order assertions; a local browser check covers viewport and visual layout at 320/390/768 px and desktop.
 
 ### D8. Hosted rollout is a separate follow-up
 
 Preflight shows the one-active-change rule and the pending `ops-022` rollback/MT20 gate make it unsafe to keep this change active for hosted deployment. This change stops at local UX acceptance (UX-001–UX-007); UX-008–UX-009 will be proposed and approved after v0.1 closure (`ops-022`, `ops-025`, `feature-038`). v0.2 hosted release remains pending and no deployment is performed here.
+
+### D9. Owner-approved VPS-backed local-frontend check for UX-007
+
+On 2026-12-31 the owner chose to verify the local frontend against the existing hosted VPS demo gateway through the documented local Vite development proxy, like the earlier demo verification, because Docker/local PostgreSQL is unavailable on this workstation. The check is read-only for VPS files, containers and configuration: it does not deploy, change settings, restart services, or alter the database; it uses existing active testers without recording identifiers or secrets and makes no Ask Tutor/model call (no provider spend). The development proxy forwards the remote target `Origin` (or `DEMO_DEV_ORIGIN`) so the exact-Origin demo gateway accepts local mutations while production origin enforcement stays unchanged. Results are redacted booleans/status counts in the change verification notes.
 
 ## Risks / Trade-offs
 

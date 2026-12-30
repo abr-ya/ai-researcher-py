@@ -2,7 +2,7 @@
 
 **Repository:** `ai-researcher-py` · **Track:** Product · **Product version:** 0.2 · **API version:** v1 (unchanged)
 
-**Date:** 2026-12-30 · **Status:** In Progress; planning artifacts created for `feature-039-math-tutor-learner-ux`, UX-001 preflight complete, local implementation not started · **OpenSpec change:** `feature-039-math-tutor-learner-ux`
+**Date:** 2026-12-31 · **Status:** Local learner UX and owner-approved VPS-backed local-frontend acceptance (UX-001–UX-007) complete; hosted release acceptance (UX-008–UX-009) waits for v0.1 closure and a separate approved change · **OpenSpec change:** `feature-039-math-tutor-learner-ux`
 
 ## 1. Release goal
 
@@ -108,8 +108,8 @@ The project uses one active OpenSpec change at a time. This workflow rule govern
 | Order | Change | Tasks | Gate |
 |---|---|---|---|
 | 0 | Preflight (`feature-039`) | UX-001 | Completed 2026-12-31: baseline, actual API/client/auth and scope recorded; v0.1 release status does not block local UX work |
-| 1 | `feature-039-math-tutor-learner-ux` | UX-002–006 | Protected learner happy path; real create/step/hint/question/solve, recovery, accessible layout |
-| 2 | Same change, local acceptance | UX-007 | Frontend and local integration checks while v0.1 release work may still be pending |
+| 1 | `feature-039-math-tutor-learner-ux` | UX-002–006 | Implemented locally: protected learner home/workspace/timeline/help/completion/recovery, responsive CSS and offline component checks |
+| 2 | Same change, local acceptance | UX-007 | Complete: offline component/build/asset/viewport checks, offline Python regressions and owner-approved local-frontend two-tester flow through the hosted VPS gateway (no Ask Tutor/model call, no VPS config/file mutation) |
 | 3 | Follow-up hosted release change after v0.1 closure | UX-008–009 | After v0.1 closure: hosted acceptance, deployed demo, handoff and archive |
 
 Use **one narrowly scoped OpenSpec change** for the UX and its release gates unless preflight shows that a separate release change is necessary; preflight here established that exception. For each change, write proposal/design/spec delta/tasks, validate, obtain the required commit approvals, implement, test, verify the release, archive, and commit the archive on the change branch before any approved merge. Preserve existing platform and product specifications; scope any necessary backend fix or CI/CD change as a small explicit dependency, not an implicit rewrite.
@@ -135,7 +135,7 @@ Keep this file as the canonical v0.2 UX task list and link to it; do not duplica
 | `docs/capabilities/math-tutor/api-contract.md` | Source of actual consumer contract, examples, errors, session rules; link instead of creating another v1 contract; update only if verification shows factual gaps. |
 | `docs/capabilities/math-tutor/mvp-0.2-learner-ux-backlog.md` | This document: scope, UX tasks, acceptance, test handoff and estimate. |
 | `docs/capabilities/math-tutor/math-tutor-learner-ux-prototype.html` | Visual reference for React implementation; use its responsive direction, not its mock math verdicts, fixed answers or simulated model behavior. |
-| `openspec/backlog.md` and `openspec/changes/feature-039-math-tutor-learner-ux/` | Backlog row is In Progress; planning artifacts exist for the local UX change (`UX-001` preflight complete). v0.1 closure gates only the hosted UX release follow-up. |
+| `openspec/backlog.md` and `openspec/changes/feature-039-math-tutor-learner-ux/` | Backlog row is In Progress; local learner UX and owner-approved VPS-backed local-frontend acceptance (UX-001–UX-007) are complete; only the hosted UX-008–UX-009 follow-up waits for v0.1 closure. |
 | Release notes / status report (existing convention) | Record deployed SHAs, tests, known limitations and tester handoff; avoid duplicating backlog. |
 
 The existing capability folder is the document's location; no new hierarchy is needed. The proposed Product Track sequence is **0.1 Linear Equations → 0.2 Learner UX / Closed Demo → later Learning Progress and curriculum expansion**. Identity & Access is a separate design stream, with seamless Next.js Blog integration evaluated independently.

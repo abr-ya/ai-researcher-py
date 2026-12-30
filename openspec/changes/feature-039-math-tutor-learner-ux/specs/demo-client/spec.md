@@ -34,7 +34,7 @@ The demo client SHALL keep the fixed-question technical model smoke in a clearly
 - **THEN** no technical-sprint label, token count, cost or raw JSON is shown
 
 ### Requirement: Protected Math Tutor exercise flow
-The demo client SHALL show a learner home inside the protected `/demo/` flow where an active signed-in tester chooses one supported level and starts a Math Tutor exercise. The workspace SHALL show the original and current equation, one focused step input, latest feedback, remaining turns and an in-memory chronological timeline of attempts, hints and questions without calculating correctness in the browser.
+The demo client SHALL show a learner home inside the protected `/demo/` flow where an active tester chooses one supported level and starts an exercise. The workspace SHALL show the original and current equation, one step input, remaining turns and an in-memory newest-first chat dialogue pairing each learner request with the tutor response; correctness is not calculated in the browser.
 
 #### Scenario: Tester starts an exercise
 - **WHEN** an active tester chooses one supported level on the learner home and starts an exercise
@@ -42,7 +42,7 @@ The demo client SHALL show a learner home inside the protected `/demo/` flow whe
 
 #### Scenario: Tester advances an exercise
 - **WHEN** the tester submits a step with the current revision
-- **THEN** the workspace shows the returned equation, safe feedback and remaining turns, keeps the last accepted equation on rejection, and adds a distinct timeline entry for the accepted, rejected, unsupported or no-progress attempt while preventing duplicate submission
+- **THEN** the workspace shows the returned equation, safe feedback and remaining turns, keeps the last accepted equation on rejection, and adds a distinct chat exchange with the learner step and tutor response for the accepted, rejected, unsupported or no-progress attempt while preventing duplicate submission
 
 #### Scenario: Question receives the temporary fallback
 - **WHEN** the tester submits a free question and the server returns the safe fallback
@@ -50,11 +50,11 @@ The demo client SHALL show a learner home inside the protected `/demo/` flow whe
 
 #### Scenario: Tester requests a hint
 - **WHEN** the tester activates the dedicated Hint action
-- **THEN** the workspace sends a hint request with the current revision, shows a pending state, and adds the returned server-controlled hint to the timeline and feedback area
+- **THEN** the workspace sends a hint request with the current revision, shows a pending state, and adds a chat exchange showing that a hint was requested together with the returned server-controlled hint
 
 #### Scenario: Tester asks a question
 - **WHEN** the tester submits a question through the dedicated Ask Tutor action
-- **THEN** the workspace shows the reviewed explanation, refusal, off-topic response or safe fallback returned by the server, labels degraded feedback as such, and does not expose raw model output or an answer
+- **THEN** the workspace shows the learner's question text with the reviewed explanation, refusal, off-topic response or safe fallback returned by the server, labels degraded feedback as such, and does not expose raw model output or an answer
 
 #### Scenario: Exercise is solved
 - **WHEN** the server returns a solved session
@@ -113,11 +113,11 @@ The demo client SHALL keep the Math session token, display-only conversation and
 ## ADDED Requirements
 
 ### Requirement: Math Tutor responsive and accessible learner layout
-The demo client SHALL present the learner home, workspace, help and completion views with a responsive and accessible layout using semantic controls, visible labels, keyboard focus, live status announcements and readable escaped equations, with start and help actions reachable before growing history on phones.
+The demo client SHALL present the learner home, workspace, help and completion views with a responsive and accessible layout using semantic controls, visible labels, keyboard focus, live status announcements and readable escaped equations, with a bounded chat dialogue and inputs/help reachable on phones.
 
 #### Scenario: Phone layout
 - **WHEN** the learner views the Math Tutor flow at 320 px or 390 px width
-- **THEN** the primary start and help actions remain reachable before the growing timeline, equations and controls do not require horizontal scrolling, and the layout is readable
+- **THEN** the primary start action remains reachable, the newest chat exchange is readable above the inputs, inputs and help controls remain reachable below the bounded dialogue, and equations and controls do not require horizontal scrolling
 
 #### Scenario: Tablet and desktop layout
 - **WHEN** the learner views the workspace at 768 px or desktop width

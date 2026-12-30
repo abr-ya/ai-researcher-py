@@ -1,20 +1,7 @@
-import { useEffect, useRef, useState, type FormEvent } from "react";
-import {
-  FIXED_QUESTION,
-  TECH_LABEL,
-  tutorFixtures,
-  type TutorFixtureId,
-  type TutorUsage,
-} from "./fixtures";
-
-import {
-  readModelHistory,
-  runFixedModelQuestion,
-  type ModelHistory,
-  type ModelInteraction,
-  type ModelUsage,
-} from "./modelSmoke";
+import { useEffect, useState, type FormEvent } from "react";
 import { MathExercise } from "./MathExercise";
+import { TechnicalSmokePanel } from "./TechnicalSmokePanel";
+import type { AccessChange } from "./learnerTypes";
 
 const SESSION_PATH = "/api/demo/v1/session";
 const LOGIN_PATH = "/demo/login/";
@@ -31,31 +18,6 @@ type SessionState =
   | { kind: "signed-out" }
   | { kind: "active"; username: string }
   | { kind: "suspended"; username: string; notice: string };
-
-const fixtureLabels: Record<TutorFixtureId, string> = {
-  idle: "Начальное состояние",
-  pending: "Ожидание ответа",
-  "result-with-usage": "Результат с usage",
-  "result-unknown-usage": "Результат без usage",
-  failure: "Сбой",
-};
-
-function formatUsage(usage: TutorUsage): string {
-  return `prompt ${usage.promptTokens} токенов, completion ${usage.completionTokens} токенов`;
-}
-
-function formatModelUsage(usage: ModelUsage): string {
-  const input = usage.input_tokens === null ? "неизвестно" : String(usage.input_tokens);
-  const output = usage.output_tokens === null ? "неизвестно" : String(usage.output_tokens);
-  return "вход: " + input + ", выход: " + output + " токенов";
-}
-
-type ModelView = "loading" | "ready" | "disabled" | "failure";
-type ActionView =
-  | { kind: "idle" }
-  | { kind: "pending" }
-  | { kind: "result"; interaction: ModelInteraction }
-  | { kind: "failure" };
 
 async function readJson(response: Response): Promise<unknown> {
   try {
@@ -113,81 +75,21 @@ function goToLoginIfNeeded() {
 }
 
 export function MathTutorPage() {
-  const [fixtureId, setFixtureId] = useState<TutorFixtureId>("idle");
   const [session, setSession] = useState<SessionState>({ kind: "checking" });
   const [username, setUsername] = useState("");
   const [secret, setSecret] = useState("");
   const [authError, setAuthError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
-  const [modelView, setModelView] = useState<ModelView>("loading");
-  const [history, setHistory] = useState<ModelHistory | null>(null);
-  const [action, setAction] = useState<ActionView>({ kind: "idle" });
-  const sessionEpoch = useRef(0);
-  const historyRequest = useRef(0);
-  const posting = useRef(false);
-  const fixture = tutorFixtures[fixtureId];
+  const [technicalOpen, setTechnicalOpen] = useState(false);
 
   function changeSession(next: SessionState) {
-    sessionEpoch.current += 1;
-    historyRequest.current += 1;
+    setTechnicalOpen(false);
     setSession(next);
-    setHistory(null);
-    setAction({ kind: "idle" });
-    setModelView("loading");
   }
 
-  async function refreshHistory(epoch: number) {
-    const requestId = ++historyRequest.current;
-    setModelView("loading");
-    const result = await readModelHistory();
-    if (epoch !== sessionEpoch.current || requestId !== historyRequest.current) return;
-    if (result.kind === "signed-out") {
-      changeSession({ kind: "signed-out" });
-      goToLoginIfNeeded();
-    } else if (result.kind === "suspended") {
-      changeSession(result);
-    } else if (result.kind === "ok") {
-      setHistory(result.value);
-      setModelView("ready");
-    } else {
-      setHistory(null);
-      setModelView(result.kind === "disabled" ? "disabled" : "failure");
-    }
-  }
-
-  useEffect(() => {
-    if (session.kind !== "active") return;
-    void refreshHistory(sessionEpoch.current);
-  }, [session.kind, session.kind === "active" ? session.username : ""]);
-
-  async function handleModelRun() {
-    if (session.kind !== "active" || modelView !== "ready" || posting.current) return;
-    posting.current = true;
-    const epoch = sessionEpoch.current;
-    setAction({ kind: "pending" });
-    try {
-      const result = await runFixedModelQuestion();
-      if (epoch !== sessionEpoch.current) return;
-      if (result.kind === "signed-out") {
-        changeSession({ kind: "signed-out" });
-        goToLoginIfNeeded();
-      } else if (result.kind === "suspended") {
-        changeSession(result);
-      } else if (result.kind === "disabled") {
-        setAction({ kind: "failure" });
-        setModelView("disabled");
-        setHistory(null);
-      } else {
-        setAction(
-          result.kind === "ok"
-            ? { kind: "result", interaction: result.value }
-            : { kind: "failure" },
-        );
-        await refreshHistory(epoch);
-      }
-    } finally {
-      posting.current = false;
-    }
+  function handleAccessChange(access: AccessChange) {
+    changeSession(access);
+    if (access.kind === "signed-out") goToLoginIfNeeded();
   }
 
   useEffect(() => {
@@ -285,170 +187,94 @@ export function MathTutorPage() {
   }
 
   return (
-    <main>
-      <h1>Math Tutor — техническая страница</h1>
-      <p>{TECH_LABEL}</p>
+    <main className="app-shell">
+      <header className="app-header">
+        <p className="eyebrow">AI Researcher · Demo</p>
+        <h1>Math Tutor</h1>
+        <p className="lead">
+          Пошаговый тренажёр уравнений: проверяйте шаги, берите подсказки и
+          задавайте вопросы о текущем ходе.
+        </p>
+      </header>
 
-      <section aria-label="Доступ к демо">
-        <h2>Доступ к демо</h2>
+      <section className="session-card" aria-label="Доступ к демо">
         {session.kind === "checking" && <p role="status">Проверка сессии…</p>}
         {session.kind === "signed-out" && (
           <form
+            className="auth-form"
             onSubmit={(event) => {
               void handleSignIn(event);
             }}
           >
-            <label htmlFor="tester-username">Логин</label>
+            <h2>Вход для тестировщика</h2>
+            <p className="field-hint">
+              Используйте логин и секрет, которые выдал оператор. Доступ
+              ограничен по времени.
+            </p>
+            <label htmlFor="tester-username" className="field-label">Логин</label>
             <input
               id="tester-username"
+              className="text-input"
               name="username"
               autoComplete="username"
               value={username}
               onChange={(event) => setUsername(event.target.value)}
             />
-            <label htmlFor="tester-secret">Секрет</label>
+            <label htmlFor="tester-secret" className="field-label">Секрет</label>
             <input
               id="tester-secret"
+              className="text-input"
               name="secret"
               type="password"
               autoComplete="current-password"
               value={secret}
               onChange={(event) => setSecret(event.target.value)}
             />
-            <button type="submit" disabled={submitting}>
+            <button type="submit" className="primary-button" disabled={submitting}>
               {submitting ? "Вход…" : "Войти"}
             </button>
-            {authError && <p role="alert">{authError}</p>}
+            {authError && <p role="alert" className="error-text">{authError}</p>}
           </form>
         )}
         {(session.kind === "active" || session.kind === "suspended") && (
-          <div>
+          <div className="user-bar">
             <p>Вы вошли как {session.username}.</p>
             {session.kind === "suspended" && (
-              <p role="status">{session.notice}</p>
+              <p role="status" className="notice">{session.notice}</p>
             )}
             <button
               type="button"
+              className="secondary-button"
               onClick={() => {
                 void handleSignOut();
               }}
             >
               Выйти
             </button>
-            {authError && <p role="alert">{authError}</p>}
+            {authError && <p role="alert" className="error-text">{authError}</p>}
           </div>
         )}
       </section>
 
       {session.kind === "active" && (
         <>
-          <MathExercise onAccessChange={(access) => {
-            changeSession(access);
-            if (access.kind === "signed-out") goToLoginIfNeeded();
-          }} />
-          <section aria-label="Реальная проверка модели">
-            <h2>Фиксированный вопрос модели</h2>
-            {history && <p>{history.fixed_question.text}</p>}
-            {modelView === "loading" && <p role="status">Загрузка вопроса и истории…</p>}
-            {modelView === "disabled" && (
-              <p role="status">Проверка модели сейчас недоступна.</p>
-            )}
-            {modelView === "failure" && (
-              <p role="status">Не удалось загрузить историю. Повторите позже.</p>
-            )}
-            {modelView === "ready" && (
-              <>
-                <p>Один технический вызов модели. Это не учебная консультация.</p>
-                <button
-                  type="button"
-                  disabled={action.kind === "pending"}
-                  onClick={() => { void handleModelRun(); }}
-                >
-                  {action.kind === "pending" ? "Запрос выполняется…" : "Проверить модель"}
-                </button>
-              </>
-            )}
-            {action.kind === "pending" && <p role="status">Ожидание ответа модели…</p>}
-            {action.kind === "result" && (
-              <div aria-live="polite">
-                <p>Реальный ответ технической проверки:</p>
-                <p>{action.interaction.answer}</p>
-                <p>Использование: {formatModelUsage(action.interaction.usage)}</p>
-              </div>
-            )}
-            {action.kind === "failure" && (
-              <p role="alert">Модель не ответила или лимит исчерпан. Данные не выдуманы.</p>
-            )}
-            {history && (
-              <div aria-label="Моя история проверки">
-                <h3>Моя история</h3>
-                <p>
-                  Попыток: {history.total}; входных токенов:{" "}
-                  {history.usage_totals.input_tokens ?? "неизвестно"}; выходных токенов:{" "}
-                  {history.usage_totals.output_tokens ?? "неизвестно"}; попыток с неизвестным
-                  использованием: {history.usage_totals.unknown_usage}.
-                </p>
-                {history.items.length === 0 && <p>Записей пока нет.</p>}
-                <ul>
-                  {history.items.map((item) => (
-                    <li key={item.id}>
-                      <span>
-                        {item.outcome === "reserved" ? "Выполняется" : item.outcome === "succeeded" ? "Успех" : "Сбой"}
-                      </span>
-                      {item.answer && <p>{item.answer}</p>}
-                      <span>Использование: {formatModelUsage(item.usage)}</span>
-                    </li>
-                  ))}
-                </ul>
+          <MathExercise onAccessChange={handleAccessChange} />
+          <section className="technical-entry" aria-label="Технический раздел">
+            <button
+              type="button"
+              className="text-button"
+              aria-expanded={technicalOpen}
+              aria-controls="technical-panel"
+              onClick={() => setTechnicalOpen((open) => !open)}
+            >
+              {technicalOpen ? "Скрыть техническую проверку" : "Техническая проверка"}
+            </button>
+            {technicalOpen && (
+              <div id="technical-panel">
+                <TechnicalSmokePanel onAccessChange={handleAccessChange} />
               </div>
             )}
           </section>
-
-          {import.meta.env.DEV && (
-            <section aria-label="Предпросмотр состояний">
-              <h2>Предпросмотр состояний (локальная разработка)</h2>
-              <p>Пример вопроса: {FIXED_QUESTION}</p>
-              <div role="group" aria-label="Выбор фикстуры">
-                {(Object.keys(tutorFixtures) as TutorFixtureId[]).map((id) => (
-                  <button
-                    key={id}
-                    type="button"
-                    aria-pressed={fixtureId === id}
-                    onClick={() => setFixtureId(id)}
-                  >
-                    {fixtureLabels[id]}
-                  </button>
-                ))}
-              </div>
-
-              <div aria-live="polite" data-testid="fixture-state">
-                {fixture.kind === "idle" && (
-                  <p>Выберите фикстуру, чтобы увидеть состояние страницы.</p>
-                )}
-                {fixture.kind === "pending" && <p>Ожидание ответа…</p>}
-                {fixture.kind === "result" && (
-                  <div>
-                    <p>Ответ (примерные данные, не ответ модели):</p>
-                    <p>{fixture.answer}</p>
-                    <p>
-                      Использование:{" "}
-                      {fixture.usage
-                        ? `${formatUsage(fixture.usage)} (пример)`
-                        : "неизвестно"}
-                    </p>
-                  </div>
-                )}
-                {fixture.kind === "failure" && (
-                  <div>
-                    <p>Не удалось получить ответ. Повторите попытку позже.</p>
-                    <button type="button" onClick={() => setFixtureId("idle")}>
-                      Вернуться к начальному состоянию
-                    </button>
-                  </div>
-                )}
-              </div>
-            </section>
-          )}
         </>
       )}
     </main>

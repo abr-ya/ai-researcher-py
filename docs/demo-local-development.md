@@ -126,7 +126,10 @@ npm run dev -- --host localhost
 For remote targets the local `API_KEY` is not sent by default; the VPS Nginx
 gateway injects its own key. Set `DEMO_DEV_API_KEY` only if an explicit
 non-gateway backend requires it. The remote demo must already be activated
-(migration, Nginx `/api/demo/` gateway, `DEMO_SESSION_SECRET`, testers).
+(migration, Nginx `/api/demo/` gateway, `DEMO_SESSION_SECRET`, testers). The
+development proxy forwards `Origin` equal to the remote target origin so the
+exact-Origin Math gateway accepts local mutations; set `DEMO_DEV_ORIGIN` only
+when the configured demo origin differs from the target URL.
 
 ## Checks
 

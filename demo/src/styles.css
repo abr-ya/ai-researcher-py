@@ -1,0 +1,591 @@
+:root {
+  font-family: "Segoe UI", system-ui, -apple-system, BlinkMacSystemFont, sans-serif;
+  color: #1e293b;
+  background: #f3f6fb;
+  line-height: 1.5;
+  font-synthesis: none;
+  text-rendering: optimizeLegibility;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  margin: 0;
+  min-width: 320px;
+  min-height: 100%;
+}
+
+body {
+  background:
+    radial-gradient(circle at top right, rgba(191, 219, 254, 0.65), transparent 34%),
+    linear-gradient(180deg, #f8fafc 0%, #eef3fa 100%);
+}
+
+button,
+input {
+  font: inherit;
+}
+
+button {
+  min-height: 44px;
+  border: 0;
+  border-radius: 12px;
+  padding: 0.65rem 1rem;
+  cursor: pointer;
+  transition: background-color 120ms ease, border-color 120ms ease, transform 120ms ease;
+}
+
+button:hover:not(:disabled) {
+  transform: translateY(-1px);
+}
+
+button:disabled {
+  opacity: 0.58;
+  cursor: not-allowed;
+}
+
+button:focus-visible,
+input:focus-visible {
+  outline: 3px solid #1d4ed8;
+  outline-offset: 2px;
+}
+
+.primary-button {
+  background: #1d4ed8;
+  color: #ffffff;
+  font-weight: 650;
+}
+
+.primary-button:hover:not(:disabled) {
+  background: #1e40af;
+}
+
+.secondary-button {
+  background: #e8eefb;
+  color: #1e3a8a;
+  border: 1px solid #c7d6f5;
+  font-weight: 600;
+}
+
+.secondary-button:hover:not(:disabled) {
+  background: #dbe6fb;
+}
+
+.text-button {
+  min-height: 40px;
+  padding: 0.4rem 0.7rem;
+  background: transparent;
+  color: #1d4ed8;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.app-shell {
+  width: min(100%, 920px);
+  margin: 0 auto;
+  padding: clamp(16px, 4vw, 40px);
+  display: grid;
+  gap: 18px;
+}
+
+.app-header h1 {
+  margin: 0;
+  font-size: clamp(2rem, 7vw, 3rem);
+  line-height: 1.08;
+  letter-spacing: -0.03em;
+  color: #0f172a;
+}
+
+.app-header .lead {
+  max-width: 62ch;
+  margin: 10px 0 0;
+}
+
+.eyebrow {
+  margin: 0 0 6px;
+  color: #1d4ed8;
+  font-size: 0.78rem;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.lead {
+  color: #475569;
+  font-size: 1.02rem;
+}
+
+.session-card,
+.learner-card,
+.workspace-card,
+.help-panel,
+.dialogue-panel,
+.technical-panel,
+.completion-panel {
+  background: rgba(255, 255, 255, 0.92);
+  border: 1px solid #dbe4f0;
+  border-radius: 20px;
+  box-shadow: 0 10px 28px rgba(15, 23, 42, 0.06);
+}
+
+.session-card,
+.learner-card,
+.workspace-card > .equation-card,
+.workspace-card > .status-meta,
+.workspace-card > .dialogue-panel,
+.workspace-card > .step-form,
+.workspace-card > .help-panel,
+.workspace-card > .recovery-state,
+.workspace-card > .confirm-panel,
+.workspace-card > .workspace-footer,
+.workspace-card > .status-line,
+.workspace-card > .secondary-button {
+  margin: 0;
+}
+
+.session-card,
+.learner-card,
+.completion-panel {
+  padding: clamp(18px, 4vw, 28px);
+}
+
+.auth-form {
+  display: grid;
+  gap: 10px;
+  max-width: 420px;
+}
+
+.auth-form h2,
+.learner-card h2,
+.completion-panel h2,
+.help-panel h3,
+.dialogue-panel h3 {
+  margin: 0;
+}
+
+.field-label {
+  display: block;
+  margin-top: 4px;
+  font-weight: 650;
+  color: #1e293b;
+}
+
+.field-hint,
+.muted,
+.status-meta {
+  color: #64748b;
+  font-size: 0.92rem;
+}
+
+.text-input {
+  width: 100%;
+  min-width: 0;
+  min-height: 44px;
+  padding: 0.7rem 0.85rem;
+  border: 1px solid #b8c5da;
+  border-radius: 12px;
+  background: #ffffff;
+  color: #0f172a;
+}
+
+.user-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px 14px;
+}
+
+.user-bar p {
+  margin: 0;
+}
+
+.notice,
+.recovery-info {
+  color: #075985;
+}
+
+.error-text,
+.recovery-error p {
+  color: #991b1b;
+}
+
+.recovery-state {
+  display: grid;
+  gap: 8px;
+  padding: 12px 14px;
+  border-radius: 12px;
+  border: 1px solid #bae6fd;
+  background: #f0f9ff;
+  overflow-wrap: anywhere;
+}
+
+.recovery-error {
+  border-color: #fecaca;
+  background: #fef2f2;
+}
+
+.recovery-state p {
+  margin: 0;
+}
+
+.learner-flow {
+  display: grid;
+  gap: 14px;
+}
+
+.level-fieldset {
+  border: 0;
+  margin: 0 0 18px;
+  padding: 0;
+  min-width: 0;
+}
+
+.level-fieldset legend {
+  margin-bottom: 8px;
+  padding: 0;
+  font-weight: 650;
+}
+
+.level-options {
+  display: grid;
+  gap: 10px;
+}
+
+.level-option {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 2px 10px;
+  align-items: start;
+  padding: 12px 14px;
+  border: 1px solid #cbd5e1;
+  border-radius: 14px;
+  background: #ffffff;
+  cursor: pointer;
+}
+
+.level-option.is-selected {
+  border-color: #1d4ed8;
+  background: #eff6ff;
+  box-shadow: inset 0 0 0 1px #1d4ed8;
+}
+
+.level-option input {
+  grid-row: span 2;
+  width: 1.1rem;
+  height: 1.1rem;
+  margin-top: 0.2rem;
+  accent-color: #1d4ed8;
+}
+
+.level-name {
+  font-weight: 700;
+  color: #0f172a;
+}
+
+.level-description {
+  grid-column: 2;
+  color: #64748b;
+  font-size: 0.88rem;
+}
+
+.equation-card {
+  padding: clamp(16px, 4vw, 24px);
+  border-radius: 18px;
+  background: #0f172a;
+  color: #f8fafc;
+  overflow-wrap: anywhere;
+}
+
+.level-badge {
+  display: inline-block;
+  margin: 0 0 10px;
+  padding: 3px 9px;
+  border-radius: 999px;
+  background: rgba(191, 219, 254, 0.16);
+  color: #bfdbfe;
+  font-size: 0.82rem;
+  font-weight: 650;
+}
+
+.equation-line {
+  margin: 4px 0;
+  overflow-wrap: anywhere;
+}
+
+.equation-initial {
+  color: #cbd5e1;
+  font-size: 1rem;
+}
+
+.equation-current {
+  color: #ffffff;
+  font-family: Georgia, "Times New Roman", serif;
+  font-size: clamp(1.5rem, 6vw, 2.15rem);
+  font-weight: 700;
+  line-height: 1.25;
+}
+
+.workspace-card {
+  display: grid;
+  gap: 14px;
+  padding: clamp(14px, 3vw, 20px);
+}
+
+.workspace-card > .equation-card,
+.workspace-card > .help-panel,
+.workspace-card > .dialogue-panel {
+  box-shadow: none;
+}
+
+.workspace-card > .help-panel,
+.workspace-card > .dialogue-panel {
+  padding: 14px;
+}
+
+.workspace-card > .equation-card {
+  border: 0;
+}
+
+.step-form,
+.question-form {
+  display: grid;
+  gap: 8px;
+  min-width: 0;
+}
+
+.input-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  align-items: stretch;
+  min-width: 0;
+}
+
+.input-row .text-input {
+  flex: 1 1 220px;
+}
+
+.input-row button {
+  flex: 0 0 auto;
+}
+
+.help-panel {
+  display: grid;
+  gap: 10px;
+}
+
+.help-actions {
+  display: grid;
+  gap: 10px;
+}
+
+.status-line {
+  margin: 0;
+  color: #1e3a8a;
+  font-size: 0.92rem;
+}
+
+.confirm-panel {
+  padding: 14px;
+  border: 1px solid #f59e0b;
+  border-radius: 14px;
+  background: #fffbeb;
+  display: grid;
+  gap: 10px;
+}
+
+.confirm-panel p {
+  margin: 0;
+  color: #78350f;
+  font-weight: 650;
+}
+
+.action-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.workspace-footer {
+  display: flex;
+  justify-content: flex-start;
+}
+
+.dialogue-panel {
+  display: grid;
+  gap: 10px;
+}
+
+.dialogue-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 12px;
+  max-height: min(52vh, 520px);
+  overflow-y: auto;
+  padding-right: 2px;
+}
+
+.dialogue-exchange {
+  display: grid;
+  gap: 6px;
+}
+
+.chat-bubble {
+  max-width: min(88%, 640px);
+  padding: 10px 12px;
+  border-radius: 16px;
+  overflow-wrap: anywhere;
+}
+
+.chat-user {
+  justify-self: end;
+  background: #dbeafe;
+  color: #1e3a8a;
+  border-bottom-right-radius: 4px;
+}
+
+.chat-tutor {
+  justify-self: start;
+  background: #f8fafc;
+  border: 1px solid #dbe4f0;
+  color: #334155;
+  border-bottom-left-radius: 4px;
+}
+
+.chat-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 8px;
+  align-items: baseline;
+  margin-bottom: 2px;
+}
+
+.chat-speaker,
+.chat-kind {
+  color: #475569;
+  font-size: 0.76rem;
+  font-weight: 700;
+  letter-spacing: 0.01em;
+}
+
+.chat-kind {
+  color: #0f172a;
+}
+
+.chat-text {
+  margin: 0;
+  white-space: pre-wrap;
+}
+
+.chat-note {
+  display: inline-block;
+  margin-top: 4px;
+  color: #92400e;
+  font-size: 0.85rem;
+  font-weight: 650;
+}
+
+.completion-panel {
+  display: grid;
+  gap: 10px;
+  border-color: #86efac;
+  background: linear-gradient(180deg, #f0fdf4 0%, #ffffff 100%);
+}
+
+.completion-panel p {
+  margin: 0;
+}
+
+.technical-entry {
+  margin-top: 4px;
+  padding-top: 10px;
+  border-top: 1px dashed #cbd5e1;
+}
+
+.technical-panel {
+  margin-top: 12px;
+  padding: 16px;
+  display: grid;
+  gap: 10px;
+  overflow-wrap: anywhere;
+}
+
+.technical-label {
+  margin: 0;
+  padding: 8px 10px;
+  border-radius: 10px;
+  background: #fef3c7;
+  color: #78350f;
+  font-size: 0.86rem;
+}
+
+.fixture-panel {
+  padding-top: 10px;
+  border-top: 1px solid #dbe4f0;
+}
+
+@media (min-width: 640px) {
+  .level-options {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+
+  .help-actions {
+    grid-template-columns: auto minmax(0, 1fr);
+    align-items: start;
+  }
+}
+
+@media (max-width: 420px) {
+  .app-shell {
+    padding: 12px;
+    gap: 10px;
+  }
+
+  .app-header .lead {
+    margin-top: 6px;
+    font-size: 0.9rem;
+  }
+
+  .session-card,
+  .learner-card,
+  .completion-panel {
+    padding: 12px;
+  }
+
+  .learner-card h2 {
+    font-size: 1.35rem;
+  }
+
+  .learner-card .lead {
+    margin: 6px 0 10px;
+    font-size: 0.9rem;
+  }
+
+  .level-fieldset {
+    margin-bottom: 10px;
+  }
+
+  .level-option {
+    padding: 8px 10px;
+  }
+
+  .level-description {
+    display: none;
+  }
+
+  .input-row button,
+  .action-row button {
+    width: 100%;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  button {
+    transition: none;
+  }
+}
