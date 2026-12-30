@@ -137,7 +137,7 @@ curriculum expansion are separate future decisions.
 
 | ID | Status | Scope | Design reference |
 |---|---|---|---|
-| `feature-039-math-tutor-learner-ux` | Proposed | Protected React learner home, exercise workspace and in-session timeline, contextual help, completion/recovery and responsive accessibility can be built and checked locally while v0.1 operations work is pending (UX-001–007). Hosted acceptance and controlled demo release (UX-008–009) wait for v0.1 closure. Reuse the current Math API and tester gateway; no new identity or durable progress. | `docs/capabilities/math-tutor/mvp-0.2-learner-ux-backlog.md` |
+| `feature-039-math-tutor-learner-ux` | In Progress | Protected React learner home, exercise workspace and in-session timeline, contextual help, completion/recovery and responsive accessibility are being planned and built locally while v0.1 operations work is pending (UX-001–007: preflight UX-001 complete). Hosted acceptance and controlled demo release (UX-008–009) are deferred to a follow-up after v0.1 closure (`ops-022`/MT20, `ops-025`, `feature-038`). Reuse the current Math API and tester gateway; no new identity or durable progress. | `docs/capabilities/math-tutor/mvp-0.2-learner-ux-backlog.md`, `openspec/changes/feature-039-math-tutor-learner-ux/` |
 
 Row template:
 
