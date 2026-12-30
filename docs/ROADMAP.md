@@ -52,7 +52,7 @@ independent numbering and acceptance criteria.
 | Track | Current stage | Goal | Next stage |
 |---|---|---|---|
 | Platform Track | MVP 0.2 — First AI (planned; no active change yet) | Develop reusable Research and service capabilities. | MVP 0.3 — Research Engine. |
-| Product Track | CAP-001 Movie Research v0.1 (cost and M6 remain) | Complete defensible cost and final acceptance for the already live Movie Q&A API. | Reusable local React demo foundation, then Math Tutor v0.1 as the next fast product MVP; Movie hosted UI and English Tutor follow their own gates. |
+| Product Track | CAP-001 Movie Research v0.1 (cost and M6 remain); Math Tutor v0.1 release pending | Complete the independent product acceptance and release gates. | Proposed Math Tutor v0.2 learner UX for the protected demo; Movie hosted UI and English Tutor follow their own gates. |
 
 The tracks have independent version numbers. CAP-001 need not wait for all of
 Platform MVP 0.3. Title search at `POST /api/v1/movie-research` and grounded Q&A at
@@ -82,6 +82,13 @@ exercise pilot (`feature-031`) and model question intents with live/degraded smo
 HTTPS acceptance evidence and integration guidance (MT01–19 PASS); MT20 remains
 `NOT_RUN` and is explicitly transferred to `ops-022` as a release gate. Controlled
 hosted release/closure (`feature-038`) remains Proposed.
+The [v0.2 learner UX backlog](capabilities/math-tutor/mvp-0.2-learner-ux-backlog.md)
+proposes a clearer protected learner journey. Frontend development and local
+checks can run while v0.1 DevOps work remains pending; publishing v0.2 waits
+for v0.1 closure. UX-001–009 are planned, with no active OpenSpec change or
+implementation. The earlier fraction and percentage curriculum targets remain deferred without a new version
+assignment. Durable progress and Next.js Blog account integration need separate
+design decisions.
 The first API slice has a 4–5 focused-hour target; it does not include browser
 or hosted delivery. English Tutor remains planned after Math Tutor; this priority
 does not change CAP-001 v0.1 acceptance.
@@ -121,7 +128,8 @@ MVP 0.1–0.5 scope and target architecture. The cross-product sequence is:
 | Platform | MVP 0.3–0.5 | Planned |
 | Product | CAP-001 Movie Research v0.1 | In progress; title search, Q&A, trace and usage are live; cost and M6 remain |
 | Product | CAP-001 Movie Research v0.2 UI | Proposed next stage; local client development can start, hosted demo and gateway release follow v0.1 acceptance |
-| Product | Math Tutor v0.1 | In progress; exact engine and direct session API complete; browser pilot and closed production release follow separate gates |
+| Product | Math Tutor v0.1 | In progress; engine, API, React pilot and MT01–19 acceptance complete; MT20 and controlled release pending |
+| Product | Math Tutor v0.2 Learner UX / Closed Demo | Proposed; UX-001–007 frontend/local work can precede v0.1 closure, UX-008 hosted release waits; no active change |
 | Product | English Tutor MVP 0.1 | Planned after Math Tutor; detailed scope not yet planned |
 
 Current planning inputs are [MVP_0.2_BACKLOG.md](MVP_0.2_BACKLOG.md) for
@@ -144,6 +152,7 @@ Additional documents:
 - [capabilities/movie-research/product-vision.md](capabilities/movie-research/product-vision.md) — Movie Research product vision.
 - [capabilities/movie-research/cap-001-movie-research-v0.2-ui-backlog.md](capabilities/movie-research/cap-001-movie-research-v0.2-ui-backlog.md) — proposed CAP-001 v0.2 browser demo, gateway and API integration backlog.
 - [capabilities/math-tutor/backlog.md](capabilities/math-tutor/backlog.md) — proposed Math Tutor v0.1 product slices, dependencies, and acceptance references.
+- [capabilities/math-tutor/mvp-0.2-learner-ux-backlog.md](capabilities/math-tutor/mvp-0.2-learner-ux-backlog.md) — proposed learner UX tasks, parallel frontend work and later closed-demo release gate.
 - [openspec-workflow.md](openspec-workflow.md) — the workflow for working with changes.
 - [../AGENTS.md](../AGENTS.md) — technical memo for agents and developers.
 - [../openspec/backlog.md](../openspec/backlog.md) — the queue of work.

@@ -126,6 +126,19 @@ was removed after its product-level content was integrated here and in the produ
 
 `feature-029`, `feature-030`, `feature-032`, `feature-031`, `feature-037`, `feature-033`, and `ops-026` are complete. Remaining order: `ops-022` selective-release live acceptance including MT20 evidence, then `feature-038` controlled hosted release and closure (`MATH-010`) after `ops-022`/`ops-025` prerequisite QA. The first local/dev browser pilot passed in `feature-031`, the budgeted live question smoke passed in `feature-037`, and `feature-033` archived the MT01–19 acceptance evidence with MT20 handed to `ops-022`.
 
+### Math Tutor v0.2 learner UX — proposed; frontend work independent of v0.1 release checks
+
+The [v0.2 learner UX backlog](../docs/capabilities/math-tutor/mvp-0.2-learner-ux-backlog.md)
+owns UX-001–009 and UX-T01–12. UX-001–007 can proceed while v0.1 DevOps checks
+remain pending, once the scope is agreed and the active-change slot is free.
+MT20 evidence and v0.1 closure gate the v0.2 hosted release (UX-008), not
+frontend development. Identity, durable learning progress and
+curriculum expansion are separate future decisions.
+
+| ID | Status | Scope | Design reference |
+|---|---|---|---|
+| `feature-039-math-tutor-learner-ux` | Proposed | Protected React learner home, exercise workspace and in-session timeline, contextual help, completion/recovery and responsive accessibility can be built and checked locally while v0.1 operations work is pending (UX-001–007). Hosted acceptance and controlled demo release (UX-008–009) wait for v0.1 closure. Reuse the current Math API and tester gateway; no new identity or durable progress. | `docs/capabilities/math-tutor/mvp-0.2-learner-ux-backlog.md` |
+
 Row template:
 
 ```md

@@ -4,6 +4,8 @@
 
 The [technical UI sprint](technical-ui-sprint.md) supplies the existing React shell, invited-tester access and protected hosting. TUI-004–005 are implemented and verified offline in archived `feature-036-math-demo-model-record`; TUI-006 core acceptance is complete in archived `ops-023-math-demo-live-acceptance`, with deferred rollback/log QA in proposed `ops-025-math-demo-post-release-qa`. Expanded gateway QA is complete in archived `ops-026-math-tutor-demo-gateway-qa`. It proves infrastructure, not Math Tutor product acceptance. `ops-022` selective release live acceptance and the `ops-025` follow-up remain pending; neither blocks local API/browser implementation or the supervised local pilot, but both must be resolved before the hosted product release.
 
+The separate [proposed v0.2 learner UX backlog](mvp-0.2-learner-ux-backlog.md) owns UX-001–009. Frontend development and local checks can proceed while v0.1 release/DevOps work remains pending; v0.1 closure is required before publishing v0.2. This work does not change v0.1 acceptance or add durable progress/accounts. Earlier fraction and percentage curriculum ideas remain deferred pending a later version decision.
+
 ## Product decisions
 
 - Use a bounded parser that builds trusted SymPy Integer/Rational values from validated tokens. The engine alone decides mathematical equivalence and completion. No arbitrary learner expression reaches `sympify`, `parse_expr` or executable code.

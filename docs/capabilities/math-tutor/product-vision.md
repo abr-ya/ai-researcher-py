@@ -1,6 +1,6 @@
 # Math Tutor — Product Vision
 
-**Version:** 0.1 · **Track:** Product · **Status:** Proposed · **Date:** 2026-12-22
+**Track:** Product · **Current version:** 0.1 (release pending) · **Next version:** 0.2 learner UX (proposed) · **Date:** 2026-12-30
 
 ## Problem and product
 
@@ -28,12 +28,12 @@ Keep Math Tutor independent of Research persistence, Movie Research, TMDB, web s
 
 | Version | Learner value |
 |---|---|
-| 0.1 | Simple one-variable linear equations with integer answers, including `x/k`; hints, questions, and checked steps. |
-| 0.2 | Full fraction work, rational answers, reduction, reciprocal operations, and common denominators. |
-| 0.3 | Percentages, ratios, proportions, and word problems. |
-| 0.4+ | Durable history, error analysis, adaptive difficulty, and visual explanations. |
+| 0.1 — release pending | Simple one-variable linear equations with integer answers, including `x/k`; hints, questions, and checked steps. |
+| 0.2 — proposed | A clear learner journey in the protected demo: choose an exercise, work through it, get help, finish and continue. See the [v0.2 learner UX backlog](mvp-0.2-learner-ux-backlog.md). |
+| Later, version unassigned | Full fraction work and rational answers; percentages, ratios, proportions and word problems. |
+| Later, version unassigned | Durable history, error analysis, adaptive difficulty and visual explanations; dependent on separate learner identity and progress decisions. |
 
-These levels are product design choices, not claims about exact school curriculum. No CAP number is assigned yet. The owner's requested fast Math Tutor path is reflected in the roadmap; promotion of individual changes still follows the one-active-change rule.
+These version scopes are product design choices, not claims about exact school curriculum. The UX-first v0.2 sequence is a proposal, not an approved change to the v0.1 release gate. Identity and seamless access with the owner's Next.js Blog, plus durable Learning Progress, require separate design decisions. No CAP number is assigned yet. Promotion of individual changes still follows the one-active-change rule.
 
 ## Success measures
 
