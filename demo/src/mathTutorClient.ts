@@ -24,10 +24,22 @@ export type MathCreation = { session: MathSnapshot; token: string };
 export type MathMessage =
   | { type: "step" | "question"; text: string; expected_revision: number }
   | { type: "hint"; expected_revision: number };
+export type MathLimitReason =
+  | "demo_session"
+  | "message_limit"
+  | "question_rate"
+  | "unknown";
+export type MathFailureReason =
+  | "network"
+  | "server"
+  | "request"
+  | "invalid_response";
 export type MathResult<T> =
   | { kind: "ok"; value: T }
   | { kind: "suspended"; username: string; notice: string }
-  | { kind: "signed-out" | "disabled" | "missing" | "conflict" | "limit" | "unavailable" | "failure" };
+  | { kind: "limit"; reason: MathLimitReason }
+  | { kind: "failure"; reason: MathFailureReason }
+  | { kind: "signed-out" | "disabled" | "missing" | "conflict" | "unavailable" };
 
 function record(value: unknown): Record<string, unknown> | null {
   return value !== null && typeof value === "object" && !Array.isArray(value)
@@ -91,6 +103,19 @@ function parseRead(value: unknown): MathSnapshot | null {
   return parseSnapshot(record(value)?.session);
 }
 
+async function parseLimitReason(response: Response): Promise<MathLimitReason> {
+  try {
+    const error = record(record(await response.json())?.error);
+    const message = error?.message;
+    if (message === "Demo session limit reached") return "demo_session";
+    if (message === "Session message limit reached") return "message_limit";
+    if (message === "Question rate limit reached") return "question_rate";
+  } catch {
+    // Fall through to the generic 429 message when the body is missing or malformed.
+  }
+  return "unknown";
+}
+
 async function request<T>(
   path: string,
   method: "GET" | "POST",
@@ -99,8 +124,9 @@ async function request<T>(
   token?: string,
   body?: object,
 ): Promise<MathResult<T>> {
+  let response: Response;
   try {
-    const response = await fetch(path, {
+    response = await fetch(path, {
       method,
       credentials: "same-origin",
       headers: {
@@ -109,25 +135,39 @@ async function request<T>(
       },
       ...(body ? { body: JSON.stringify(body) } : {}),
     });
-    if (response.status === 401) return { kind: "signed-out" };
-    if (response.status === 404) return { kind: missingKind };
-    if (response.status === 409) return { kind: "conflict" };
-    if (response.status === 429) return { kind: "limit" };
-    if (response.status === 503) return { kind: "unavailable" };
-    if (!response.ok) return { kind: "failure" };
-    const value: unknown = await response.json();
-    const notice = record(value);
-    if (notice?.status === "suspended" && boundedText(notice.username, 255)) {
-      return {
-        kind: "suspended", username: notice.username,
-        notice: boundedText(notice.notice, 255) ? notice.notice : "Demo access is suspended",
-      };
-    }
-    const parsed = parser(value);
-    return parsed === null ? { kind: "failure" } : { kind: "ok", value: parsed };
   } catch {
-    return { kind: "failure" };
+    return { kind: "failure", reason: "network" };
   }
+  if (response.status === 401) return { kind: "signed-out" };
+  if (response.status === 404) return { kind: missingKind };
+  if (response.status === 409) return { kind: "conflict" };
+  if (response.status === 429) {
+    return { kind: "limit", reason: await parseLimitReason(response) };
+  }
+  if (response.status === 503) return { kind: "unavailable" };
+  if (!response.ok) {
+    return {
+      kind: "failure",
+      reason: response.status >= 500 ? "server" : "request",
+    };
+  }
+  let value: unknown;
+  try {
+    value = await response.json();
+  } catch {
+    return { kind: "failure", reason: "invalid_response" };
+  }
+  const notice = record(value);
+  if (notice?.status === "suspended" && boundedText(notice.username, 255)) {
+    return {
+      kind: "suspended", username: notice.username,
+      notice: boundedText(notice.notice, 255) ? notice.notice : "Demo access is suspended",
+    };
+  }
+  const parsed = parser(value);
+  return parsed === null
+    ? { kind: "failure", reason: "invalid_response" }
+    : { kind: "ok", value: parsed };
 }
 
 export function createMathSession(level: MathLevel): Promise<MathResult<MathCreation>> {

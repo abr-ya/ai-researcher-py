@@ -69,6 +69,11 @@ async function renderSignedIn() {
   return fetchMock;
 }
 
+async function openTechnical() {
+  fireEvent.click(screen.getByRole("button", { name: "Техническая проверка" }));
+  await screen.findByText(TECH_LABEL);
+}
+
 beforeEach(() => {
   window.history.replaceState({}, "", "/demo/");
 });
@@ -84,19 +89,25 @@ describe("MathTutorPage", () => {
     const fetchMock = await renderSignedIn();
 
     expect(screen.queryByLabelText("Логин")).toBeNull();
-    expect(screen.getByText(TECH_LABEL)).toBeTruthy();
-    expect(screen.getByText("Пример вопроса: " + FIXED_QUESTION)).toBeTruthy();
-    expect(await screen.findByText(FIXED_MODEL_QUESTION)).toBeTruthy();
-    expect(screen.getByText(/не продуктовый тьютор/i)).toBeTruthy();
-    expect(fetchMock).toHaveBeenCalledTimes(2);
+    expect(screen.queryByText(TECH_LABEL)).toBeNull();
+    expect(screen.queryByText(/токенов/)).toBeNull();
+    expect(screen.getByRole("heading", { name: "Начнём с уравнения" })).toBeTruthy();
+    expect(fetchMock).toHaveBeenCalledTimes(1);
     const [url, init] = fetchMock.mock.calls[0];
     expect(url).toBe(SESSION_PATH);
     expect(init?.method).toBe("GET");
     expect(init?.credentials).toBe("same-origin");
+
+    await openTechnical();
+    expect(screen.getByText("Пример вопроса: " + FIXED_QUESTION)).toBeTruthy();
+    expect(await screen.findByText(FIXED_MODEL_QUESTION)).toBeTruthy();
+    expect(screen.getByText(/не продуктовый тьютор/i)).toBeTruthy();
+    expect(fetchMock).toHaveBeenCalledTimes(2);
   });
 
   it("starts in the idle state and previews the pending state", async () => {
     await renderSignedIn();
+    await openTechnical();
 
     expect(screen.getByTestId("fixture-state").textContent).toContain(
       "Выберите фикстуру",
@@ -110,6 +121,7 @@ describe("MathTutorPage", () => {
 
   it("previews the sample result with fixture usage", async () => {
     await renderSignedIn();
+    await openTechnical();
 
     fireEvent.click(
       screen.getByRole("button", { name: "Результат с usage" }),
@@ -128,6 +140,7 @@ describe("MathTutorPage", () => {
 
   it("shows unknown usage as unknown", async () => {
     await renderSignedIn();
+    await openTechnical();
 
     fireEvent.click(
       screen.getByRole("button", { name: "Результат без usage" }),
@@ -140,6 +153,7 @@ describe("MathTutorPage", () => {
 
   it("previews the failure state and recovers to idle", async () => {
     await renderSignedIn();
+    await openTechnical();
 
     fireEvent.click(screen.getByRole("button", { name: "Сбой" }));
     expect(screen.getByTestId("fixture-state").textContent).toContain(
@@ -180,7 +194,8 @@ describe("MathTutorPage", () => {
     fireEvent.click(screen.getByRole("button", { name: "Войти" }));
 
     await screen.findByText(/Вы вошли как alice/);
-    expect(screen.getByText("Пример вопроса: " + FIXED_QUESTION)).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Начать упражнение" })).toBeTruthy();
+    expect(screen.queryByText(TECH_LABEL)).toBeNull();
     expect(window.location.pathname).toBe("/demo/");
 
     const postCall = fetchMock.mock.calls.find(
@@ -371,6 +386,8 @@ describe("MathTutorPage", () => {
       return jsonResponse(500, {});
     });
     render(<MathTutorPage />);
+    await screen.findByText(/Вы вошли как alice/);
+    await openTechnical();
     expect(await screen.findByText(FIXED_MODEL_QUESTION)).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Проверить модель" }));
     expect(screen.getByRole("button", { name: "Запрос выполняется…" }).hasAttribute("disabled")).toBe(true);
@@ -410,6 +427,8 @@ describe("MathTutorPage", () => {
       return jsonResponse(500, {});
     });
     render(<MathTutorPage />);
+    await screen.findByText(/Вы вошли как alice/);
+    await openTechnical();
     await screen.findByText(FIXED_MODEL_QUESTION);
     fireEvent.click(screen.getByRole("button", { name: "Проверить модель" }));
     expect(await screen.findByRole("alert")).toBeTruthy();
@@ -430,6 +449,8 @@ describe("MathTutorPage", () => {
       return jsonResponse(500, {});
     });
     render(<MathTutorPage />);
+    await screen.findByText(/Вы вошли как alice/);
+    await openTechnical();
     await screen.findByText(FIXED_MODEL_QUESTION);
     fireEvent.click(screen.getByRole("button", { name: "Проверить модель" }));
     expect(await screen.findByRole("alert")).toBeTruthy();
@@ -443,6 +464,8 @@ describe("MathTutorPage", () => {
       return jsonResponse(500, {});
     });
     render(<MathTutorPage />);
+    await screen.findByText(/Вы вошли как alice/);
+    await openTechnical();
     expect(await screen.findByText("Проверка модели сейчас недоступна.")).toBeTruthy();
     expect(screen.queryByRole("button", { name: "Проверить модель" })).toBeNull();
     expect(screen.queryByText("Реальный ответ технической проверки:")).toBeNull();
@@ -464,6 +487,8 @@ describe("MathTutorPage", () => {
       return jsonResponse(500, {});
     });
     render(<MathTutorPage />);
+    await screen.findByText(/Вы вошли как alice/);
+    await openTechnical();
     await screen.findByText("private old answer");
     fireEvent.click(screen.getByRole("button", { name: "Проверить модель" }));
     await screen.findByLabelText("Логин");
@@ -482,6 +507,8 @@ describe("MathTutorPage", () => {
       return jsonResponse(500, {});
     });
     render(<MathTutorPage />);
+    await screen.findByText(/Вы вошли как alice/);
+    fireEvent.click(screen.getByRole("button", { name: "Техническая проверка" }));
     expect(await screen.findByText("Demo access is suspended")).toBeTruthy();
     expect(screen.queryByLabelText("Моя история проверки")).toBeNull();
     expect(screen.queryByRole("button", { name: "Проверить модель" })).toBeNull();
@@ -499,6 +526,8 @@ describe("MathTutorPage", () => {
     });
     render(<MathTutorPage />);
     await screen.findByText(/Вы вошли как alice/);
+    fireEvent.click(screen.getByRole("button", { name: "Техническая проверка" }));
+    await screen.findByText("Загрузка вопроса и истории…");
     fireEvent.click(screen.getByRole("button", { name: "Выйти" }));
     await screen.findByLabelText("Логин");
     finishHistory(jsonResponse(200, {

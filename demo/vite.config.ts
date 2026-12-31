@@ -10,6 +10,12 @@ export default defineConfig(({ mode }) => {
   const env = loadEnv(mode, "..", "");
   const apiKey =
     process.env.DEMO_DEV_API_KEY || (localBackend ? env.API_KEY || "" : "");
+  const targetOrigin = /^(https?:\/\/[^/]+)/i.exec(backend)?.[1] ?? backend;
+  const devOrigin =
+    process.env.DEMO_DEV_ORIGIN || (localBackend ? "" : targetOrigin);
+  const proxyHeaders: Record<string, string> = {};
+  if (apiKey) proxyHeaders["X-API-Key"] = apiKey;
+  if (devOrigin) proxyHeaders.Origin = devOrigin;
 
   return {
     base: "/demo/",
@@ -19,7 +25,7 @@ export default defineConfig(({ mode }) => {
         "/api/demo": {
           target: backend,
           changeOrigin: true,
-          headers: apiKey ? { "X-API-Key": apiKey } : undefined,
+          headers: Object.keys(proxyHeaders).length ? proxyHeaders : undefined,
         },
       },
     },

@@ -74,11 +74,30 @@ describe("Math Tutor demo client", () => {
   });
 
   it.each([
-    [401, "signed-out"], [404, "disabled"], [409, "conflict"],
-    [429, "limit"], [503, "unavailable"], [500, "failure"],
-  ] as const)("classifies create status %i as %s", async (status, kind) => {
+    [401, { kind: "signed-out" }],
+    [404, { kind: "disabled" }],
+    [409, { kind: "conflict" }],
+    [503, { kind: "unavailable" }],
+    [500, { kind: "failure", reason: "server" }],
+    [400, { kind: "failure", reason: "request" }],
+  ] as const)("classifies create status %i with its failure category", async (status, expected) => {
     mockResponse(status, { error: { code: "safe" } });
-    expect(await createMathSession("basic")).toEqual({ kind });
+    expect(await createMathSession("basic")).toEqual(expected);
+  });
+
+  it.each([
+    ["Demo session limit reached", "demo_session"],
+    ["Session message limit reached", "message_limit"],
+    ["Question rate limit reached", "question_rate"],
+    ["Some other limit", "unknown"],
+  ] as const)("reads the fixed 429 message %s as %s", async (message, reason) => {
+    mockResponse(429, { error: { code: "http_error", message } });
+    expect(await createMathSession("basic")).toEqual({ kind: "limit", reason });
+  });
+
+  it("uses the unknown limit reason for a malformed or missing 429 body", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () => new Response("not json", { status: 429 })));
+    expect(await createMathSession("basic")).toEqual({ kind: "limit", reason: "unknown" });
   });
 
   it("classifies a missing read separately from a disabled create", async () => {
@@ -101,7 +120,12 @@ describe("Math Tutor demo client", () => {
     { session_token: TOKEN, session: { ...snapshot(), capability: "other" } },
   ])("rejects malformed or unbounded creation data", async (body) => {
     mockResponse(201, body);
-    expect(await createMathSession("standard")).toEqual({ kind: "failure" });
+    expect(await createMathSession("standard")).toEqual({ kind: "failure", reason: "invalid_response" });
+  });
+
+  it("classifies malformed 200 JSON as an invalid response", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () => new Response("not json", { status: 200 })));
+    expect(await createMathSession("standard")).toEqual({ kind: "failure", reason: "invalid_response" });
   });
 
   it("treats a network error as uncertain and never writes browser persistence", async () => {
@@ -110,7 +134,7 @@ describe("Math Tutor demo client", () => {
     const mocked = vi.fn(async () => { throw new Error("offline"); });
     vi.stubGlobal("fetch", mocked);
     expect(await sendMathMessage(ID, TOKEN, { type: "hint", expected_revision: 2 }))
-      .toEqual({ kind: "failure" });
+      .toEqual({ kind: "failure", reason: "network" });
     expect(localGet).not.toHaveBeenCalled();
     expect(localSet).not.toHaveBeenCalled();
   });

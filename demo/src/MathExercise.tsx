@@ -1,23 +1,49 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import {
-  createMathSession, readMathSession, sendMathMessage,
-  type MathCreation, type MathLevel, type MathMessage, type MathResult,
+  createMathSession,
+  readMathSession,
+  sendMathMessage,
+  type MathCreation,
+  type MathFailureReason,
+  type MathLevel,
+  type MathLimitReason,
+  type MathMessage,
+  type MathResult,
   type MathSnapshot,
 } from "./mathTutorClient";
+import { CompletionPanel } from "./CompletionPanel";
+import { EquationDisplay } from "./EquationDisplay";
+import { LearnerHome } from "./LearnerHome";
+import { RecoveryState } from "./RecoveryState";
+import { SessionTimeline } from "./SessionTimeline";
+import { StepForm } from "./StepForm";
+import { TutorHelp } from "./TutorHelp";
+import { LEVEL_LABELS, type AccessChange, type TimelineEntry } from "./learnerTypes";
 
-type AccessChange = { kind: "signed-out" } | { kind: "suspended"; username: string; notice: string };
 type Props = { onAccessChange: (access: AccessChange) => void };
 type Exercise = MathCreation;
+type PendingKind = "create" | "step" | "hint" | "question" | "reconcile";
 
-const LEVEL_LABELS: Record<MathLevel, string> = {
-  basic: "Базовый", standard: "Стандартный", challenge: "Сложный",
+const LIMIT_MESSAGES: Record<MathLimitReason, string> = {
+  demo_session: "У вас уже три активных упражнения. Завершите одно или дождитесь окончания его срока, затем начните новое.",
+  message_limit: "В этом упражнении закончились сообщения (40). Начните новое упражнение.",
+  question_rate: "Слишком много вопросов за минуту. Подождите минуту и попробуйте снова.",
+  unknown: "Слишком много запросов или лимит исчерпан. Подождите минуту или повторите позже.",
 };
 
-function failureMessage(kind: MathResult<unknown>["kind"]): string {
-  switch (kind) {
+const FAILURE_MESSAGES: Record<MathFailureReason, string> = {
+  network: "Не удалось связаться с тренажёром. Проверьте подключение к интернету и попробуйте снова.",
+  server: "Тренажёр временно не смог ответить. Попробуйте ещё раз через минуту.",
+  request: "Не удалось отправить запрос. Обновите страницу и попробуйте снова.",
+  invalid_response: "Тренажёр прислал неожиданный ответ. Обновите страницу и попробуйте снова.",
+};
+
+function failureMessage(result: MathResult<unknown>): string {
+  switch (result.kind) {
     case "disabled": return "Математический тренажёр сейчас выключен.";
-    case "limit": return "Слишком много запросов или лимит исчерпан. Подождите минуту или повторите позже.";
+    case "limit": return LIMIT_MESSAGES[result.reason];
     case "unavailable": return "Тренажёр временно недоступен. Повторите позже.";
+    case "failure": return FAILURE_MESSAGES[result.reason];
     default: return "Не удалось получить ответ тренажёра. Попробуйте ещё раз.";
   }
 }
@@ -25,67 +51,113 @@ function failureMessage(kind: MathResult<unknown>["kind"]): string {
 export function MathExercise({ onAccessChange }: Props) {
   const [level, setLevel] = useState<MathLevel>("standard");
   const [exercise, setExercise] = useState<Exercise | null>(null);
+  const [timeline, setTimeline] = useState<TimelineEntry[]>([]);
   const [step, setStep] = useState("");
   const [question, setQuestion] = useState("");
-  const [feedback, setFeedback] = useState<string[]>([]);
-  const [pending, setPending] = useState(false);
+  const [pendingKind, setPendingKind] = useState<PendingKind | null>(null);
   const [needsSync, setNeedsSync] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [confirmRestart, setConfirmRestart] = useState(false);
   const mounted = useRef(true);
   const busy = useRef(false);
+  const epoch = useRef(0);
+  const nextEntryId = useRef(1);
+  const pending = pendingKind !== null;
 
   useEffect(() => {
     mounted.current = true;
-    return () => { mounted.current = false; };
+    return () => {
+      mounted.current = false;
+      epoch.current += 1;
+    };
   }, []);
 
   function accessChanged<T>(result: MathResult<T>): boolean {
     if (result.kind === "signed-out") {
+      resetToHome();
       onAccessChange({ kind: "signed-out" });
       return true;
     }
     if (result.kind === "suspended") {
+      resetToHome();
       onAccessChange(result);
       return true;
     }
     return false;
   }
 
-  async function run(action: () => Promise<void>) {
+  async function run(kind: PendingKind, action: (opEpoch: number) => Promise<void>) {
     if (busy.current) return;
     busy.current = true;
-    setPending(true);
+    const opEpoch = epoch.current;
+    setPendingKind(kind);
     setError(null);
     setMessage(null);
     try {
-      await action();
+      await action(opEpoch);
     } finally {
       busy.current = false;
-      if (mounted.current) setPending(false);
+      if (mounted.current) setPendingKind(null);
     }
   }
 
-  async function create() {
-    await run(async () => {
-      const result = await createMathSession(level);
-      if (!mounted.current || accessChanged(result)) return;
+  function resetToHome(notice: string | null = null) {
+    epoch.current += 1;
+    setExercise(null);
+    setTimeline([]);
+    setStep("");
+    setQuestion("");
+    setNeedsSync(false);
+    setConfirmRestart(false);
+    setPendingKind(null);
+    setError(null);
+    setMessage(notice);
+  }
+
+  function appendFeedback(kind: TimelineEntry["kind"], text: string | undefined, snapshot: MathSnapshot) {
+    const feedback = snapshot.last_feedback;
+    if (!feedback) return;
+    setTimeline((previous) => [
+      ...previous,
+      {
+        id: nextEntryId.current++,
+        kind,
+        ...(text !== undefined ? { text } : {}),
+        code: feedback.code,
+        message: feedback.message,
+        degraded: feedback.degraded,
+      },
+    ].slice(-40));
+  }
+
+  async function create(targetLevel: MathLevel = level) {
+    await run("create", async (opEpoch) => {
+      const result = await createMathSession(targetLevel);
+      if (!mounted.current || opEpoch !== epoch.current || accessChanged(result)) return;
       if (result.kind === "ok") {
+        epoch.current += 1;
         setExercise(result.value);
-        setFeedback([]);
+        setTimeline([]);
         setStep("");
         setQuestion("");
         setNeedsSync(false);
-        setMessage("Упражнение началось. Сессия живёт только на этой странице.");
+        setConfirmRestart(false);
+        setMessage(null);
+        setError(null);
       } else {
-        setError(failureMessage(result.kind));
+        setError(failureMessage(result));
       }
     });
   }
 
-  async function reconcile(current: Exercise, reason: "conflict" | "uncertain" | "manual") {
+  async function reconcile(
+    current: Exercise,
+    reason: "conflict" | "uncertain" | "manual",
+  ) {
+    const opEpoch = epoch.current;
     const result = await readMathSession(current.session.id, current.token);
-    if (!mounted.current || accessChanged(result)) return;
+    if (!mounted.current || opEpoch !== epoch.current || accessChanged(result)) return;
     if (result.kind === "ok") {
       setExercise({ ...current, session: result.value });
       setNeedsSync(false);
@@ -95,10 +167,7 @@ export function MathExercise({ onAccessChange }: Props) {
           ? "Состояние проверено после сбоя. Решите, нужно ли отправить сообщение снова."
           : "Состояние упражнения обновлено.");
     } else if (result.kind === "missing" || result.kind === "disabled") {
-      setExercise(null);
-      setFeedback([]);
-      setNeedsSync(false);
-      setMessage("Сессия истекла или была потеряна. Начните новое упражнение.");
+      resetToHome("Сессия истекла или была потеряна. Начните новое упражнение.");
     } else {
       setNeedsSync(true);
       setError("Не удалось проверить состояние. Обновите его перед новым сообщением.");
@@ -107,14 +176,25 @@ export function MathExercise({ onAccessChange }: Props) {
 
   async function submit(messageBody: MathMessage) {
     const current = exercise;
-    if (!current || needsSync || current.session.status !== "active" || !current.session.remaining_messages) return;
-    await run(async () => {
+    if (
+      !current ||
+      needsSync ||
+      confirmRestart ||
+      current.session.status !== "active" ||
+      !current.session.remaining_messages
+    ) return;
+    const kind: TimelineEntry["kind"] =
+      messageBody.type === "step" ? "step" : messageBody.type === "hint" ? "hint" : "question";
+    await run(kind, async (opEpoch) => {
       const result = await sendMathMessage(current.session.id, current.token, messageBody);
-      if (!mounted.current || accessChanged(result)) return;
+      if (!mounted.current || opEpoch !== epoch.current || accessChanged(result)) return;
       if (result.kind === "ok") {
         setExercise({ ...current, session: result.value });
-        const latest = result.value.last_feedback;
-        if (latest) setFeedback((previous) => [...previous, latest.message].slice(-10));
+        appendFeedback(
+          kind,
+          messageBody.type === "hint" ? undefined : messageBody.text,
+          result.value,
+        );
         if (messageBody.type === "step") setStep("");
         if (messageBody.type === "question") setQuestion("");
         setNeedsSync(false);
@@ -125,12 +205,9 @@ export function MathExercise({ onAccessChange }: Props) {
         setNeedsSync(true);
         await reconcile(current, "uncertain");
       } else if (result.kind === "missing" || result.kind === "disabled") {
-        setExercise(null);
-        setFeedback([]);
-        setNeedsSync(false);
-        setMessage("Сессия недоступна. Начните новое упражнение.");
+        resetToHome("Сессия недоступна. Начните новое упражнение.");
       } else {
-        setError(failureMessage(result.kind));
+        setError(failureMessage(result));
       }
     });
   }
@@ -143,85 +220,151 @@ export function MathExercise({ onAccessChange }: Props) {
     void submit({ type, text, expected_revision: current.session.revision });
   }
 
+  function handleNextExercise(snapshot: MathSnapshot) {
+    resetToHome();
+    setLevel(snapshot.level);
+    void create(snapshot.level);
+  }
+
+  function handleGoHome(snapshot: MathSnapshot) {
+    resetToHome();
+    setLevel(snapshot.level);
+  }
+
+  function handleConfirmRestart(snapshot: MathSnapshot) {
+    setLevel(snapshot.level);
+    resetToHome();
+  }
+
   const snapshot: MathSnapshot | null = exercise?.session ?? null;
-  const canSend = !!snapshot && snapshot.status === "active" && snapshot.remaining_messages > 0 && !pending && !needsSync;
+  const canSend = !!snapshot && snapshot.status === "active" &&
+    snapshot.remaining_messages > 0 && !pending && !needsSync && !confirmRestart;
+  const initialEpoch = snapshot === null && pendingKind === "create";
 
   return (
-    <section aria-label="Упражнение Math Tutor">
-      <h2>Математический тренажёр</h2>
-      <p>Шаги и подсказки проверяет сервер. Свободный вопрос обрабатывается по правилам тренажёра.</p>
+    <section className="learner-flow" aria-label="Упражнение Math Tutor">
       {!snapshot && (
-        <div>
-          <label htmlFor="math-level">Уровень</label>
-          <select id="math-level" value={level} disabled={pending}
-            onChange={(event) => setLevel(event.target.value as MathLevel)}>
-            {(Object.keys(LEVEL_LABELS) as MathLevel[]).map((value) => (
-              <option key={value} value={value}>{LEVEL_LABELS[value]}</option>
-            ))}
-          </select>
-          <button type="button" disabled={pending} onClick={() => { void create(); }}>
-            Начать упражнение
-          </button>
-        </div>
+        <LearnerHome
+          level={level}
+          onLevelChange={setLevel}
+          onStart={() => { void create(); }}
+          pending={initialEpoch}
+          notice={message}
+          error={error}
+        />
       )}
-      {snapshot && (
-        <div>
-          <p>Уровень: {LEVEL_LABELS[snapshot.level]}</p>
-          <p>Исходное уравнение: {snapshot.initial_equation}</p>
-          <p>Текущее уравнение: {snapshot.current_equation}</p>
-          <p>Ревизия: {snapshot.revision}; подсказок: {snapshot.hint_level}; сообщений осталось: {snapshot.remaining_messages}</p>
-          {snapshot.last_feedback && (
-            <div aria-live="polite">
-              {snapshot.last_feedback.degraded && (
-                <p>Временный ограниченный ответ, не ответ модели:</p>
-              )}
-              <p>Обратная связь: {snapshot.last_feedback.message}</p>
-            </div>
+
+      {snapshot && snapshot.status === "solved" && (
+        <>
+          <EquationDisplay
+            levelLabel={LEVEL_LABELS[snapshot.level]}
+            initialEquation={snapshot.initial_equation}
+            currentEquation={snapshot.current_equation}
+          />
+          <CompletionPanel
+            currentEquation={snapshot.current_equation}
+            levelLabel={LEVEL_LABELS[snapshot.level]}
+            pending={pending}
+            onNext={() => handleNextExercise(snapshot)}
+            onHome={() => handleGoHome(snapshot)}
+          />
+          <SessionTimeline entries={timeline} />
+          {message && <RecoveryState message={message} />}
+          {error && <RecoveryState tone="error" message={error} />}
+        </>
+      )}
+
+      {snapshot && snapshot.status === "active" && (
+        <div className="workspace-card">
+          <EquationDisplay
+            levelLabel={LEVEL_LABELS[snapshot.level]}
+            initialEquation={snapshot.initial_equation}
+            currentEquation={snapshot.current_equation}
+          />
+          <p className="status-meta">
+            Осталось сообщений: {snapshot.remaining_messages}. Подсказок: {snapshot.hint_level}.
+          </p>
+          <SessionTimeline entries={timeline} />
+          {pending && pendingKind !== "create" && (
+            <p role="status" className="status-line">Ожидание ответа тренажёра…</p>
           )}
-          {snapshot.status === "solved" ? (
-            <p role="status">Упражнение решено.</p>
-          ) : (
-            <>
-              <form onSubmit={(event) => submitText(event, "step")}>
-                <label htmlFor="math-step">Следующее равенство</label>
-                <input id="math-step" value={step} maxLength={256} disabled={!canSend}
-                  onChange={(event) => setStep(event.target.value)} />
-                <button type="submit" disabled={!canSend || !step.trim()}>Проверить шаг</button>
-              </form>
-              <button type="button" disabled={!canSend}
-                onClick={() => { void submit({ type: "hint", expected_revision: snapshot.revision }); }}>
-                Подсказка
-              </button>
-              <form onSubmit={(event) => submitText(event, "question")}>
-                <label htmlFor="math-question">Свободный вопрос</label>
-                <input id="math-question" value={question} maxLength={512} disabled={!canSend}
-                  onChange={(event) => setQuestion(event.target.value)} />
-                <button type="submit" disabled={!canSend || !question.trim()}>Задать вопрос</button>
-              </form>
-            </>
+          {message && <RecoveryState message={message} />}
+          {error && <RecoveryState tone="error" message={error} />}
+          <StepForm
+            value={step}
+            onChange={setStep}
+            onSubmit={(event) => submitText(event, "step")}
+            disabled={!canSend}
+            pending={pendingKind === "step"}
+          />
+          <TutorHelp
+            question={question}
+            onQuestionChange={setQuestion}
+            onAsk={(event) => submitText(event, "question")}
+            onHint={() => {
+              void submit({ type: "hint", expected_revision: snapshot.revision });
+            }}
+            disabled={!canSend}
+            pendingHint={pendingKind === "hint"}
+            pendingQuestion={pendingKind === "question"}
+          />
+          {snapshot.remaining_messages === 0 && (
+            <p role="status" className="status-line">
+              Сообщения в этом упражнении закончились. Начните новое упражнение.
+            </p>
           )}
           {needsSync && (
-            <button type="button" disabled={pending}
-              onClick={() => { void run(() => reconcile(exercise!, "manual")); }}>
+            <button
+              type="button"
+              className="secondary-button"
+              disabled={pending}
+              onClick={() => { void run("reconcile", () => reconcile(exercise!, "manual")); }}
+            >
               Обновить состояние
             </button>
           )}
-          {(snapshot.status === "solved" || snapshot.remaining_messages === 0) && (
-            <button type="button" onClick={() => { setExercise(null); setFeedback([]); setMessage(null); }}>
-              Новое упражнение
-            </button>
-          )}
-          {feedback.length > 1 && (
-            <div aria-label="Ответы этой страницы">
-              <h3>Последние ответы</h3>
-              <ul>{feedback.map((item, index) => <li key={index}>{item}</li>)}</ul>
+          {confirmRestart ? (
+            <div
+              className="confirm-panel"
+              role="alertdialog"
+              aria-labelledby="restart-confirm-text"
+            >
+              <p id="restart-confirm-text">
+                Начать упражнение заново? Текущий прогресс будет потерян.
+              </p>
+              <div className="action-row">
+                <button
+                  type="button"
+                  className="primary-button"
+                  disabled={pending}
+                  onClick={() => handleConfirmRestart(snapshot)}
+                >
+                  Да, начать заново
+                </button>
+                <button
+                  type="button"
+                  className="secondary-button"
+                  disabled={pending}
+                  onClick={() => setConfirmRestart(false)}
+                >
+                  Остаться
+                </button>
+              </div>
+            </div>
+          ) : (
+            <div className="workspace-footer">
+              <button
+                type="button"
+                className="text-button"
+                disabled={pending}
+                onClick={() => setConfirmRestart(true)}
+              >
+                Начать заново
+              </button>
             </div>
           )}
         </div>
       )}
-      {pending && <p role="status">Ожидание ответа тренажёра…</p>}
-      {message && <p role="status">{message}</p>}
-      {error && <p role="alert">{error}</p>}
     </section>
   );
 }

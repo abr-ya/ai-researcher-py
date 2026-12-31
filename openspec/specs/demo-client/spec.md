@@ -18,31 +18,35 @@ The demo client SHALL produce a browser artifact independently of the Python API
 - **THEN** the build produces static browser assets without rebuilding or modifying the Python API image
 
 ### Requirement: Math Tutor technical page states
-The demo client SHALL provide a Math Tutor page with a visible technical-sprint label and distinct idle, pending, result, and failure presentations. Offline fixtures SHALL remain clearly labeled as samples. The page SHALL label an answer as real only after a successful authenticated fixed-question call; an unavailable action SHALL NOT claim that a real tutoring response was produced.
+The demo client SHALL keep the fixed-question technical model smoke in a clearly labeled secondary technical view inside the protected page and SHALL keep developer-only fixtures labeled as samples. The learner-facing Math Tutor journey SHALL NOT show technical-sprint labels, token counts, cost or raw JSON. The technical view SHALL label an answer as real only after a successful authenticated fixed-question call and SHALL NOT claim a real tutoring response when unavailable.
 
 #### Scenario: Offline response preview
-- **WHEN** the developer selects the local fixture preview
-- **THEN** the page shows the fixed-question example, a clearly labeled sample response, and available or unknown sample usage without contacting a model
+- **WHEN** the developer selects the local fixture preview in the development build
+- **THEN** the technical view shows the fixed-question example, a clearly labeled sample response, and available or unknown sample usage without contacting a model
 
 #### Scenario: Offline failure preview
 - **WHEN** the developer selects the local failure fixture
-- **THEN** the page shows a safe failure state and offers a way back to idle
+- **THEN** the technical view shows a safe failure state and offers a way back to idle
 
 #### Scenario: Active tester starts a real action
-- **WHEN** a signed-in active tester starts the fixed model smoke
-- **THEN** the page shows a pending state, sends no prompt or upstream key from the browser, and prevents duplicate submission while the request is in flight
+- **WHEN** a signed-in active tester starts the fixed model smoke from the secondary technical view
+- **THEN** the view shows a pending state, sends no prompt or upstream key from the browser, and prevents duplicate submission while the request is in flight
 
 #### Scenario: Real answer and usage are shown
-- **WHEN** the authenticated action returns a successful interaction
-- **THEN** the page shows the returned bounded answer as a real technical smoke result, shows reported token counts or unknown usage, and refreshes that tester's recent history and total
+- **WHEN** the authenticated technical action returns a successful interaction
+- **THEN** the technical view shows the returned bounded answer as a real technical smoke result, shows reported token counts or unknown usage, and refreshes that tester's recent history and total
 
 #### Scenario: Real action fails
-- **WHEN** the action is disabled, rate limited, unavailable or fails safely
-- **THEN** the page shows a safe failure or unavailable state without inventing an answer or usage value, and the tester can inspect the refreshed history
+- **WHEN** the technical action is disabled, rate limited, unavailable or fails safely
+- **THEN** the technical view shows a safe failure or unavailable state without inventing an answer or usage value, and the tester can inspect the refreshed history
 
 #### Scenario: Access changes during use
-- **WHEN** the session becomes suspended, revoked or expired before an action or history request
-- **THEN** the page follows the existing suspended or signed-out flow and shows no other tester's records
+- **WHEN** the session becomes suspended, revoked or expired before a technical action or history request
+- **THEN** the view follows the existing suspended or signed-out flow and shows no other tester's records
+
+#### Scenario: Learner view stays free of technical details
+- **WHEN** an active tester is on the learner home, workspace, help or completion view
+- **THEN** no technical-sprint label, token count, cost or raw JSON is shown
 
 ### Requirement: Browser credential boundary
 The demo client SHALL use same-origin relative paths for future API calls and SHALL NOT contain an API key, provider credential, or tester credential in its source, built assets, or runtime configuration.
@@ -75,26 +79,34 @@ The demo client SHALL offer a tester sign-in form at `/demo/login/` that posts o
 - **THEN** the client clears the session server-side and the page returns to the signed-out state
 
 ### Requirement: Protected Math Tutor exercise flow
-The demo client SHALL let an active signed-in tester create a Math Tutor exercise at a chosen supported level and submit steps, hints, and free questions through the same-origin demo API. It SHALL show the safe session snapshot and latest feedback without calculating correctness in the browser.
+The demo client SHALL show a learner home inside the protected `/demo/` flow where an active tester chooses one supported level and starts an exercise. The workspace SHALL show the original and current equation, one step input, remaining turns and an in-memory newest-first chat dialogue pairing each learner request with the tutor response; correctness is not calculated in the browser.
 
 #### Scenario: Tester starts an exercise
-- **WHEN** an active tester chooses a supported level and starts an exercise
-- **THEN** the page shows the server-issued initial and current equation, level, remaining messages, and active state
+- **WHEN** an active tester chooses one supported level on the learner home and starts an exercise
+- **THEN** the page creates the session through the same-origin demo API, shows the server-issued initial and current equation, level, active state and remaining turns with an empty timeline, and prevents duplicate creation
 
 #### Scenario: Tester advances an exercise
-- **WHEN** the tester submits a step or requests a hint with the current revision
-- **THEN** the page shows the returned equation, feedback, hint level, revision, and remaining messages, and prevents duplicate submission while the request is pending
+- **WHEN** the tester submits a step with the current revision
+- **THEN** the workspace shows the returned equation, safe feedback and remaining turns, keeps the last accepted equation on rejection, and adds a distinct chat exchange with the learner step and tutor response for the accepted, rejected, unsupported or no-progress attempt while preventing duplicate submission
 
 #### Scenario: Question receives the temporary fallback
-- **WHEN** the tester submits a free question before model tutoring is available
-- **THEN** the page labels the returned fixed fallback as a temporary response and does not present it as a model answer
+- **WHEN** the tester submits a free question and the server returns the safe fallback
+- **THEN** the workspace labels the returned fixed fallback as degraded/temporary and does not present it as a raw model answer or reveal an answer
+
+#### Scenario: Tester requests a hint
+- **WHEN** the tester activates the dedicated Hint action
+- **THEN** the workspace sends a hint request with the current revision, shows a pending state, and adds a chat exchange showing that a hint was requested together with the returned server-controlled hint
+
+#### Scenario: Tester asks a question
+- **WHEN** the tester submits a question through the dedicated Ask Tutor action
+- **THEN** the workspace shows the learner's question text with the reviewed explanation, refusal, off-topic response or safe fallback returned by the server, labels degraded feedback as such, and does not expose raw model output or an answer
 
 #### Scenario: Exercise is solved
 - **WHEN** the server returns a solved session
-- **THEN** the page shows completion, stops offering messages for that session, and offers a new exercise
+- **THEN** the completion view shows success and the solved equation, stops offering message actions, and offers a next-exercise action without allowing further mutation of the solved session
 
 ### Requirement: Math Tutor browser recovery
-The demo client SHALL reconcile a revision conflict or ambiguous mutation result by reading the current session before offering a deliberate retry. It SHALL offer a new exercise when the session is unavailable and SHALL distinguish unavailable or disabled Math Tutor from learner feedback.
+The demo client SHALL reconcile a revision conflict or ambiguous mutation result by reading the current session before offering a deliberate retry. It SHALL present clear recovery states for expiry, stale revision, network or service failure, disabled Math Tutor, auth loss and restart with confirmation when discarding active work, and SHALL distinguish unavailable or disabled Math Tutor from learner feedback.
 
 #### Scenario: Revision conflict
 - **WHEN** a message returns 409
@@ -112,8 +124,24 @@ The demo client SHALL reconcile a revision conflict or ambiguous mutation result
 - **WHEN** creation returns 404, 429, or 503
 - **THEN** the page shows a safe unavailable or limit message without inventing an exercise or consuming a local turn
 
+#### Scenario: Limit refusal identifies the limit
+- **WHEN** creation or a message returns 429
+- **THEN** the page reads the fixed server reason and shows a distinct safe message for the three-session demo limit, the exhausted session message limit, or the question rate limit without inventing an exercise or consuming a local turn
+
+#### Scenario: Client failure explains the next step
+- **WHEN** the network request fails, the server returns an unexpected 4xx/5xx, or the response body is malformed
+- **THEN** the page shows a distinct safe Russian message for a connection problem, a temporary trainer failure or an unexpected response instead of one generic phrase, without inventing state
+
+#### Scenario: Restart discards active work
+- **WHEN** the tester starts a new exercise or restarts while an active session has progress
+- **THEN** the page asks for confirmation before discarding the active work and clears the previous timeline only after confirmation
+
+#### Scenario: Tester access changes during recovery
+- **WHEN** a recovery request reports suspension or lost authorization
+- **THEN** the page clears the private exercise state and follows the existing suspended or signed-out flow
+
 ### Requirement: Math Tutor browser state stays private
-The demo client SHALL keep the Math session token and display-only conversation in memory, use the token only in the documented header on same-origin session requests, and clear private exercise state when tester access ends or changes. It SHALL render equations and feedback as text and SHALL NOT expose the API key or private root.
+The demo client SHALL keep the Math session token, display-only conversation and timeline in memory, use the token only in the documented header on same-origin session requests, and clear private exercise and timeline state when tester access ends, changes or a new exercise starts. It SHALL render equations and feedback as text and SHALL NOT expose the API key or private root.
 
 #### Scenario: Protected session requests
 - **WHEN** the tester reads or advances an exercise
@@ -121,8 +149,35 @@ The demo client SHALL keep the Math session token and display-only conversation 
 
 #### Scenario: Tester access changes
 - **WHEN** the tester signs out, becomes suspended, or loses authorization during an exercise request
-- **THEN** the page clears the Math token and private exercise view and follows the existing access state
+- **THEN** the page clears the Math token, timeline and private exercise view and follows the existing access state
+
+#### Scenario: New exercise clears old state
+- **WHEN** the tester confirms a next exercise or restart
+- **THEN** the previous session token and timeline are cleared and no old equation or feedback remains visible
+
+#### Scenario: Late response from prior session
+- **WHEN** a previous session's create or message response arrives after a restart, new exercise or sign-out
+- **THEN** the late response is ignored and does not alter the visible learner state
 
 #### Scenario: Reload and text rendering
 - **WHEN** the page reloads or receives markup-like equation or feedback text
-- **THEN** no Math token or conversation is restored from browser persistence, and received text is rendered without executing markup
+- **THEN** no Math token, timeline or conversation is restored from browser persistence, and received text is rendered without executing markup
+
+### Requirement: Math Tutor responsive and accessible learner layout
+The demo client SHALL present the learner home, workspace, help and completion views with a responsive and accessible layout using semantic controls, visible labels, keyboard focus, live status announcements and readable escaped equations, with a bounded chat dialogue and inputs/help reachable on phones.
+
+#### Scenario: Phone layout
+- **WHEN** the learner views the Math Tutor flow at 320 px or 390 px width
+- **THEN** the primary start action remains reachable, the newest chat exchange is readable above the inputs, inputs and help controls remain reachable below the bounded dialogue, and equations and controls do not require horizontal scrolling
+
+#### Scenario: Tablet and desktop layout
+- **WHEN** the learner views the workspace at 768 px or desktop width
+- **THEN** the equation, feedback, controls and timeline use the available width with readable typography and visible hierarchy
+
+#### Scenario: Keyboard navigation
+- **WHEN** the learner navigates with Tab, Enter and Space
+- **THEN** every action is reachable and operable, focus is visible, and the active control is identifiable without color alone
+
+#### Scenario: Status and errors are announced
+- **WHEN** loading, pending, feedback, recovery or error state changes
+- **THEN** the interface exposes a readable status or alert region and does not rely on color alone to communicate the state
