@@ -2,15 +2,15 @@
 
 **Repository:** `ai-researcher-py` · **Track:** Product · **Product version:** 0.2 · **API version:** v1 (unchanged)
 
-**Date:** 2026-12-31 · **Status:** Local learner UX and owner-approved VPS-backed local-frontend acceptance (UX-001–UX-007) complete; hosted release acceptance (UX-008–UX-009) waits for v0.1 closure and a separate approved change · **OpenSpec change:** `feature-039-math-tutor-learner-ux`
+**Date:** 2026-12-31 · **Status:** Local learner UX and owner-approved VPS-backed local-frontend acceptance (UX-001–UX-007) complete; hosted release acceptance (UX-008–UX-009) waits for v0.1 closure and a separate approved change · **OpenSpec change:** `feature-039-math-tutor-learner-ux` (archived)
 
 ## 1. Release goal
 
 Deliver a friendly, self-explanatory learner experience for the already working one-variable linear equation tutor. A supervised tester should be able to sign into the protected React Demo, choose an exercise, solve it with feedback and AI-assisted explanations, finish, and start another exercise without a developer's help.
 
-The [0.1 status report](../../reports/math-tutor-status-2026-12-30.md) describes a working protected pilot and MT01–19 acceptance passed locally and in the hosted demo. MT20 (deployment/recovery evidence) remains pending. Frontend design, implementation and local testing may proceed while v0.1 DevOps checks are completed; those checks are not a prerequisite for UX-001–007. Close v0.1 independently before the v0.2 hosted release (UX-008). Confirm the current implementation and evidence during preflight. This document proposes work; it does not assert that any new feature has been implemented or that 0.1 is released.
+The [0.1 status report](../../reports/math-tutor-status-2026-12-30.md) describes a working protected pilot and MT01–19 acceptance passed locally and in the hosted demo. MT20 (deployment/recovery evidence) remains pending. Frontend design, implementation and local testing proceeded while v0.1 DevOps checks remain open; those checks were not a prerequisite for UX-001–007. Close v0.1 independently before the v0.2 hosted release (UX-008). This document records completed local UX work and proposes the remaining hosted release; it does not claim that v0.1 or v0.2 has been released.
 
-The earlier product vision assigned full fraction arithmetic to v0.2. This proposal instead prioritizes learner UX for v0.2. Fraction work and later curriculum expansion remain proposed without a new version assignment; their scope is not removed. The product vision and roadmap now identify this UX-first sequence as active for local UX work in `feature-039`, while hosted release remains gated on v0.1 closure. Do not change CAP identities or Platform Track numbering.
+The earlier product vision assigned full fraction arithmetic to v0.2. This proposal instead prioritizes learner UX for v0.2. Fraction work and later curriculum expansion remain proposed without a new version assignment; their scope is not removed. The product vision and roadmap now identify this UX-first sequence as locally complete in archived `feature-039`, while hosted release remains gated on v0.1 closure. Do not change CAP identities or Platform Track numbering.
 
 ## 2. Scope and boundaries
 
@@ -103,7 +103,7 @@ Release readiness requires UX-T01–11 PASS or an explicit owner-approved docume
 
 ## 7. Sequential OpenSpec plan
 
-The project uses one active OpenSpec change at a time. This workflow rule governs change promotion; it does not make unfinished v0.1 DevOps checks a dependency of frontend development. `feature-039-math-tutor-learner-ux` is now In Progress for planning and local UX work; UX-001 preflight is complete. UX-001–007 can progress while `ops-022`, `ops-025` and `feature-038` remain pending. Preflight on 2026-12-31 showed that a separate hosted release change is necessary: keeping this change active through UX-008–009 would occupy the single active slot while `ops-022` still has to run. This change stops after local UX-007 and archives; UX-008–009 are a follow-up proposed after v0.1 closure.
+The project uses one active OpenSpec change at a time. This workflow rule governs change promotion; it does not make unfinished v0.1 DevOps checks a dependency of frontend development. `feature-039-math-tutor-learner-ux` is archived after completing UX-001–007 while `ops-022`, `ops-025` and `feature-038` remain pending. Preflight on 2026-12-31 showed that a separate hosted release change is necessary: keeping this change active through UX-008–009 would occupy the single active slot while `ops-022` still has to run. This change stopped after local UX-007 and was archived; UX-008–009 are a follow-up proposed after v0.1 closure.
 
 | Order | Change | Tasks | Gate |
 |---|---|---|---|
@@ -135,7 +135,7 @@ Keep this file as the canonical v0.2 UX task list and link to it; do not duplica
 | `docs/capabilities/math-tutor/api-contract.md` | Source of actual consumer contract, examples, errors, session rules; link instead of creating another v1 contract; update only if verification shows factual gaps. |
 | `docs/capabilities/math-tutor/mvp-0.2-learner-ux-backlog.md` | This document: scope, UX tasks, acceptance, test handoff and estimate. |
 | `docs/capabilities/math-tutor/math-tutor-learner-ux-prototype/index.html` | Visual reference for React implementation; use its responsive direction, not its mock math verdicts, fixed answers or simulated model behavior. |
-| `openspec/backlog.md` and `openspec/changes/feature-039-math-tutor-learner-ux/` | Backlog row is In Progress; local learner UX and owner-approved VPS-backed local-frontend acceptance (UX-001–UX-007) are complete; only the hosted UX-008–UX-009 follow-up waits for v0.1 closure. |
+| `openspec/backlog.md` and `openspec/changes/archive/2026-12-31-feature-039-math-tutor-learner-ux/` | Backlog row is Done; local learner UX and owner-approved VPS-backed local-frontend acceptance (UX-001–UX-007) are complete; only the hosted UX-008–UX-009 follow-up waits for v0.1 closure. |
 | Release notes / status report (existing convention) | Record deployed SHAs, tests, known limitations and tester handoff; avoid duplicating backlog. |
 
 The existing capability folder is the document's location; no new hierarchy is needed. The proposed Product Track sequence is **0.1 Linear Equations → 0.2 Learner UX / Closed Demo → later Learning Progress and curriculum expansion**. Identity & Access is a separate design stream, with seamless Next.js Blog integration evaluated independently.

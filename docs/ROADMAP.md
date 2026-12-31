@@ -83,7 +83,7 @@ HTTPS acceptance evidence and integration guidance (MT01–19 PASS); MT20 remain
 `NOT_RUN` and is explicitly transferred to `ops-022` as a release gate. Controlled
 hosted release/closure (`feature-038`) remains Proposed.
 The [v0.2 learner UX backlog](capabilities/math-tutor/mvp-0.2-learner-ux-backlog.md)
-is active in `feature-039-math-tutor-learner-ux`: local learner UX is implemented and
+records local UX work completed in archived `feature-039-math-tutor-learner-ux`: the learner UX is implemented and
 offline component/build/asset/viewport checks pass; the owner-approved local-frontend
 two-tester flow through the hosted VPS gateway also passed without provider spend or
 VPS configuration changes. Publishing v0.2 still waits for v0.1 closure (`ops-022`/MT20,
@@ -131,7 +131,7 @@ MVP 0.1–0.5 scope and target architecture. The cross-product sequence is:
 | Product | CAP-001 Movie Research v0.1 | In progress; title search, Q&A, trace and usage are live; cost and M6 remain |
 | Product | CAP-001 Movie Research v0.2 UI | Proposed next stage; local client development can start, hosted demo and gateway release follow v0.1 acceptance |
 | Product | Math Tutor v0.1 | In progress; engine, API, React pilot and MT01–19 acceptance complete; MT20 and controlled release pending |
-| Product | Math Tutor v0.2 Learner UX / Closed Demo | In Progress (`feature-039`): local UX and VPS-backed local-frontend acceptance (UX-001–007) complete; UX-008–009 hosted release follows v0.1 closure |
+| Product | Math Tutor v0.2 Learner UX / Closed Demo | Local UX complete (`feature-039` archived); UX-008–009 hosted release follows v0.1 closure |
 | Product | English Tutor MVP 0.1 | Planned after Math Tutor; detailed scope not yet planned |
 
 Current planning inputs are [MVP_0.2_BACKLOG.md](MVP_0.2_BACKLOG.md) for
