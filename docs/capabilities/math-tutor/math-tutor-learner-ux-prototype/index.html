@@ -1,0 +1,239 @@
+<!doctype html>
+<html lang="ru">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Math Tutor — ученический интерфейс</title>
+    <link rel="stylesheet" href="styles.css" />
+  </head>
+  <body>
+    <header class="header">
+      <div class="wrap header-inner">
+        <button class="brand" id="brand" aria-label="Math Tutor — главная">
+          <span class="mark" aria-hidden="true">x</span>Math Tutor</button
+        ><span class="demo-label"
+          ><span class="dot" aria-hidden="true"></span>Локальный прототип</span
+        >
+      </div>
+    </header>
+    <main class="wrap main">
+      <section id="home" aria-labelledby="home-title">
+        <div class="home-top">
+          <h1 id="home-title" tabindex="-1">Решаем уравнения</h1>
+          <p>
+            Учись находить неизвестное самостоятельно. Учитель поможет, если ты
+            застрянешь.
+          </p>
+        </div>
+        <div class="hero">
+          <div>
+            <div class="label">Линейные уравнения</div>
+            <h2>Один шаг за раз.</h2>
+            <p>
+              Введи новое равенство, проверь его и продолжай. Можно попросить
+              подсказку или задать вопрос.
+            </p>
+          </div>
+          <div class="hero-math">
+            <div class="small muted">Пример</div>
+            <div class="math">2x + 4 = 16</div>
+            <div class="mini-step">−4 с обеих сторон → 2x = 12</div>
+          </div>
+        </div>
+        <div class="section-title">
+          <h2>Выбери сложность</h2>
+          <span class="small muted">Можно изменить перед новым заданием</span>
+        </div>
+        <div class="levels" role="group" aria-label="Уровень сложности">
+          <button class="level" data-level="basic" aria-pressed="false">
+            <span class="level-top"
+              ><span class="level-name">Начальный</span
+              ><span class="radio-mark" aria-hidden="true"></span></span
+            ><span class="example">x + 5 = 12</span
+            ><span class="desc">Одна операция, чтобы найти x.</span>
+          </button>
+          <button class="level" data-level="standard" aria-pressed="true">
+            <span class="level-top"
+              ><span class="level-name">Обычный</span
+              ><span class="radio-mark" aria-hidden="true"></span></span
+            ><span class="example">3x + 5 = 20</span
+            ><span class="desc">Две операции, перенос и деление.</span>
+          </button>
+          <button class="level" data-level="challenge" aria-pressed="false">
+            <span class="level-top"
+              ><span class="level-name">Сложный</span
+              ><span class="radio-mark" aria-hidden="true"></span></span
+            ><span class="example">3x + 2 = x + 12</span
+            ><span class="desc">Неизвестное в обеих частях.</span>
+          </button>
+        </div>
+        <div class="start-row">
+          <span class="small muted"
+            >Без таймера · Подсказки доступны во время решения</span
+          ><button class="btn primary" id="start">
+            Начать упражнение <span aria-hidden="true">→</span>
+          </button>
+        </div>
+      </section>
+      <section id="work" hidden aria-labelledby="work-title">
+        <div class="work-top">
+          <div>
+            <div class="breadcrumbs">Линейные уравнения / Упражнение</div>
+            <h2 id="work-title" tabindex="-1">Реши уравнение</h2>
+          </div>
+          <div class="actions">
+            <span class="badge" id="difficulty">Обычный</span
+            ><button class="btn ghost" id="change">← К выбору</button>
+          </div>
+        </div>
+        <div class="workspace">
+          <div>
+            <div class="panel equation-panel">
+              <div class="equation-top">
+                <h3>Твой ход</h3>
+                <span class="small muted" id="step-counter">Шаг 1</span>
+              </div>
+              <div class="math-stage">
+                <div class="initial">
+                  Исходное: <strong id="original"></strong>
+                </div>
+                <div class="stage-caption">Текущее уравнение</div>
+                <div class="math" id="current" aria-live="polite"></div>
+              </div>
+              <form class="step-area" id="step-form">
+                <label for="step-input">Запиши следующее равенство</label>
+                <div class="fields">
+                  <input
+                    id="step-input"
+                    class="step-input"
+                    placeholder="Например: 3x = 15"
+                    maxlength="80"
+                    autocomplete="off"
+                    spellcheck="false"
+                    required
+                    aria-describedby="step-guide"
+                  /><button class="btn primary" type="submit">
+                    Проверить шаг
+                  </button>
+                </div>
+                <div class="input-help" id="step-guide">
+                  Введи обе части уравнения через знак «=».
+                </div>
+              </form>
+              <div
+                class="feedback info"
+                id="feedback"
+                role="status"
+                aria-live="polite"
+              >
+                <strong>Начнём!</strong>
+                <span
+                  >Подумай, какую операцию можно выполнить с обеими
+                  частями.</span
+                >
+              </div>
+            </div>
+            <section class="panel history" aria-labelledby="history-title">
+              <h3 id="history-title">Твои шаги</h3>
+              <ol class="history-list" id="history"></ol>
+            </section>
+          </div>
+          <aside class="panel tutor" aria-labelledby="tutor-title">
+            <div class="tutor-heading">
+              <span class="avatar" aria-hidden="true">∴</span>
+              <div>
+                <h3 id="tutor-title">AI Tutor</h3>
+                <div class="muted small">Подсказки и объяснения</div>
+              </div>
+            </div>
+            <div
+              class="tutor-log"
+              id="tutor-log"
+              role="log"
+              aria-live="polite"
+            ></div>
+            <div class="help-actions">
+              <button class="btn full" id="hint">
+                <span>Получить подсказку</span
+                ><span aria-hidden="true">✦</span></button
+              ><span class="hint-note" id="hint-note"
+                >До 2 подсказок на текущий шаг</span
+              >
+            </div>
+            <div class="divider"></div>
+            <form id="question-form">
+              <label class="question-label" for="question-input"
+                >Есть вопрос?</label
+              ><textarea
+                class="question-input"
+                id="question-input"
+                placeholder="Почему нужно менять обе части?"
+                maxlength="180"
+                required
+              ></textarea
+              ><button class="btn full" type="submit" id="ask">
+                Спросить учителя
+              </button>
+            </form>
+            <div class="note">
+              Учитель помогает разобраться, но не выдаёт готовое решение.
+            </div>
+          </aside>
+        </div>
+      </section>
+      <section id="complete" hidden aria-labelledby="complete-title">
+        <div class="panel completion">
+          <div class="success-icon" aria-hidden="true">✓</div>
+          <h1 id="complete-title" tabindex="-1">Отличная работа!</h1>
+          <p>
+            Ты решил уравнение. Правильность последнего шага подтверждена в
+            демонстрационном сценарии.
+          </p>
+          <div class="completion-math">
+            <div class="small muted" id="completion-original"></div>
+            <div class="math" id="completion-result"></div>
+          </div>
+          <div class="stats">
+            <div class="stat">
+              <strong id="stat-steps">0</strong
+              ><span class="small muted">Верных шагов</span>
+            </div>
+            <div class="stat">
+              <strong id="stat-hints">0</strong
+              ><span class="small muted">Подсказок</span>
+            </div>
+          </div>
+          <div class="completion-actions">
+            <button class="btn primary" id="next">Следующее упражнение →</button
+            ><button class="btn" id="home-done">Выбрать сложность</button>
+          </div>
+          <div class="note">
+            Результаты этой демонстрации не сохраняются после перезагрузки.
+          </div>
+        </div>
+      </section>
+    </main>
+    <footer class="footer">
+      <div class="wrap">
+        <span>Math Tutor · MVP 0.2 — Learner UX</span
+        ><span
+          >Макет: фиксированные примеры, ответы имитируются, API не
+          подключён.</span
+        >
+      </div>
+    </footer>
+    <dialog class="dialog" id="confirm">
+      <h2>Прервать упражнение?</h2>
+      <p>Текущие шаги не сохранятся. Ты сможешь выбрать новое уравнение.</p>
+      <div class="dialog-actions">
+        <form method="dialog">
+          <button class="btn" value="cancel" autofocus>
+            Продолжить решение
+          </button>
+        </form>
+        <button class="btn primary" id="confirm-leave">К выбору</button>
+      </div>
+    </dialog>
+    <script src="app.js"></script>
+  </body>
+</html>

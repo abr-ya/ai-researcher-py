@@ -44,7 +44,7 @@ The earlier product vision assigned full fraction arithmetic to v0.2. This propo
 
 Use a calm educational layout for grades 5–6, large equation area, readable typography, not a generic chat or admin panel. Russian learner-facing copy is the initial default, consistent with v0.1; keep strings centralized so later localization is inexpensive. Avoid developer vocabulary, trace panels, token counts, costs and raw JSON. Keep feedback semantic, understandable and not dependent on color alone. Mobile browser testing is required; no native mobile app.
 
-The [local HTML prototype](math-tutor-learner-ux-prototype.html) is a visual and interaction reference for home, exercise and completion states. It already has responsive breakpoints, but the production phone layout should keep the primary start action easy to reach and place Hint / Ask Tutor before the expanding step history. Check small phones at 320 px, common phones around 390 px, tablet width around 768 px and desktop. The prototype's fixed exercises, client-side verdicts, simulated answers and arbitrary input/question caps are illustrative only; they must not replace the existing backend contract or learner-safety rules. Do not copy its worked example into a live exercise if it reveals a possible next step or answer.
+The [local HTML prototype](math-tutor-learner-ux-prototype/index.html) is a visual and interaction reference for home, exercise and completion states. It already has responsive breakpoints, but the production phone layout should keep the primary start action easy to reach and place Hint / Ask Tutor before the expanding step history. Check small phones at 320 px, common phones around 390 px, tablet width around 768 px and desktop. The prototype's fixed exercises, client-side verdicts, simulated answers and arbitrary input/question caps are illustrative only; they must not replace the existing backend contract or learner-safety rules. Do not copy its worked example into a live exercise if it reveals a possible next step or answer.
 
 ## 4. Integration contract and implementation rules
 
@@ -134,7 +134,7 @@ Keep this file as the canonical v0.2 UX task list and link to it; do not duplica
 | `docs/capabilities/math-tutor/backlog.md` | Keep the v0.1 task history intact and link this separate v0.2 UX backlog. |
 | `docs/capabilities/math-tutor/api-contract.md` | Source of actual consumer contract, examples, errors, session rules; link instead of creating another v1 contract; update only if verification shows factual gaps. |
 | `docs/capabilities/math-tutor/mvp-0.2-learner-ux-backlog.md` | This document: scope, UX tasks, acceptance, test handoff and estimate. |
-| `docs/capabilities/math-tutor/math-tutor-learner-ux-prototype.html` | Visual reference for React implementation; use its responsive direction, not its mock math verdicts, fixed answers or simulated model behavior. |
+| `docs/capabilities/math-tutor/math-tutor-learner-ux-prototype/index.html` | Visual reference for React implementation; use its responsive direction, not its mock math verdicts, fixed answers or simulated model behavior. |
 | `openspec/backlog.md` and `openspec/changes/feature-039-math-tutor-learner-ux/` | Backlog row is In Progress; local learner UX and owner-approved VPS-backed local-frontend acceptance (UX-001–UX-007) are complete; only the hosted UX-008–UX-009 follow-up waits for v0.1 closure. |
 | Release notes / status report (existing convention) | Record deployed SHAs, tests, known limitations and tester handoff; avoid duplicating backlog. |
 
