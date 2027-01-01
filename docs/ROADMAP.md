@@ -79,15 +79,15 @@ and [development todo](capabilities/math-tutor/mvp-0.1-todo.md)
 record the product gates. The tester-bound demo gateway (`feature-032`), local/dev React
 exercise pilot (`feature-031`) and model question intents with live/degraded smoke
 (`feature-030`, `feature-037`) are archived. `feature-033` is archived with closed
-HTTPS acceptance evidence and integration guidance (MT01–19 PASS); MT20 remains
-`NOT_RUN` and is explicitly transferred to `ops-022` as a release gate. Controlled
+HTTPS acceptance evidence and integration guidance (MT01–19 PASS); the transferred
+MT20 selective rollback/restore check passed in `ops-022` on 2027-01-01. Controlled
 hosted release/closure (`feature-038`) remains Proposed.
 The [v0.2 learner UX backlog](capabilities/math-tutor/mvp-0.2-learner-ux-backlog.md)
 records local UX work completed in archived `feature-039-math-tutor-learner-ux`: the learner UX is implemented and
 offline component/build/asset/viewport checks pass; the owner-approved local-frontend
 two-tester flow through the hosted VPS gateway also passed without provider spend or
-VPS configuration changes. Publishing v0.2 still waits for v0.1 closure (`ops-022`/MT20,
-`ops-025`, `feature-038`) and a separate follow-up hosted release change.
+VPS configuration changes. Publishing v0.2 still waits for v0.1 closure (archive of
+`ops-022`, the `ops-025` follow-up, `feature-038`) and a separate follow-up hosted release change.
 The earlier fraction and percentage curriculum targets remain deferred without a new version
 assignment. Durable progress and Next.js Blog account integration need separate
 design decisions.
@@ -130,7 +130,7 @@ MVP 0.1–0.5 scope and target architecture. The cross-product sequence is:
 | Platform | MVP 0.3–0.5 | Planned |
 | Product | CAP-001 Movie Research v0.1 | In progress; title search, Q&A, trace and usage are live; cost and M6 remain |
 | Product | CAP-001 Movie Research v0.2 UI | Proposed next stage; local client development can start, hosted demo and gateway release follow v0.1 acceptance |
-| Product | Math Tutor v0.1 | In progress; engine, API, React pilot and MT01–19 acceptance complete; MT20 and controlled release pending |
+| Product | Math Tutor v0.1 | In progress; engine, API, React pilot and MT01–20 acceptance complete; controlled release pending |
 | Product | Math Tutor v0.2 Learner UX / Closed Demo | Local UX complete (`feature-039` archived); UX-008–009 hosted release follows v0.1 closure |
 | Product | English Tutor MVP 0.1 | Planned after Math Tutor; detailed scope not yet planned |
 
