@@ -103,7 +103,7 @@ Release readiness requires UX-T01–11 PASS or an explicit owner-approved docume
 
 ## 7. Sequential OpenSpec plan
 
-The project uses one active OpenSpec change at a time. This workflow rule governs change promotion; it does not make unfinished v0.1 DevOps checks a dependency of frontend development. `feature-039-math-tutor-learner-ux` is archived after completing UX-001–007 while `ops-022`, `ops-025` and `feature-038` remain pending. Preflight on 2026-12-31 showed that a separate hosted release change is necessary: keeping this change active through UX-008–009 would occupy the single active slot while `ops-022` still has to run. This change stopped after local UX-007 and was archived; UX-008–009 are a follow-up proposed after v0.1 closure.
+The project uses one active OpenSpec change at a time. This workflow rule governs change promotion; it does not make unfinished v0.1 DevOps checks a dependency of frontend development. `feature-039-math-tutor-learner-ux` is archived after completing UX-001–007; `ops-022` live rollback/restore and MT20 evidence passed on 2027-01-01, with archival pending, while `ops-025` and `feature-038` remain pending. Preflight on 2026-12-31 showed that a separate hosted release change is necessary: keeping this change active through UX-008–009 would occupy the single active slot while `ops-022` had to run. This change stopped after local UX-007 and was archived; UX-008–009 are a follow-up proposed after v0.1 closure.
 
 | Order | Change | Tasks | Gate |
 |---|---|---|---|
