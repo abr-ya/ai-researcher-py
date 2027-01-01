@@ -45,6 +45,19 @@ def _call(
     return LLMToolCall(call_id=call_id, name=name, arguments=arguments)
 
 
+def _profile(category: str, **flags: bool) -> dict[str, object]:
+    return {
+        "category": category,
+        "fractions": flags.get("fractions", False),
+        "parentheses": flags.get("parentheses", False),
+        "variable_both_sides": flags.get("variable_both_sides", False),
+        "negative": flags.get("negative", False),
+    }
+
+
+TWO_STEP_PROFILE = _profile("two_step")
+
+
 class MathToolDefinitionTests(unittest.TestCase):
     def test_exactly_three_tools_with_strict_empty_object_schemas(self) -> None:
         self.assertEqual(len(MATH_TOOLS), 3)
@@ -108,17 +121,46 @@ class MathToolHandlerTests(unittest.TestCase):
         for equation, expected in cases.items():
             with self.subTest(equation=equation):
                 report = analyze_equation(_context(equation))
-                self.assertEqual(set(report), {"category"})
+                self.assertEqual(
+                    set(report),
+                    {"category", "fractions", "parentheses", "variable_both_sides", "negative"},
+                )
                 self.assertEqual(report["category"], expected)
                 self.assertIn(report["category"], EQUATION_CATEGORIES)
+                for flag in ("fractions", "parentheses", "variable_both_sides", "negative"):
+                    self.assertIsInstance(report[flag], bool)
+
+    def test_analyze_equation_reports_bounded_structural_flags(self) -> None:
+        cases = {
+            "x + 5 = 12": _profile("one_step_add_sub"),
+            "x - 5 = 12": _profile("one_step_add_sub", negative=True),
+            "2x = 12": _profile("one_step_mul_div"),
+            "-2x = -12": _profile("one_step_mul_div", negative=True),
+            "2x + 4 = 16": TWO_STEP_PROFILE,
+            "3x + 2 = x + 12": _profile("variable_both_sides", variable_both_sides=True),
+            "(x + 3)/2 = 5": _profile("grouped_fraction", fractions=True, parentheses=True),
+            "x/3 + 2 = 7": _profile("fraction_term", fractions=True),
+            "x + x = 10": _profile("other_linear"),
+        }
+        for equation, expected in cases.items():
+            with self.subTest(equation=equation):
+                self.assertEqual(analyze_equation(_context(equation)), expected)
+
+    def test_analyze_equation_unsupported_shape_uses_safe_conservative_profile(self) -> None:
+        context = MathToolContext(
+            exercise=self.context.exercise,
+            current_equation="x/0 = 1",
+        )
+        self.assertEqual(analyze_equation(context), _profile("other_linear"))
 
     def test_analyze_equation_result_has_no_equation_coefficients_or_root(self) -> None:
         report = analyze_equation(self.context)
-        self.assertEqual(report, {"category": "two_step"})
+        self.assertEqual(report, TWO_STEP_PROFILE)
         rendered = repr(report)
         for secret in ("2x", "16", "6", "root", "coefficient"):
             self.assertNotIn(secret, rendered)
         self.assertNotIn("16", str(report.values()))
+        self.assertFalse(any(character.isdigit() for character in rendered))
 
     def test_validate_step_reports_only_bounded_verdicts(self) -> None:
         cases = {
@@ -174,11 +216,11 @@ class MathToolExecutionSafetyTests(unittest.TestCase):
         for arguments in ("{}", " { } ", "\n{}\t"):
             with self.subTest(arguments=arguments):
                 report = execute_math_tool(_call(arguments=arguments), self.context)
-                self.assertEqual(report, {"category": "two_step"})
+                self.assertEqual(report, TWO_STEP_PROFILE)
                 question_report = execute_question_tool(
                     _call(arguments=arguments), self.context
                 )
-                self.assertEqual(question_report, {"category": "two_step"})
+                self.assertEqual(question_report, TWO_STEP_PROFILE)
 
     def test_approved_step_tools_run_with_server_supplied_step(self) -> None:
         validate_report = execute_math_tool(
@@ -277,7 +319,7 @@ class MathToolExecutionSafetyTests(unittest.TestCase):
         first = execute_question_tool(_call(), self.context)
         first["category"] = "mutated"
         second = execute_question_tool(_call(), self.context)
-        self.assertEqual(second, {"category": "two_step"})
+        self.assertEqual(second, TWO_STEP_PROFILE)
         self.assertNotIn("6", repr(second))
         self.assertNotIn("root", repr(second))
         self.assertNotIn("_parsed", repr(self.context))

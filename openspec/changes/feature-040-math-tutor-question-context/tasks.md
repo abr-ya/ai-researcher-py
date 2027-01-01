@@ -3,7 +3,7 @@
 ## 1. Preflight and safe equation profile
 
 - [x] 1.1 Record the `feature-040` preflight: inspect `math_tutor_tools.py`, `math_tutor_questions.py`, current `math-tutor-tools` spec, tests and the `feature-033`/`feature-039` baseline; confirm no active OpenSpec change and record baseline `40` targeted tool/question tests OK on 2027-01-01. Verification: findings are recorded in `design.md` Context and baseline command output is recorded.
-- [ ] 1.2 Extend `analyze_equation` with the bounded boolean structural profile (`fractions`, `parentheses`, `variable_both_sides`, `negative`) derived from parsed normalized tokens while preserving `category` and the empty-argument tool schema. Verification: `uv run --offline python -m unittest tests.test_math_tutor_tools -q` passes with tests for every flag, `other_linear`/unsupported inputs and no numbers, coefficients, equation text, root or evaluated equality in the report.
+- [x] 1.2 Extend `analyze_equation` with the bounded boolean structural profile (`fractions`, `parentheses`, `variable_both_sides`, `negative`) derived from parsed normalized tokens while preserving `category` and the empty-argument tool schema. Verification: `uv run --offline python -m unittest tests.test_math_tutor_tools -q` passes with tests for every flag, `other_linear`/unsupported inputs and no numbers, coefficients, equation text, root or evaluated equality in the report.
 
 ## 2. Safe prompt context and operation-choice intents
 
@@ -20,6 +20,10 @@
 - [ ] 4.1 Update `docs/capabilities/math-tutor/api-contract.md` (and any affected Math Tutor scope/integration notes) with the safe structural profile, operation-choice intents/templates and the rule-based no-number-echo limitation; update the `feature-040` backlog/status references when implementation is verified. Verification: docs links/format check and `openspec validate feature-040-math-tutor-question-context --strict` pass.
 - [ ] 4.2 Run final offline verification on the completed code: `uv run --offline ruff check .`, targeted tool/question/API tests (and offline demo gateway regression), and existing demo client tests if the client is touched (none expected). Record exact commands/counts in the change Verification notes. Verification: all executed checks pass and results are recorded.
 - [ ] 4.3 After explicit owner approval and budget, run one bounded live model question asking whether multiplying both sides by 4 is appropriate, verifying a reviewed non-degraded explanation with an observed model request/usage and `cost=null` (or an owner-approved explicit exception), and record only redacted outcome/request/tool/duration/usage/cost data. Verification: redacted live evidence is recorded; no automatic retry, prompt/raw question/root/secret is recorded. Do not run live provider calls in CI.
+
+## Verification
+
+- 2027-01-01, stage 1 (`1.2`): extended `app/services/math_tutor_tools.py` (`analyze_equation` calls a new `equation_profile` returning `category`, `fractions`, `parentheses`, `variable_both_sides`, `negative`); tool description updated. Added tool tests for every flag, unsupported/conservative profile, no digits/equation/coefficient/root in the report and updated the existing question tool-continuation expected report. Verification: `uv run --offline python -m unittest tests.test_math_tutor_tools tests.test_math_tutor_questions -q` -> `42` tests OK; `uv run --offline ruff check .` -> `All checks passed!`; `git diff --check` clean.
 
 ## Workflow follow-up
 

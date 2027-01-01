@@ -495,7 +495,16 @@ class QuestionToolLoopTests(unittest.TestCase):
         self.assertIsInstance(result, LLMToolResult)
         self.assertEqual(assistant.tool_calls[0].call_id, "call_1")
         self.assertEqual(result.call_id, "call_1")
-        self.assertEqual(json.loads(result.content), {"category": "two_step"})
+        self.assertEqual(
+            json.loads(result.content),
+            {
+                "category": "two_step",
+                "fractions": False,
+                "parentheses": False,
+                "variable_both_sides": False,
+                "negative": False,
+            },
+        )
         self.assertEqual(factory.provider.closed, 2)
 
     def test_slow_first_call_shortens_the_second_request_budget(self) -> None:
