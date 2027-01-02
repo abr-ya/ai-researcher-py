@@ -18,7 +18,7 @@ Preflight findings (2027-01-01, `master` at `2ca2f5c`, branch `feature-040-math-
 
 - Give the model enough safe shape context to distinguish fraction, parentheses, both-sides and negative-term equations without sending the equation or its numbers.
 - Add reviewed operation-choice intents and Russian templates so questions such as "стоит ли умножить обе части на 4?" receive relevant guidance rather than only a generic equality rule.
-- Preserve every existing safety, privacy, rate/concurrency, fallback and response-envelope invariant; prove the new behavior with offline tests and one separately approved bounded live smoke.
+- Preserve every existing safety, privacy, rate/concurrency, fallback and response-envelope invariant; prove the new behavior with automated/offline tests. Manual live smoke/real-UI checks are deliberately minimal and separated into proposed `ops-029-math-tutor-question-context-qa`.
 
 **Non-Goals:**
 
@@ -56,9 +56,9 @@ The HTTP request/response schemas and statuses do not change: explanation still 
 
 ## Risks / Trade-offs
 
-- **Model ignores the profile or chooses a generic intent** -> Keep the question and profile in the bounded prompt; add fake-provider tests for operation questions and one separately approved live smoke to observe a real model-selected intent. Do not weaken templates or show raw model output.
+- **Model ignores the profile or chooses a generic intent** -> Keep the question and profile in the bounded prompt; add fake-provider tests for operation questions. A separate minimal real-model observation is tracked in proposed `ops-029-math-tutor-question-context-qa`; do not weaken templates or show raw model output here.
 - **Structural flags misclassify an unsupported or unusual shape** -> Derive flags only from parsed normalized tokens; fall back to conservative false flags/`other_linear`; cover generated equations and unsafe inputs in tests.
-- **Prompt growth raises token usage** -> Profile is a fixed short line with four booleans; existing 512-character question, 512-token output, two-request and provider deadline bounds remain unchanged; observe actual usage in the live smoke.
+- **Prompt growth raises token usage** -> Profile is a fixed short line with four booleans; existing 512-character question, 512-token output, two-request and provider deadline bounds remain unchanged; actual usage can be checked in the separate QA slice if the owner runs it.
 - **Users expect the exact number from their question to be repeated** -> Templates deliberately do not echo model-supplied parameters; document that operation guidance is rule-based and coefficient-free. A future parameterized template would require an explicit contract/privacy change.
 
 ## Migration Plan

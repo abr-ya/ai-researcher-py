@@ -290,6 +290,53 @@ class _DirectQuestionCase(unittest.TestCase):
         self.assertEqual(feedback["message"], OFF_TOPIC_TEMPLATE)
         self.assertEqual(len(factory.provider.requests), 5)
 
+    def test_operation_choice_intents_return_reviewed_explanations(self) -> None:
+        factory = _RecordingFactory(
+            [
+                _final("multiply_both_sides"),
+                _final("divide_both_sides"),
+                _final("move_term"),
+            ]
+        )
+        client, _, session_id, headers = self._client(factory)
+        cases = (
+            ("multiply_both_sides", "Стоит ли умножить обе части на 4?"),
+            ("divide_both_sides", "Можно ли разделить обе части на 2?"),
+            ("move_term", "Стоит ли перенести слагаемое?"),
+        )
+        for revision, (intent, question) in enumerate(cases):
+            response = self._message(
+                client,
+                session_id,
+                headers,
+                {"type": "question", "text": question, "expected_revision": revision},
+            )
+            self.assertEqual(response.status_code, 200, response.text)
+            self.assertEqual(response.headers["cache-control"], "no-store")
+            payload = response.json()
+            self.assertEqual(set(payload), {"session"})
+            session = payload["session"]
+            feedback = session["last_feedback"]
+            self.assertEqual(set(feedback), {"code", "message", "degraded"})
+            self.assertEqual(
+                (feedback["code"], feedback["message"], feedback["degraded"]),
+                ("explanation", EXPLANATION_TEMPLATES[intent], False),
+            )
+            self.assertNotIn(question, response.text)
+            self.assertNotIn(intent, feedback["message"])
+            self.assertEqual(session["revision"], revision + 1)
+            self.assertEqual(session["remaining_messages"], 40 - (revision + 1))
+            self.assertEqual(session["current_equation"], EQUATION)
+            self.assertEqual(session["hint_level"], 0)
+        self.assertEqual(len(factory.provider.requests), 3)
+        for request in factory.provider.requests:
+            self.assertIn(
+                "Признаки уравнения: дроби=нет; скобки=нет; x с обеих сторон=нет; минус=нет",
+                request.user_prompt,
+            )
+            self.assertNotIn("2x", request.user_prompt)
+            self.assertNotIn("16", request.user_prompt)
+
     def test_question_rate_limit_returns_429_without_consuming_turn_or_reservation(self) -> None:
         factory = _RecordingFactory(
             [_final("equality") for _ in range(QUESTIONS_PER_MINUTE_PER_TESTER + 1)]
@@ -504,6 +551,72 @@ class DemoQuestionApiTests(unittest.TestCase):
         )
         self.assertNotIn(CONCEPT_QUESTION, response.text)
         self.assertEqual(list(questions._rate_windows), [f"demo:{testers.rows['alice'].id}"])
+
+    def test_demo_operation_choice_intent_uses_reviewed_template_and_safe_prompt(self) -> None:
+        generator = patch(
+            "app.services.math_tutor_sessions.generate_exercise",
+            return_value=_exercise(),
+        )
+        generator.start()
+        self.addCleanup(generator.stop)
+        testers = _Testers()
+        settings = Settings(
+            _env_file=None,
+            api_key=KEY,
+            math_tutor_enabled=True,
+            llm_enabled=True,
+            llm_api_key="fake-llm-key",
+            llm_model="fake-model",
+            llm_timeout_seconds=30.0,
+            llm_max_output_tokens=2000,
+            llm_temperature=0.2,
+            demo_session_secret=DEMO_SECRET,
+            math_tutor_demo_allowed_origin=DEMO_ORIGIN,
+        )
+        factory = _RecordingFactory([_final("move_term")])
+        questions = MathTutorQuestions(factory, clock=_Clock())
+        application = create_app()
+        application.dependency_overrides[get_settings] = lambda: settings
+        application.dependency_overrides[get_demo_tester_service] = lambda: testers
+        application.state.math_tutor_questions = questions
+        client = TestClient(application, base_url=DEMO_ORIGIN, raise_server_exceptions=False)
+        self.addCleanup(client.close)
+        base_headers = {
+            "X-API-Key": KEY,
+            "Cookie": f"demo_session={create_session_token('alice', DEMO_SECRET)}",
+            "Origin": DEMO_ORIGIN,
+        }
+        created = client.post(DEMO_PATH, json={}, headers=base_headers)
+        self.assertEqual(created.status_code, 201, created.text)
+        body = created.json()
+        headers = base_headers | {"X-Math-Session-Token": body["session_token"]}
+        question = "Стоит ли перенести слагаемое?"
+        response = client.post(
+            f"{DEMO_PATH}/{body['session']['id']}/messages",
+            json={"type": "question", "text": question, "expected_revision": 0},
+            headers=headers,
+        )
+        self.assertEqual(response.status_code, 200, response.text)
+        self.assertEqual(response.headers["cache-control"], "no-store")
+        payload = response.json()
+        self.assertEqual(set(payload), {"session"})
+        session = payload["session"]
+        self.assertEqual(
+            (
+                session["last_feedback"]["code"],
+                session["last_feedback"]["message"],
+                session["last_feedback"]["degraded"],
+            ),
+            ("explanation", EXPLANATION_TEMPLATES["move_term"], False),
+        )
+        self.assertNotIn(question, response.text)
+        self.assertEqual(len(factory.provider.requests), 1)
+        prompt = factory.provider.requests[0].user_prompt
+        self.assertIn(
+            "Признаки уравнения: дроби=нет; скобки=нет; x с обеих сторон=нет; минус=нет",
+            prompt,
+        )
+        self.assertNotIn("2x", prompt)
 
 
 class QuestionReservationConcurrencyTests(unittest.TestCase):

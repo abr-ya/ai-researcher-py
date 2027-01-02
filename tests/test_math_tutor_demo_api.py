@@ -45,10 +45,12 @@ class MathTutorDemoApiTests(unittest.TestCase):
     def setUp(self) -> None:
         self.testers = _Testers()
         settings = Settings(
+            _env_file=None,
             api_key=KEY,
             demo_session_secret=SECRET,
             math_tutor_enabled=True,
             math_tutor_demo_allowed_origin=ORIGIN,
+            llm_enabled=False,
         )
         application = create_app()
         application.dependency_overrides[get_settings] = lambda: settings
@@ -79,8 +81,10 @@ class MathTutorDemoApiTests(unittest.TestCase):
 
     def test_origin_setting_accepts_explicit_dev_loopback(self) -> None:
         settings = Settings(
+            _env_file=None,
             app_env="development",
             math_tutor_demo_allowed_origin="http://127.0.0.1:8000",
+            llm_enabled=False,
         )
         self.assertEqual(
             settings.math_tutor_demo_allowed_origin, "http://127.0.0.1:8000"
@@ -172,10 +176,12 @@ def test_real_tester_row_can_create_and_read_demo_math_session(test_engine) -> N
 
     app = create_app()
     app.dependency_overrides[get_settings] = lambda: Settings(
+        _env_file=None,
         api_key=KEY,
         demo_session_secret=SECRET,
         math_tutor_enabled=True,
         math_tutor_demo_allowed_origin=ORIGIN,
+        llm_enabled=False,
     )
 
     def test_session() -> Iterator[Session]:

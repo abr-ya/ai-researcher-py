@@ -1203,6 +1203,13 @@ def test_privacy_no_store_and_redacted_logs(qa: QaHarness, caplog) -> None:
             if record.name.startswith("app.")
         ]
         joined = "\n".join(app_messages)
-        for forbidden in (marker, token, KEY, SECRET, "provider-secret-output"):
+        for forbidden in (
+            marker,
+            token,
+            KEY,
+            SECRET,
+            "provider-secret-output",
+            "Признаки уравнения",
+        ):
             assert forbidden not in joined
         assert len(factory.provider.requests) == 1

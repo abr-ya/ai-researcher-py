@@ -1043,11 +1043,16 @@ class QuestionObservationTests(unittest.TestCase):
         for private in (
             CONCEPT_QUESTION,
             EQUATION,
+            "Признаки уравнения",
+            "fractions",
+            "parentheses",
             "private-session-id",
             "private-tester-id",
             "fake-llm-key",
             "cookie",
             "secret",
+            "root",
+            "coefficient",
         ):
             self.assertNotIn(private, combined)
 
