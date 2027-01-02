@@ -54,8 +54,8 @@ _EMPTY_OBJECT_SCHEMA: Final = {
 ANALYZE_EQUATION_TOOL: Final = LLMToolDefinition(
     name=ANALYZE_EQUATION_TOOL_NAME,
     description=(
-        "Report only a safe pedagogical category for the authorized session's "
-        "current equation. Accepts no arguments."
+        "Report only a safe pedagogical category and boolean structural flags "
+        "for the authorized session's current equation. Accepts no arguments."
     ),
     parameters=_EMPTY_OBJECT_SCHEMA,
 )
@@ -108,17 +108,45 @@ class MathToolRejected(Exception):
 
 
 def analyze_equation(context: MathToolContext) -> dict[str, object]:
-    """Return only the safe category of the current accepted equality."""
-    return {"category": equation_category(context.current_equation)}
+    """Return only safe shape metadata for the current accepted equality."""
+    return equation_profile(context.current_equation)
 
 
 def equation_category(equation: str) -> str:
     """Return only the fixed vocabulary category for one equation."""
+    profile = equation_profile(equation)
+    category = profile["category"]
+    return category if isinstance(category, str) else "other_linear"
+
+
+def equation_profile(equation: str) -> dict[str, object]:
+    """Return only a fixed category and boolean structural flags."""
     try:
         tokens = parse_equation(equation).normalized_tokens
     except UnsupportedEquation:
-        return "other_linear"
-    return _safe_category(tokens)
+        return _profile("other_linear", ())
+    return _profile(_safe_category(tokens), tokens)
+
+
+def _profile(category: str, tokens: tuple[str, ...]) -> dict[str, object]:
+    if not tokens:
+        return {
+            "category": category,
+            "fractions": False,
+            "parentheses": False,
+            "variable_both_sides": False,
+            "negative": False,
+        }
+    equals_index = tokens.index("=")
+    left = tokens[:equals_index]
+    right = tokens[equals_index + 1 :]
+    return {
+        "category": category,
+        "fractions": "/" in tokens,
+        "parentheses": "(" in tokens or ")" in tokens,
+        "variable_both_sides": "x" in left and "x" in right,
+        "negative": "-" in tokens,
+    }
 
 
 def validate_step(context: MathToolContext, proposed_equation: str) -> dict[str, object]:

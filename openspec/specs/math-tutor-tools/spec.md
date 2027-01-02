@@ -46,17 +46,22 @@ Tool handlers SHALL NOT mutate a session, accept a guessed candidate equation, e
 
 ### Requirement: Each tool reports only its bounded category
 
-`analyze_equation` SHALL report only a safe category from the fixed vocabulary `one_step_add_sub`, `one_step_mul_div`, `two_step`, `variable_both_sides`, `grouped_fraction`, `fraction_term` and `other_linear` for the current equality. `validate_step` SHALL report only a bounded verdict code, and `check_solution` only final-form and verified status, for the actual submitted step. No result SHALL contain coefficients, the root, an evaluated next equality or a full solution.
+`analyze_equation` SHALL report only the fixed category plus boolean structural flags (`fractions`, `parentheses`, `variable_both_sides`, `negative`) for the current equality. `validate_step` SHALL report only a bounded verdict code, and `check_solution` only final-form and verified status, for the actual submitted step. No result SHALL contain coefficients, numbers, equation text, the root, an evaluated next equality or a full solution.
 
 #### Scenario: Each handler reports only its bounded category
 
 - **WHEN** `analyze_equation`, `validate_step` and `check_solution` are invoked directly with the same session context and step
-- **THEN** each returns only its own bounded report and none contains coefficients, the root, an evaluated next equality, or a full solution
+- **THEN** each returns only its own bounded report, `analyze_equation` reports only the category and boolean structural flags, and none contains coefficients, numbers, equation text, the root, an evaluated next equality, or a full solution
 
 #### Scenario: An unknown equation shape stays bounded
 
 - **WHEN** the current accepted equality does not match a more specific fixed category
-- **THEN** `analyze_equation` reports only `other_linear` without coefficients or equation terms
+- **THEN** `analyze_equation` reports only `other_linear` and boolean structural flags without coefficients, numbers or equation terms
+
+#### Scenario: Structural flags remain bounded
+
+- **WHEN** `analyze_equation` is invoked for equations with fractions, parentheses, a variable on both sides, or negative terms
+- **THEN** it returns the matching boolean flags only, with no equation text, numbers, coefficients, root or evaluated next equality
 
 ### Requirement: Question turns offer only analyze_equation
 
@@ -79,7 +84,7 @@ On a question turn the provider SHALL be offered only the `analyze_equation` dec
 
 ### Requirement: Obvious answer requests are classified locally
 
-The question path SHALL classify obvious answer requests locally without a provider call and answer them with the reviewed `refuse_answer` template with `degraded=false`. Only a question that passes local classification reaches the provider, carrying at most the bounded question text and a safe exercise category. Local classification is a tripwire; the intent allowlist and reviewed templates remain the safety boundary.
+The question path SHALL classify obvious answer requests locally without a provider call and answer them with the reviewed `refuse_answer` template with `degraded=false`. Only a question that passes local classification reaches the provider, carrying at most the bounded question text, safe exercise category and bounded structural flags. Local classification is a tripwire; the intent allowlist and reviewed templates remain the safety boundary.
 
 #### Scenario: A direct answer request never reaches the provider
 
@@ -89,11 +94,11 @@ The question path SHALL classify obvious answer requests locally without a provi
 #### Scenario: A concept question is passed on
 
 - **WHEN** a learner asks why an operation preserves equality
-- **THEN** the bounded question text and the safe exercise category are sent to the configured provider
+- **THEN** the bounded question text, safe exercise category and bounded structural flags are sent to the configured provider
 
 ### Requirement: The provider path is bounded
 
-A question SHALL use at most two model requests, one executed tool call, at most 512 output tokens per request, no automatic retries, an 8.0-second total provider deadline and a 12.0-second application deadline covering admission and processing. Before each request the remaining provider budget SHALL be its timeout; no request SHALL start once exhausted. The provider SHALL receive only the bounded question text and safe category, never root, coefficients, token, tester identity or history.
+A question SHALL use at most two model requests, one executed tool call, at most 512 output tokens per request, no automatic retries, an 8.0-second total provider deadline and a 12.0-second application deadline covering admission and processing. Before each request the remaining provider budget SHALL be its timeout; no request SHALL start once exhausted. The provider SHALL receive only the bounded question text, safe category and structural flags, never root, coefficients, numbers, equation text, token, tester identity or history.
 
 #### Scenario: A tool continuation stays inside the budgets
 
@@ -108,11 +113,11 @@ A question SHALL use at most two model requests, one executed tool call, at most
 #### Scenario: The prompt carries no private context
 
 - **WHEN** a provider request is constructed for a concept question
-- **THEN** its content carries only the bounded question text and the safe exercise category, with no root, equation coefficients, token, tester identity or history
+- **THEN** its content carries only the bounded question text, safe exercise category and bounded structural flags, with no root, coefficients, numbers, equation text, token, tester identity or history
 
 ### Requirement: Intents are allowlisted and mapped to reviewed templates
 
-The final provider response SHALL be one JSON object with only the key `intent` and one allowed code: `inverse_operation`, `fraction_as_division`, `equality`, `negative_sign`, `like_terms`, `check_method`, `ask_hint`, `refuse_answer` or `off_topic`. After an approved tool call, the continuation SHALL request JSON-object response format from the provider. Only a validated intent SHALL produce learner-facing text from a reviewed Russian template; raw model text and tool output SHALL NOT reach the learner. `ask_hint` SHALL follow the existing deterministic hint behavior and cap.
+The final response SHALL be one JSON object with only `intent` and one allowed code: `inverse_operation`, `fraction_as_division`, `equality`, `negative_sign`, `like_terms`, `check_method`, `multiply_both_sides`, `divide_both_sides`, `move_term`, `ask_hint`, `refuse_answer` or `off_topic`. Only a validated intent maps to a reviewed Russian template; raw model text and tool output SHALL NOT reach learners; `ask_hint` keeps deterministic hints and caps.
 
 #### Scenario: An approved intent becomes a reviewed answer
 
@@ -133,6 +138,11 @@ The final provider response SHALL be one JSON object with only the key `intent` 
 
 - **WHEN** the model has selected an approved `analyze_equation` call and the server sends its result back
 - **THEN** the continuation requests JSON-object response format and still validates the returned content with the strict intent parser
+
+#### Scenario: An operation-choice intent maps to reviewed guidance
+
+- **WHEN** the model's final strict response chooses `multiply_both_sides`, `divide_both_sides` or `move_term`
+- **THEN** the learner receives the matching reviewed Russian operation guidance and no raw model text
 
 ### Requirement: Model path failures degrade safely
 
