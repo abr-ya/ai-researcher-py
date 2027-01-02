@@ -44,6 +44,8 @@ htmlcov/
 # Editors and OS
 .idea/
 .vscode/
+# Claude Code local settings (personal permissions) stay out of the repository
+.claude/settings.local.json
 *.swp
 *.orig
 *.rej
