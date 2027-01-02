@@ -32,8 +32,13 @@ provider call in this change.
 
 ## 3. Controlled release
 
-- [ ] 3.1 After the target `master` commit is owner-approved and its required CI is green, publish only the component the preflight found necessary, through its existing release workflow. For a demo publication, use the exact full source SHA and `react-release.yml`; for an API publication, use the existing verified digest path. If the currently served pair is already the approved candidate, record that decision and do not redeploy either component. Verification: release output reports success and the served identities match the approved API digest/revision and demo source SHA, or the preflight-backed no-op decision is recorded.
-- [ ] 3.2 If the approved final state requires a Math Tutor configuration change, apply only the approved values through the locked mode-600 backup procedure in `docs/ci-cd/deployment.md` §7a. Otherwise, verify the existing state. Verification: `/health/ready` is ready/connected, the container is healthy, and read-back confirms only the expected setting state without exposing secret values.
+- [x] 3.1 After the target `master` commit is owner-approved and its required CI is green, publish only the component the preflight found necessary, through its existing release workflow. For a demo publication, use the exact full source SHA and `react-release.yml`; for an API publication, use the existing verified digest path. If the currently served pair is already the approved candidate, record that decision and do not redeploy either component. Verification: release output reports success and the served identities match the approved API digest/revision and demo source SHA, or the preflight-backed no-op decision is recorded.
+- [x] 3.2 If the approved final state requires a Math Tutor configuration change, apply only the approved values through the locked mode-600 backup procedure in `docs/ci-cd/deployment.md` §7a. Otherwise, verify the existing state. Verification: `/health/ready` is ready/connected, the container is healthy, and read-back confirms only the expected setting state without exposing secret values.
+
+### 2027-01-02, controlled release decision and configuration verification
+
+- Task 3.1 completed as an approved no-op: the served API digest/revision and demo source SHA match the accepted pair in task 2.2, so neither component was republished. Current API and React release evidence satisfies the exact-master CI/release gates described by their workflows.
+- Task 3.2 required no configuration mutation. Owner-provided running-container read-back confirms Math Tutor enabled and Origin configured; the same-day VPS baseline records one healthy API container and `/health/ready` as ready/connected. No values or secrets were exposed.
 
 ## 4. HTTPS acceptance and product closure
 
