@@ -284,12 +284,6 @@ export function MathExercise({ onAccessChange }: Props) {
           <p className="status-meta">
             Осталось сообщений: {snapshot.remaining_messages}. Подсказок: {snapshot.hint_level}.
           </p>
-          <SessionTimeline entries={timeline} />
-          {pending && pendingKind !== "create" && (
-            <p role="status" className="status-line">Ожидание ответа тренажёра…</p>
-          )}
-          {message && <RecoveryState message={message} />}
-          {error && <RecoveryState tone="error" message={error} />}
           <StepForm
             value={step}
             onChange={setStep}
@@ -308,6 +302,12 @@ export function MathExercise({ onAccessChange }: Props) {
             pendingHint={pendingKind === "hint"}
             pendingQuestion={pendingKind === "question"}
           />
+          <SessionTimeline entries={timeline} />
+          {pending && pendingKind !== "create" && (
+            <p role="status" className="status-line">Ожидание ответа тренажёра…</p>
+          )}
+          {message && <RecoveryState message={message} />}
+          {error && <RecoveryState tone="error" message={error} />}
           {snapshot.remaining_messages === 0 && (
             <p role="status" className="status-line">
               Сообщения в этом упражнении закончились. Начните новое упражнение.

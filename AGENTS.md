@@ -13,9 +13,9 @@ This file is the single source of truth for how agents and developers work in th
   specific interface. The Research Agent is the reusable core; the transport is REST.
 - **Current state: Platform MVP 0.1 is complete and deployed.** Platform MVP 0.2 is the
   current planned stage. Movie Research CAP-001 v0.1 is the approved first Product Track MVP.
-  Math Tutor v0.1 has a working protected React pilot and passed MT01-19 acceptance;
-  its controlled release remains pending. Math Tutor v0.2 learner UX is active in
-  `feature-039-math-tutor-learner-ux` for local UX work; the CAP-001
+  Math Tutor v0.1 is complete on the accepted protected production deployment, with
+  MT01–20 evidence and controlled release recorded in archived `feature-038`.
+  Math Tutor v0.2 learner UX is implemented locally in archived `feature-039`; the CAP-001
   Movie Research v0.2 UI remains proposed, followed by English Tutor MVP 0.1. The tracks
   have independent numbering. The service runs
   locally and in a container, and it answers publicly at `https://31.187.73.201.sslip.io`: the app factory,
