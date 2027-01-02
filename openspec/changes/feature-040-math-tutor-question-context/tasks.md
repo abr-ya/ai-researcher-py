@@ -7,8 +7,8 @@
 
 ## 2. Safe prompt context and operation-choice intents
 
-- [ ] 2.1 Add the fixed-format structural profile line to `_user_prompt` and update `SYSTEM_INSTRUCTION` without adding equation text, coefficients, numbers, root, token, tester identity or history. Verification: `uv run --offline python -m unittest tests.test_math_tutor_questions -q` passes and asserts the prompt contains the safe flags and none of those private/context markers.
-- [ ] 2.2 Add allowlisted intents `multiply_both_sides`, `divide_both_sides` and `move_term` with reviewed Russian templates, and keep all existing intents, local refusal, strict intent parsing, `ask_hint`, one-tool/one-continuation and fallback behavior. Verification: `tests.test_math_tutor_questions` covers each new intent/template, disallowed/extra-field output, tool continuation and model failure fallback; test output recorded.
+- [x] 2.1 Add the fixed-format structural profile line to `_user_prompt` and update `SYSTEM_INSTRUCTION` without adding equation text, coefficients, numbers, root, token, tester identity or history. Verification: `uv run --offline python -m unittest tests.test_math_tutor_questions -q` passes and asserts the prompt contains the safe flags and none of those private/context markers.
+- [x] 2.2 Add allowlisted intents `multiply_both_sides`, `divide_both_sides` and `move_term` with reviewed Russian templates, and keep all existing intents, local refusal, strict intent parsing, `ask_hint`, one-tool/one-continuation and fallback behavior. Verification: `tests.test_math_tutor_questions` covers each new intent/template, disallowed/extra-field output, tool continuation and model failure fallback; test output recorded.
 
 ## 3. API integration and privacy regression
 
@@ -24,6 +24,7 @@
 ## Verification
 
 - 2027-01-01, stage 1 (`1.2`): extended `app/services/math_tutor_tools.py` (`analyze_equation` calls a new `equation_profile` returning `category`, `fractions`, `parentheses`, `variable_both_sides`, `negative`); tool description updated. Added tool tests for every flag, unsupported/conservative profile, no digits/equation/coefficient/root in the report and updated the existing question tool-continuation expected report. Verification: `uv run --offline python -m unittest tests.test_math_tutor_tools tests.test_math_tutor_questions -q` -> `42` tests OK; `uv run --offline ruff check .` -> `All checks passed!`; `git diff --check` clean.
+- 2027-01-02, stage 2 (`2.1–2.2`): `app/services/math_tutor_questions.py` now imports `equation_profile`, builds a `_question_profile` with validated category/flags, appends the fixed Russian structural line (`дроби`, `скобки`, `x с обеих сторон`, `минус`) to `_user_prompt`, updates `SYSTEM_INSTRUCTION`, and adds reviewed templates/allowed intents `multiply_both_sides`, `divide_both_sides`, `move_term`. Tests assert safe flags in prompts for fraction/parentheses/both-sides/negative equations, no equation/coefficient/number/root/tester markers, all new intent/template mappings and strict parser allowlist; existing refusal, `ask_hint`, tool continuation and fallback tests remain green. Verification: `uv run --offline python -m unittest tests.test_math_tutor_tools tests.test_math_tutor_questions -q` -> `43` tests OK; `uv run --offline ruff check .` -> `All checks passed!`; `git diff --check` clean.
 
 ## Workflow follow-up
 

@@ -39,7 +39,7 @@ from app.services.math_tutor_tools import (
     EQUATION_CATEGORIES,
     QUESTION_TURN_TOOLS,
     MathToolContext,
-    equation_category,
+    equation_profile,
     execute_question_tool,
 )
 
@@ -64,6 +64,9 @@ ALLOWED_INTENTS: Final = frozenset(
         "negative_sign",
         "like_terms",
         "check_method",
+        "multiply_both_sides",
+        "divide_both_sides",
+        "move_term",
         "ask_hint",
         "refuse_answer",
         "off_topic",
@@ -95,6 +98,19 @@ EXPLANATION_TEMPLATES: Final = {
         "Подставьте найденное значение вместо x в исходное уравнение и проверьте, "
         "что получилось верное равенство."
     ),
+    "multiply_both_sides": (
+        "Умножить обе части на одно и то же ненулевое число можно — равенство "
+        "сохранится. Это помогает убрать дробь или знаменатель; если дробей нет, "
+        "сначала проверьте, не проще ли перенести слагаемые или разделить обе части."
+    ),
+    "divide_both_sides": (
+        "Разделить обе части на одно и то же ненулевое число можно — равенство "
+        "сохранится. Это удобно, когда перед x стоит множитель; делить на ноль нельзя."
+    ),
+    "move_term": (
+        "При переносе слагаемого в другую часть знак меняется, а равенство "
+        "сохраняется. Соберите слагаемые с x с одной стороны, а числа — с другой."
+    ),
 }
 REFUSE_ANSWER_TEMPLATE: Final = (
     "Я не даю готовый ответ или значение x. Могу объяснить правило "
@@ -109,13 +125,17 @@ FALLBACK_TEMPLATE: Final = (
 )
 
 SYSTEM_INSTRUCTION: Final = (
-    "You are a Math Tutor for one linear equation. Never reveal the answer, the "
-    "value or root of x, an evaluated next equality, or a full solution. Select "
-    "at most one analyze_equation tool call with arguments {}. Choose exactly one "
-    "intent from: inverse_operation, fraction_as_division, equality, "
-    "negative_sign, like_terms, check_method, ask_hint, refuse_answer, off_topic. "
-    'Finish with exactly one JSON object {"intent": "<code>"} and no other keys '
-    "or text."
+    "You are a Math Tutor for one linear equation. The prompt contains only the "
+    "level, safe equation category, boolean structural flags and the learner's "
+    "question; never invent or reveal the equation, coefficients, numbers, root, "
+    "value of x, evaluated next equality or full solution. Select at most one "
+    "analyze_equation tool call with arguments {}. Use the structural flags to "
+    "choose exactly one intent from: inverse_operation, fraction_as_division, "
+    "equality, negative_sign, like_terms, check_method, multiply_both_sides, "
+    "divide_both_sides, move_term, ask_hint, refuse_answer, off_topic. Prefer "
+    "operation-specific guidance (multiply_both_sides, divide_both_sides, move_term) "
+    "for questions about applying an operation to both sides. Finish with exactly "
+    'one JSON object {"intent": "<code>"} and no other keys or text.'
 )
 
 # Obvious answer requests: a short reviewed tripwire, not the safety boundary.
@@ -317,9 +337,7 @@ class MathTutorQuestions:
     ) -> QuestionAnswer:
         application_deadline = started + APPLICATION_DEADLINE_SECONDS
         provider_deadline = started + PROVIDER_PATH_DEADLINE_SECONDS
-        category = equation_category(context.tool.current_equation)
-        if category not in EQUATION_CATEGORIES:
-            category = "other_linear"
+        profile = _question_profile(context.tool.current_equation)
         requests = 0
         tool_calls = 0
         input_tokens: int | None = 0
@@ -339,7 +357,7 @@ class MathTutorQuestions:
                 )
             request = LLMRequest(
                 system_prompt=SYSTEM_INSTRUCTION,
-                user_prompt=_user_prompt(question, context.level, category),
+                user_prompt=_user_prompt(question, context.level, profile),
                 model=settings.llm_model,
                 max_output_tokens=MAX_OUTPUT_TOKENS,
                 temperature=settings.llm_temperature,
@@ -611,10 +629,31 @@ def _fold_question(question: str) -> str:
     )
 
 
-def _user_prompt(question: str, level: str, category: str) -> str:
+def _question_profile(equation: str) -> dict[str, object]:
+    profile = equation_profile(equation)
+    category = profile.get("category")
+    if not isinstance(category, str) or category not in EQUATION_CATEGORIES:
+        profile = {**profile, "category": "other_linear"}
+    return profile
+
+
+def _yes_no(value: object) -> str:
+    return "да" if value is True else "нет"
+
+
+def _user_prompt(
+    question: str,
+    level: str,
+    profile: dict[str, object],
+) -> str:
     return (
         f"Уровень сложности: {level}\n"
-        f"Категория уравнения: {category}\n"
+        f"Категория уравнения: {profile.get('category', 'other_linear')}\n"
+        "Признаки уравнения: "
+        f"дроби={_yes_no(profile.get('fractions'))}; "
+        f"скобки={_yes_no(profile.get('parentheses'))}; "
+        f"x с обеих сторон={_yes_no(profile.get('variable_both_sides'))}; "
+        f"минус={_yes_no(profile.get('negative'))}\n"
         f"Вопрос ученика: {question}"
     )
 

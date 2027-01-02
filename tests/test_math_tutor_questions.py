@@ -221,9 +221,55 @@ class QuestionLocalClassifierTests(unittest.TestCase):
         prompt = request.user_prompt
         self.assertIn(CONCEPT_QUESTION, prompt)
         self.assertIn("standard", prompt)
-        self.assertIn("two_step", prompt)
+        self.assertIn("Категория уравнения: two_step", prompt)
+        self.assertIn(
+            "Признаки уравнения: дроби=нет; скобки=нет; x с обеих сторон=нет; минус=нет",
+            prompt,
+        )
         for private in ("2x", "16", "6", "private-session-id", "fake-llm-key"):
             self.assertNotIn(private, prompt)
+
+    def test_prompt_profile_reflects_safe_flags_without_private_context(self) -> None:
+        cases = (
+            (
+                "x/3 + 2 = 7",
+                "дроби=да; скобки=нет; x с обеих сторон=нет; минус=нет",
+                ("x/3", "7", "2", "3"),
+            ),
+            (
+                "(x + 3)/2 = 5",
+                "дроби=да; скобки=да; x с обеих сторон=нет; минус=нет",
+                ("x + 3", "5", "2", "3"),
+            ),
+            (
+                "3x + 2 = x + 12",
+                "дроби=нет; скобки=нет; x с обеих сторон=да; минус=нет",
+                ("3x", "12", "2", "3"),
+            ),
+            (
+                "x - 5 = 12",
+                "дроби=нет; скобки=нет; x с обеих сторон=нет; минус=да",
+                ("5", "12"),
+            ),
+        )
+        for equation, expected_flags, private_markers in cases:
+            with self.subTest(equation=equation):
+                factory = _RecordingFactory([_final("multiply_both_sides")])
+                questions = MathTutorQuestions(factory, clock=_Clock())
+                answer = questions.answer(
+                    "Стоит ли умножить обе части на 4?",
+                    _context(equation),
+                    settings=_settings(),
+                    audience="direct",
+                    principal_id="private-session-id",
+                )
+                self.assertEqual(answer.code, "explanation")
+                self.assertEqual(answer.message, EXPLANATION_TEMPLATES["multiply_both_sides"])
+                self.assertFalse(answer.degraded)
+                prompt = factory.provider.requests[0].user_prompt
+                self.assertIn(f"Признаки уравнения: {expected_flags}", prompt)
+                for private in (*private_markers, "root", "private-session-id", "fake-llm-key"):
+                    self.assertNotIn(private, prompt)
 
     def test_classifier_is_a_short_tripwire_not_a_generic_blocker(self) -> None:
         self.assertTrue(is_answer_request("what is the answer?"))
@@ -272,6 +318,9 @@ class QuestionIntentTests(unittest.TestCase):
             "negative_sign": EXPLANATION_TEMPLATES["negative_sign"],
             "like_terms": EXPLANATION_TEMPLATES["like_terms"],
             "check_method": EXPLANATION_TEMPLATES["check_method"],
+            "multiply_both_sides": EXPLANATION_TEMPLATES["multiply_both_sides"],
+            "divide_both_sides": EXPLANATION_TEMPLATES["divide_both_sides"],
+            "move_term": EXPLANATION_TEMPLATES["move_term"],
         }
         self.assertEqual(set(EXPLANATION_TEMPLATES), set(expected))
         for intent, template in expected.items():
@@ -314,6 +363,7 @@ class QuestionIntentTests(unittest.TestCase):
         self.assertEqual(
             parse_intent(' \n { "intent" : "ask_hint" } \t '), "ask_hint"
         )
+        self.assertEqual(parse_intent('{"intent":"move_term"}'), "move_term")
         self.assertEqual(set(ALLOWED_INTENTS), {
             "inverse_operation",
             "fraction_as_division",
@@ -321,10 +371,16 @@ class QuestionIntentTests(unittest.TestCase):
             "negative_sign",
             "like_terms",
             "check_method",
+            "multiply_both_sides",
+            "divide_both_sides",
+            "move_term",
             "ask_hint",
             "refuse_answer",
             "off_topic",
         })
+        for intent in ALLOWED_INTENTS:
+            with self.subTest(system_intent=intent):
+                self.assertIn(intent, SYSTEM_INSTRUCTION)
         invalid = (
             "",
             "   ",
