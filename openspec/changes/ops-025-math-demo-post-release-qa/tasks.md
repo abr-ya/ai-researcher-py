@@ -24,8 +24,8 @@ Repo-local checks (git, openspec CLI, Ruff) are agent-run.
 
 ## 4. Documentation and closure
 
-- [ ] 4.1 Update the Math Tutor product docs with the completed evidence: mark `manual-012` `Passed` (aggregate, handler proof and API rollback/restore portions, with the smoke-line pointer to `manual-014`), add the dated progress record to `docs/capabilities/math-tutor/mvp-0.1-todo.md`, and note in `docs/capabilities/math-tutor/technical-ui-sprint.md` that the `ops-023` deferred QA is closed with the demo drill covered by archived `ops-022`. Verification: every doc statement matches the recorded evidence above, and no doc claims an unrun check.
-- [ ] 4.2 Validate the change: `uv run openspec validate ops-025-math-demo-post-release-qa --strict` passes and no unchecked task remains. Verification: the command output is pasted in the conversation and the strict validation exits clean.
+- [x] 4.1 Update the Math Tutor product docs with the completed evidence: mark `manual-012` `Passed` (aggregate, handler proof and API rollback/restore portions, with the smoke-line pointer to `manual-014`), add the dated progress record to `docs/capabilities/math-tutor/mvp-0.1-todo.md`, and note in `docs/capabilities/math-tutor/technical-ui-sprint.md` that the `ops-023` deferred QA is closed with the demo drill covered by archived `ops-022`. Verification: every doc statement matches the recorded evidence above, and no doc claims an unrun check.
+- [x] 4.2 Validate the change: `uv run openspec validate ops-025-math-demo-post-release-qa --strict` passes and no unchecked task remains. Verification: `UV_CACHE_DIR=/tmp/ai-researcher-uv-cache uv run openspec validate ops-025-math-demo-post-release-qa --strict` passed; the change is valid and no unchecked task remains.
 
 ## Verification
 
