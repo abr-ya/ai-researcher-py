@@ -10,6 +10,7 @@ Math Tutor v0.1 has completed its implementation, product acceptance, gateway QA
 - Verify production release preconditions and record the current API digest/revision, demo source SHA, database revision, health, feature configuration state, and serving topology without exposing secrets.
 - Confirm the release candidate, API/demo compatibility, explicit enablement state, owner authorization, and documented rollback path before any production mutation.
 - Complete the approved hosted release or verify that the already-served version is the approved release candidate; run the documented release and Math Tutor HTTPS smoke checks and record redacted results and deployed identities.
+- Place the active Math Tutor step form and help controls immediately after the remaining-message and hint counts, before the bounded dialogue, in the React demo.
 - Close MATH-010 and update the Math Tutor product status only after all release evidence passes; leave unrelated `ops-028` extended selective-release QA outside this product gate.
 
 ## Capabilities
@@ -20,11 +21,11 @@ None.
 
 ### Modified Capabilities
 
-None. Existing API, demo access, client, hosting, and deployment requirements already define the behavior and release paths. This change adds no system behavior or contract; `.openspec.yaml` sets `skip_specs: true`.
+`demo-client`: update the active workspace reading order so the step form and help controls appear between the remaining counts and dialogue. Existing API, access, hosting, and deployment contracts remain unchanged.
 
 ## Impact
 
-- **Affected layers:** `deploy`, `docs`.
+- **Affected layers:** `deploy`, `docs`, `demo`.
 - **Systems:** existing Math Tutor demo/API, existing React and API release workflows, VPS deployment runbooks, Math Tutor product backlog and progress documents.
-- No application code, API contract, database schema, provider setting, quota, account, or release mechanism is added or changed.
-- **Out of scope:** Math Tutor v0.2 learner UX (`feature-039`), new Math Tutor behavior, new schema or worker topology, provider/model calls, `ops-028` extended selective-release QA, and changing the production Math Tutor enablement state without explicit owner authorization.
+- Only React demo layout code changes; no API contract, database schema, provider setting, quota, account, or release mechanism changes.
+- **Out of scope:** further Math Tutor v0.2 learner UX work, hint or free-question behavior changes, new schema or worker topology, provider/model calls, `ops-028` extended selective-release QA, and changing the production Math Tutor enablement state without explicit owner authorization.

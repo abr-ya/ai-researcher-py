@@ -15,12 +15,13 @@ The latest owner-provided production evidence is from 2027-01-02: the API digest
 - Obtain owner approval before any production configuration or publication action.
 - Verify the approved API/demo pair and a bounded HTTPS learner flow, then record evidence sufficient to close MATH-010.
 - Keep the Math Tutor v0.2 learner UX release separate.
+- Put the active learner's step form and help above the dialogue in the React demo, without changing server behavior.
 
 **Non-Goals:**
 
 - Add or change API routes, Math Tutor behavior, quotas, provider settings, schema, workers, identities, or deployment mechanisms.
 - Make a new provider call or raise the existing smoke budget.
-- Publish the local v0.2 UX from `feature-039`.
+- Add further v0.2 UX behavior or change the current deterministic hints and bounded free-question fallback.
 - Run `ops-028` extended selective-release failure, retention, or readiness QA as a condition of MATH-010.
 
 ## Decisions
@@ -37,6 +38,8 @@ The latest owner-provided production evidence is from 2027-01-02: the API digest
 
 6. **Close product state only after hosted evidence.** Keep MATH-010 unchecked and the OpenSpec backlog row In Progress until the release decision, deployed identities, HTTPS smoke, rollback readiness, and redacted evidence are complete. Archive the change and mark its OpenSpec backlog row Done in the archive commit; then mark MATH-010 complete and update the MVP status.
 
+7. **Adjust the active workspace order.** The owner accepted current v0.1 hint and free-question behavior and requested the step form and help immediately after the remaining counts, before the bounded dialogue. Keep the existing component behavior and responsive styles; verify the DOM order in a client test. This supersedes the earlier no-op demo-publication decision: the API can remain on its current digest, while the changed React demo needs a new exact-master CI check and publication before hosted closure.
+
 ## Risks / Trade-offs
 
 - [The current feature flag, topology, or served component pair differs from historical evidence] → Capture them in a read-only preflight and stop for a scoped decision if compatibility is not demonstrated.
@@ -46,4 +49,4 @@ The latest owner-provided production evidence is from 2027-01-02: the API digest
 
 ## Migration Plan
 
-No database migration is required. After this branch's planning and implementation are reviewed and merged by the owner, wait for the exact `master` commit's CI and applicable release checks. Record the production baseline, obtain approval for any required mutation, publish only the necessary component, run the documented health/release and deterministic Math Tutor HTTPS smoke, and record API digest/revision plus demo source SHA. On failure, stop and follow the API or React rollback instructions; do not retry an uncertain release blindly. Close and archive MATH-010 only after the final state matches the approved release decision.
+No database migration is required. After this branch's planning and implementation are reviewed and merged by the owner, wait for the exact `master` commit's CI and applicable release checks. Obtain approval for the exact React publication, publish its verified source SHA through `react-release.yml`, run the documented health/release and deterministic Math Tutor HTTPS smoke, and record the unchanged API digest/revision plus the new served demo source SHA. On failure, stop and follow the React rollback instructions; do not retry an uncertain release blindly. Close and archive MATH-010 only after the final state matches the approved release decision.

@@ -60,6 +60,20 @@ describe("MathExercise learner flow", () => {
     expect(JSON.parse(String(createCall?.[1]?.body))).toEqual({ level: "challenge" });
   });
 
+  it("places step and help controls between the remaining counts and dialogue", async () => {
+    mockFetch(() => response(201, { session_token: TOKEN, session: snapshot() }));
+    const { container } = render(<MathExercise onAccessChange={vi.fn()} />);
+    await startExercise();
+    const workspace = container.querySelector(".workspace-card");
+    const children = Array.from(workspace?.children ?? []);
+    expect(children.map((child) => child.className).slice(1, 5)).toEqual([
+      "status-meta", "step-form", "help-panel", "dialogue-panel",
+    ]);
+    expect(screen.getByLabelText("Следующее равенство")).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Проверить шаг" })).toBeTruthy();
+    expect(screen.getByRole("heading", { name: "Нужна помощь?" })).toBeTruthy();
+  });
+
   it.each([
     ["basic", "Базовый"],
     ["standard", "Стандартный"],
