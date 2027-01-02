@@ -38,7 +38,7 @@ The latest owner-provided production evidence is from 2027-01-02: the API digest
 
 6. **Close product state only after hosted evidence.** Keep MATH-010 unchecked and the OpenSpec backlog row In Progress until the release decision, deployed identities, HTTPS smoke, rollback readiness, and redacted evidence are complete. Archive the change and mark its OpenSpec backlog row Done in the archive commit; then mark MATH-010 complete and update the MVP status.
 
-7. **Adjust the active workspace order.** The owner accepted current v0.1 hint and free-question behavior and requested the step form and help immediately after the remaining counts, before the bounded dialogue. Keep the existing component behavior and responsive styles; verify the DOM order in a client test. This supersedes the earlier no-op demo-publication decision: the API can remain on its current digest, while the changed React demo needs a new exact-master CI check and publication before hosted closure.
+7. **Adjust the active workspace order.** The owner accepted current v0.1 hint and free-question behavior and requested the step form and help immediately after the remaining counts, before the bounded dialogue. Keep the existing component behavior and responsive styles; verify the DOM order in a client test. The owner accepted the already-served pair for MATH-010 and explicitly made the visual reorder non-gating for product closure. The changed React demo will follow normal exact-master CI and frontend delivery after merge; this change does not claim that layout is hosted.
 
 ## Risks / Trade-offs
 
@@ -49,4 +49,4 @@ The latest owner-provided production evidence is from 2027-01-02: the API digest
 
 ## Migration Plan
 
-No database migration is required. After this branch's planning and implementation are reviewed and merged by the owner, wait for the exact `master` commit's CI and applicable release checks. Obtain approval for the exact React publication, publish its verified source SHA through `react-release.yml`, run the documented health/release and deterministic Math Tutor HTTPS smoke, and record the unchanged API digest/revision plus the new served demo source SHA. On failure, stop and follow the React rollback instructions; do not retry an uncertain release blindly. Close and archive MATH-010 only after the final state matches the approved release decision.
+No database migration is required. The owner accepted the current healthy API/demo pair for MATH-010 using archived hosted Math acceptance, same-day production smoke and rollback evidence. The local visual reorder is reviewed and verified independently; after the owner merges it, the normal exact-master CI and frontend release path will publish it. Do not describe that later SHA as already served. Close and archive MATH-010 against the recorded production pair, without a new production mutation in this change.

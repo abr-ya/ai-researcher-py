@@ -164,11 +164,11 @@ The demo client SHALL keep the Math session token, display-only conversation and
 - **THEN** no Math token, timeline or conversation is restored from browser persistence, and received text is rendered without executing markup
 
 ### Requirement: Math Tutor responsive and accessible learner layout
-The demo client SHALL present the learner home, workspace, help and completion views with a responsive and accessible layout using semantic controls, visible labels, keyboard focus, live status announcements and readable escaped equations, with a bounded chat dialogue and inputs/help reachable on phones.
+The demo client SHALL present the learner home, workspace, help and completion views with a responsive and accessible layout using semantic controls, visible labels, keyboard focus, live status announcements and readable escaped equations, with a bounded chat dialogue and inputs/help reachable on phones. In an active exercise, the step form and help controls SHALL appear immediately after the remaining-message and hint counts and before the dialogue in reading order.
 
 #### Scenario: Phone layout
 - **WHEN** the learner views the Math Tutor flow at 320 px or 390 px width
-- **THEN** the primary start action remains reachable, the newest chat exchange is readable above the inputs, inputs and help controls remain reachable below the bounded dialogue, and equations and controls do not require horizontal scrolling
+- **THEN** the primary start action remains reachable, the step form and help controls appear between the remaining counts and bounded dialogue, the newest chat exchange remains readable, and equations and controls do not require horizontal scrolling
 
 #### Scenario: Tablet and desktop layout
 - **WHEN** the learner views the workspace at 768 px or desktop width

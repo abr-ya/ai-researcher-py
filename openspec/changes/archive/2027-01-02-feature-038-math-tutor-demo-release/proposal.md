@@ -9,9 +9,9 @@ Math Tutor v0.1 has completed its implementation, product acceptance, gateway QA
 - Reconcile the current Math Tutor v0.1 backlog and status documents with completed `ops-022` and `ops-025` evidence, and mark this change In Progress while it is active.
 - Verify production release preconditions and record the current API digest/revision, demo source SHA, database revision, health, feature configuration state, and serving topology without exposing secrets.
 - Confirm the release candidate, API/demo compatibility, explicit enablement state, owner authorization, and documented rollback path before any production mutation.
-- Complete the approved hosted release or verify that the already-served version is the approved release candidate; run the documented release and Math Tutor HTTPS smoke checks and record redacted results and deployed identities.
+- Accept the approved already-served version using the documented hosted acceptance and same-day release smoke evidence; record redacted results and deployed identities.
 - Place the active Math Tutor step form and help controls immediately after the remaining-message and hint counts, before the bounded dialogue, in the React demo.
-- Close MATH-010 and update the Math Tutor product status only after all release evidence passes; leave unrelated `ops-028` extended selective-release QA outside this product gate.
+- Close MATH-010 and update the Math Tutor product status from the accepted served pair and completed release evidence. The local visual reorder follows normal frontend delivery after merge and is not a product-release gate; leave unrelated `ops-028` extended selective-release QA outside this product gate.
 
 ## Capabilities
 

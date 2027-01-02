@@ -2,13 +2,13 @@
 
 **Repository:** `ai-researcher-py` · **Track:** Product · **Product version:** 0.2 · **API version:** v1 (unchanged)
 
-**Date:** 2026-12-31 · **Status:** Local learner UX and owner-approved VPS-backed local-frontend acceptance (UX-001–UX-007) complete; hosted release acceptance (UX-008–UX-009) waits for v0.1 closure and a separate approved change · **OpenSpec change:** `feature-039-math-tutor-learner-ux` (archived)
+**Date:** 2026-12-31 · **Status:** Local learner UX and owner-approved VPS-backed local-frontend acceptance (UX-001–UX-007) complete; hosted release acceptance (UX-008–UX-009) awaits a separate approved change after completed v0.1 closure · **OpenSpec change:** `feature-039-math-tutor-learner-ux` (archived)
 
 ## 1. Release goal
 
 Deliver a friendly, self-explanatory learner experience for the already working one-variable linear equation tutor. A supervised tester should be able to sign into the protected React Demo, choose an exercise, solve it with feedback and AI-assisted explanations, finish, and start another exercise without a developer's help.
 
-The [0.1 status report](../../reports/math-tutor-status-2026-12-30.md) describes a working protected pilot and MT01–19 acceptance passed locally and in the hosted demo. MT20 deployment/recovery evidence passed in archived `ops-022`, and post-release QA passed in archived `ops-025`. Frontend design, implementation and local testing proceeded while v0.1 DevOps checks were open; those checks were not a prerequisite for UX-001–007. Close v0.1 through active `feature-038` before the v0.2 hosted release (UX-008). This document records completed local UX work and proposes the remaining hosted release; it does not claim that v0.1 or v0.2 has been released.
+The [0.1 status report](../../reports/math-tutor-status-2026-12-30.md) describes a working protected pilot and MT01–19 acceptance passed locally and in the hosted demo. MT20 deployment/recovery evidence passed in archived `ops-022`, and post-release QA passed in archived `ops-025`. Frontend design, implementation and local testing proceeded while v0.1 DevOps checks were open; those checks were not a prerequisite for UX-001–007. V0.1 closure is recorded in archived `feature-038`; the v0.2 hosted release (UX-008) remains a separate gate. This document records completed local UX work and proposes the remaining hosted release; it does not claim that v0.2 has been released.
 
 The earlier product vision assigned full fraction arithmetic to v0.2. This proposal instead prioritizes learner UX for v0.2. Fraction work and later curriculum expansion remain proposed without a new version assignment; their scope is not removed. The product vision and roadmap now identify this UX-first sequence as locally complete in archived `feature-039`, while hosted release remains gated on v0.1 closure. Do not change CAP identities or Platform Track numbering.
 
@@ -103,7 +103,7 @@ Release readiness requires UX-T01–11 PASS or an explicit owner-approved docume
 
 ## 7. Sequential OpenSpec plan
 
-The project uses one active OpenSpec change at a time. This workflow rule governs change promotion; it does not make unfinished v0.1 DevOps checks a dependency of frontend development. `feature-039-math-tutor-learner-ux` is archived after completing UX-001–007; `ops-022` live rollback/restore and MT20 evidence passed and was archived on 2027-01-01, and `ops-025` post-release QA passed and was archived on 2027-01-02. The active `feature-038` now owns the final v0.1 hosted release and closure. UX-008–009 remain a follow-up proposed after v0.1 closure.
+The project uses one active OpenSpec change at a time. This workflow rule governs change promotion; it does not make unfinished v0.1 DevOps checks a dependency of frontend development. `feature-039-math-tutor-learner-ux` is archived after completing UX-001–007; `ops-022` live rollback/restore and MT20 evidence passed and was archived on 2027-01-01, and `ops-025` post-release QA passed and was archived on 2027-01-02. Archived `feature-038` records final v0.1 hosted release and closure. UX-008–009 remain a separate proposed hosted release.
 
 | Order | Change | Tasks | Gate |
 |---|---|---|---|
